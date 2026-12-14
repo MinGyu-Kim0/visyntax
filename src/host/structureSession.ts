@@ -47,6 +47,7 @@ export function createStructureSession({
   let cancelDelay: (() => void) | undefined;
   let disposed = false;
   let view: Structure | null = null;
+  let index: ReturnType<typeof createNodeIndex> | undefined;
 
   function publish(structure: Structure | null) {
     view = structure;
@@ -58,6 +59,7 @@ export function createStructureSession({
     cancelDelay = undefined;
     active?.abort.abort();
     active = undefined;
+    index = undefined;
   }
 
   async function run(snapshot: Snapshot) {
@@ -78,13 +80,24 @@ export function createStructureSession({
     const editor = current();
     if (!isTrusted() || !matches(snapshot, editor)) return refresh();
     if (result.status === "ready") {
-      const index = createNodeIndex(snapshot.requestId, result.nodes);
+      index = createNodeIndex(snapshot.requestId, result.nodes);
       publish({ status: "ready", nodes: index.nodes, ...index.focus(editor.selection) });
     } else if (result.status === "syntaxError") {
       publish({ status: "syntaxError", nodeId: `error-${snapshot.requestId}`, ...result.position });
     } else {
       publish({ status: result.status === "cancelled" ? "failed" : result.status });
     }
+  }
+
+  function updateFocus(selection: EditorSelection, resend: boolean) {
+    if (index && view?.status === "ready") {
+      const focus = index.focus(selection);
+      if (focus.activeId !== view.activeId) {
+        view = { ...view, ...focus };
+        if (!resend) send({ schemaVersion, requestId: ++revision, type: "highlight", ...focus });
+      }
+    }
+    if (resend) publish(view);
   }
 
   function refresh(resend = false) {
@@ -97,7 +110,7 @@ export function createStructureSession({
       return;
     }
     if (active && matches(active, editor)) {
-      if (resend) publish(view);
+      updateFocus(editor.selection, resend);
       return;
     }
     invalidate();
@@ -114,11 +127,24 @@ export function createStructureSession({
     });
   }
 
+  function select(nodeId: string) {
+    const editor = current();
+    if (!active || !isTrusted() || !matches(active, editor)) return false;
+    let range = index?.rangeFor(nodeId);
+    if (view?.status === "syntaxError" && nodeId === view.nodeId) {
+      const point = { line: view.line, character: view.character };
+      range = { start: point, end: point };
+    }
+    if (!range) return false;
+    editor.select(range);
+    return true;
+  }
+
   function dispose() {
     disposed = true;
     invalidate();
     view = null;
   }
 
-  return { refresh, invalidate, dispose };
+  return { refresh, select, invalidate, dispose };
 }

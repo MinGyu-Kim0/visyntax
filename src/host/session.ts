@@ -13,13 +13,15 @@ export interface LineTarget {
 export function createSession(
   currentLine: () => LineTarget | undefined,
   send: (message: LocationMessage) => void,
+  structure?: { refresh(resend: boolean): void; select(nodeId: string): boolean },
 ) {
   let lastRequestId = 0;
   let revision = 0;
   let target: { nodeId: string; select(): void } | undefined;
 
-  function refresh() {
+  function refresh(resend = false) {
     if (lastRequestId === 0) return;
+    structure?.refresh(resend);
     const line = currentLine();
     const nodeId = `line-${++revision}`;
     target = line && { nodeId, select: line.select };
@@ -37,10 +39,12 @@ export function createSession(
 
     if (request.type === "ready") {
       lastRequestId = request.requestId;
-      refresh();
+      refresh(true);
     } else if (target && request.nodeId === target.nodeId) {
       lastRequestId = request.requestId;
       target.select();
+    } else if (structure?.select(request.nodeId)) {
+      lastRequestId = request.requestId;
     }
   }
 

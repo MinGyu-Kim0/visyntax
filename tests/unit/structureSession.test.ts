@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createSession } from "../../src/host/session";
 import { createStructureSession, type SourceEditor } from "../../src/host/structureSession";
 import type { AnalysisResult, Analyzer } from "../../src/host/python";
 import type { StructureMessage } from "../../src/shared/structure";
@@ -37,6 +38,83 @@ function setup() {
   });
   return { editor, env, source, select, analyze, messages, session };
 }
+
+function connect(session: ReturnType<typeof createStructureSession>) {
+  const panel = createSession(() => undefined, vi.fn(), session);
+  panel.receive({ type: "ready", schemaVersion: 1, requestId: 1 });
+  return panel;
+}
+
+it("maps valid requests once, refusing arbitrary IDs and targets after edits", async () => {
+  const { session, select, source, env, messages } = setup();
+  const panel = connect(session);
+  await vi.runAllTimersAsync();
+  const update = messages.at(-1);
+  expect(update).toMatchObject({ type: "structure", structure: { status: "ready" } });
+  if (update?.type !== "structure" || update.structure?.status !== "ready")
+    throw new Error("Missing nodes");
+  const nodeId = update.structure.nodes[0]!.nodeId;
+  const request = { type: "selectNode", schemaVersion: 1, requestId: 2, nodeId };
+  panel.receive({ ...request, nodeId: "unknown" });
+  panel.receive({ ...request, range });
+  panel.receive({ ...request, schemaVersion: 2 });
+  expect(select).not.toHaveBeenCalled();
+  panel.receive(request);
+  panel.receive(request);
+  expect(select).toHaveBeenCalledExactlyOnceWith(range);
+  env.trusted = false;
+  panel.receive({ ...request, requestId: 3 });
+  env.trusted = true;
+  source.version++;
+  panel.receive({ ...request, requestId: 4 });
+  panel.refresh();
+  await vi.runAllTimersAsync();
+  panel.receive({ ...request, requestId: 5 });
+  expect(select).toHaveBeenCalledOnce();
+});
+
+it("only posts highlight changes during cursor motion and restores all nodes on reload", async () => {
+  const { editor, session, analyze, messages } = setup();
+  const panel = connect(session);
+  await vi.runAllTimersAsync();
+  expect(messages.at(-1)).toMatchObject({
+    structure: { status: "ready", activeId: expect.any(String) },
+  });
+  const count = messages.length;
+  panel.refresh();
+  expect(messages).toHaveLength(count);
+  editor.selection = { start: end, end, active: end };
+  panel.refresh();
+  expect(messages.at(-1)).toMatchObject({ type: "highlight", activeId: null });
+  panel.receive({ type: "ready", schemaVersion: 1, requestId: 3 });
+  expect(messages.at(-1)).toMatchObject({
+    type: "structure",
+    structure: { status: "ready", activeId: null },
+  });
+  expect(analyze).toHaveBeenCalledOnce();
+});
+
+it("jumps to the syntax error and drops the target after closing the panel", async () => {
+  const { session, select, analyze, messages } = setup();
+  analyze.mockResolvedValueOnce({ status: "syntaxError", position: end });
+  const panel = connect(session);
+  await vi.runAllTimersAsync();
+  const message = messages.at(-1);
+  expect(message).toMatchObject({ structure: { status: "syntaxError" } });
+  if (message?.type !== "structure" || message.structure?.status !== "syntaxError")
+    throw new Error("Missing diagnostic");
+  const request = {
+    type: "selectNode",
+    schemaVersion: 1,
+    requestId: 2,
+    nodeId: message.structure.nodeId,
+  };
+  panel.receive(request);
+  expect(select).toHaveBeenCalledExactlyOnceWith({ start: end, end });
+  session.dispose();
+  panel.receive({ ...request, requestId: 3 });
+  expect(select).toHaveBeenCalledOnce();
+});
 
 it("checks trust before reading or launching, including during the edit delay", async () => {
   const { env, source, analyze, messages, session } = setup();
