@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: 확장 빌드와 테스트
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.23.0'
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          # pnpm 버전은 package.json의 packageManager에서 읽는다.
+          cache: true
+
+      - name: 잠금 파일로 의존성 설치
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript 타입 검사
+        run: pnpm typecheck
+
+      - name: Vitest 단위 테스트
+        run: pnpm test
+
+      - name: Extension Host와 Webview 빌드
+        run: pnpm build
+
+      - name: Chromium 헤드리스 셸과 시스템 의존성 설치
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
+      - name: Webview UI 검사
+        run: pnpm test:ui
+
+      - name: VS Code 개발용 확장 검사
+        run: xvfb-run -a pnpm test:vscode
+
+      - name: VSIX 패키징
+        run: pnpm run package
+
+      - name: 새 프로필에서 VSIX 설치와 제거 검사
+        run: xvfb-run -a pnpm test:vsix
