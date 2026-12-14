@@ -44,6 +44,7 @@ it("selects only the current Host target and never trusts coordinates from the v
   session.receive({ ...request, schemaVersion: 2 });
   session.receive({ ...request, nodeId: "unknown" });
   session.receive({ ...request, line: 0 });
+  session.receive({ ...request, type: "selectDefinition" });
   expect(select).not.toHaveBeenCalled();
   session.receive(request);
   expect(select).toHaveBeenCalledOnce();

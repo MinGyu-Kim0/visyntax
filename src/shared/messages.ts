@@ -9,9 +9,11 @@ export const nodeId = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
 const request = v.variant("type", [
   v.strictObject({ ...envelope, type: v.literal("ready") }),
   v.strictObject({ ...envelope, type: v.literal("selectNode"), nodeId }),
+  v.strictObject({ ...envelope, type: v.literal("selectDefinition"), nodeId }),
 ]);
 
 export type WebviewRequest = v.InferOutput<typeof request>;
+export type SelectionAction = Exclude<WebviewRequest["type"], "ready">;
 
 export function readRequest(input: unknown): WebviewRequest | undefined {
   const result = v.safeParse(request, input);

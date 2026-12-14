@@ -1,4 +1,4 @@
-import { schemaVersion } from "../shared/messages";
+import { schemaVersion, type SelectionAction } from "../shared/messages";
 import type { Structure, StructureMessage } from "../shared/structure";
 import type { SourceRange } from "./analysis";
 import { createNodeIndex, type EditorSelection } from "./nodeIndex";
@@ -8,6 +8,7 @@ export interface SourceEditor {
   document: { readonly version: number; getText(): string };
   selection: EditorSelection;
   select(range: SourceRange): void;
+  selectLine(line: number): void;
 }
 
 interface Options {
@@ -127,7 +128,7 @@ export function createStructureSession({
     });
   }
 
-  function select(nodeId: string) {
+  function select(nodeId: string, action: SelectionAction) {
     const editor = current();
     if (!active || !isTrusted() || !matches(active, editor)) return false;
     let range = index?.rangeFor(nodeId);
@@ -136,7 +137,12 @@ export function createStructureSession({
       range = { start: point, end: point };
     }
     if (!range) return false;
-    editor.select(range);
+    if (action === "selectDefinition") {
+      if (!index?.focus(editor.selection).definitionIds.includes(nodeId)) return false;
+      editor.selectLine(range.start.line);
+    } else {
+      editor.select(range);
+    }
     return true;
   }
 

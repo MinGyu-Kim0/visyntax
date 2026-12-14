@@ -3,6 +3,7 @@ import {
   schemaVersion,
   type LineLocation,
   type LocationMessage,
+  type SelectionAction,
 } from "../shared/messages";
 
 export interface LineTarget {
@@ -13,7 +14,10 @@ export interface LineTarget {
 export function createSession(
   currentLine: () => LineTarget | undefined,
   send: (message: LocationMessage) => void,
-  structure?: { refresh(resend: boolean): void; select(nodeId: string): boolean },
+  structure?: {
+    refresh(resend: boolean): void;
+    select(nodeId: string, action: SelectionAction): boolean;
+  },
 ) {
   let lastRequestId = 0;
   let revision = 0;
@@ -40,10 +44,10 @@ export function createSession(
     if (request.type === "ready") {
       lastRequestId = request.requestId;
       refresh(true);
-    } else if (target && request.nodeId === target.nodeId) {
+    } else if (request.type === "selectNode" && target && request.nodeId === target.nodeId) {
       lastRequestId = request.requestId;
       target.select();
-    } else if (structure?.select(request.nodeId)) {
+    } else if (structure?.select(request.nodeId, request.type)) {
       lastRequestId = request.requestId;
     }
   }

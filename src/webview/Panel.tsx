@@ -1,12 +1,12 @@
 import { useState, type KeyboardEvent } from "react";
 import type { LineLocation } from "../shared/messages";
 import type { Structure } from "../shared/structure";
-import { StructureView } from "./StructureView";
+import { StructureView, type SelectNode } from "./StructureView";
 
 interface PanelProps {
   location: LineLocation | null;
   structure: Structure | null;
-  onSelect(nodeId: string): void;
+  onSelect: SelectNode;
 }
 
 const tabs = ["구조", "실행 기록"];

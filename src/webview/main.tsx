@@ -3,6 +3,7 @@ import {
   readLocation,
   schemaVersion,
   type LineLocation,
+  type SelectionAction,
   type WebviewRequest,
 } from "../shared/messages";
 import { readStructure, type Structure } from "../shared/structure";
@@ -24,8 +25,8 @@ function nextRequestId() {
   return id;
 }
 
-function selectNode(nodeId: string) {
-  vscode.postMessage({ type: "selectNode", schemaVersion, requestId: nextRequestId(), nodeId });
+function selectNode(nodeId: string, type: SelectionAction = "selectNode") {
+  vscode.postMessage({ type, schemaVersion, requestId: nextRequestId(), nodeId });
 }
 
 let location: LineLocation | null = null;

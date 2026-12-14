@@ -1,9 +1,12 @@
 import { memo, useEffect, useRef, type KeyboardEvent } from "react";
+import type { SelectionAction } from "../shared/messages";
 import type { Structure } from "../shared/structure";
+
+export type SelectNode = (nodeId: string, action?: SelectionAction) => void;
 
 interface Props {
   structure: Structure;
-  onSelect(nodeId: string): void;
+  onSelect: SelectNode;
 }
 
 const kinds = {
@@ -125,7 +128,10 @@ function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] 
               <div className="definitions">
                 <span>정의 후보 {candidates.length}개</span>
                 {candidates.map((target) => (
-                  <button key={target.nodeId} onClick={() => onSelect(target.nodeId)}>
+                  <button
+                    key={target.nodeId}
+                    onClick={() => onSelect(target.nodeId, "selectDefinition")}
+                  >
                     정의로 이동 · <bdi>{target.label}</bdi> · {target.line + 1}행
                   </button>
                 ))}

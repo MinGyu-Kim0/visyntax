@@ -161,7 +161,10 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await expect(jump).toBeVisible();
   await page.screenshot({ path: screenshot });
   await jump.click();
+  await expect(status).toContainText("Ln 1, Col 15 (14 selected)");
   await expect(definition).toHaveAttribute("aria-current", "location");
+  await definition.click();
+  await expect(status).toContainText("Ln 2, Col 17 (31 selected)");
   await page.keyboard.press("ArrowLeft");
   await expect(status).toHaveText("Ln 1, Col 1");
 

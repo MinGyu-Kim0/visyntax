@@ -26,6 +26,7 @@ function setup() {
     document: source,
     selection: { start, end: start, active: start },
     select,
+    selectLine: vi.fn(),
   };
   const env: { editor?: SourceEditor | undefined; trusted: boolean } = { editor, trusted: true };
   const analyze = vi.fn<Analyzer>().mockResolvedValue(ready);
@@ -71,6 +72,50 @@ it("maps valid requests once, refusing arbitrary IDs and targets after edits", a
   await vi.runAllTimersAsync();
   panel.receive({ ...request, requestId: 5 });
   expect(select).toHaveBeenCalledOnce();
+});
+
+it("limits definition jumps to the current call and keeps whole-node selections separate", async () => {
+  const { editor, analyze, source, messages, select, session } = setup();
+  const declaration = { start, end: { line: 1, character: 8 } };
+  const call = { line: 2, character: 0 };
+  source.getText.mockReturnValue("def f():\n    pass\nf()");
+  editor.selection = { active: call, start: call, end: call };
+  analyze.mockResolvedValueOnce({
+    status: "ready",
+    nodes: [
+      { kind: "function", label: "f", range: declaration },
+      {
+        kind: "call",
+        label: "f()",
+        callee: "f",
+        range: { start: call, end: { line: 2, character: 3 } },
+      },
+    ],
+  });
+  const panel = connect(session);
+  await vi.runAllTimersAsync();
+  const message = messages.at(-1);
+  if (message?.type !== "structure" || message.structure?.status !== "ready")
+    throw new Error("Missing nodes");
+  const { activeId, definitionIds } = message.structure;
+  const jump = {
+    type: "selectDefinition",
+    requestId: 2,
+    schemaVersion: 1,
+    nodeId: definitionIds[0],
+  };
+  panel.receive({ ...jump, nodeId: activeId });
+  panel.receive({ ...jump, line: 7 });
+  expect(editor.selectLine).not.toHaveBeenCalled();
+  panel.receive(jump);
+  panel.receive(jump);
+  expect(editor.selectLine).toHaveBeenCalledExactlyOnceWith(0);
+  editor.selection = { active: start, start, end: start };
+  panel.receive({ ...jump, requestId: 3 });
+  expect(editor.selectLine).toHaveBeenCalledOnce();
+  expect(select).not.toHaveBeenCalled();
+  panel.receive({ ...jump, type: "selectNode", requestId: 4 });
+  expect(select).toHaveBeenCalledExactlyOnceWith(declaration);
 });
 
 it("only posts highlight changes during cursor motion and restores all nodes on reload", async () => {

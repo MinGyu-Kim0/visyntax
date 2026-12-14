@@ -104,7 +104,7 @@ test("selects a call and its definition separately from the keyboard", async ({ 
   await page.keyboard.press("Enter");
   expect((await requests(page)).slice(1)).toEqual([
     { type: "selectNode", requestId: 2, schemaVersion: 1, nodeId: "second" },
-    { type: "selectNode", requestId: 3, schemaVersion: 1, nodeId: "d" },
+    { type: "selectDefinition", requestId: 3, schemaVersion: 1, nodeId: "d" },
   ]);
 });
 

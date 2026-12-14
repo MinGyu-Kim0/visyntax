@@ -52,6 +52,9 @@ function sourceEditor(editor: vscode.TextEditor | undefined): SourceEditor | und
   return {
     document: editor.document,
     selection: editor.selection,
+    selectLine(line) {
+      void selectRange(editor, editor.document.lineAt(line).range);
+    },
     select({ start, end }) {
       void selectRange(
         editor,
