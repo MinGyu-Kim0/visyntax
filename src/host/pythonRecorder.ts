@@ -60,9 +60,12 @@ function supervise(
   const abort = () => stop("stopped");
   signal.addEventListener("abort", abort, { once: true });
   function stop(reason: StopReason) {
-    if (force) return;
     collector.reason ??= reason;
     clearTimeout(timeout);
+    terminateGroup();
+  }
+  function terminateGroup() {
+    if (force) return;
     grace = new Promise<void>((resolve) => {
       force = setTimeout(() => {
         terminate(child, "SIGKILL");
@@ -76,7 +79,10 @@ function supervise(
     clearTimeout(timeout);
     signal.removeEventListener("abort", abort);
     // 출력을 상속하지 않은 하위 프로세스가 기록기보다 늦게 끝날 수 있다.
-    if (grace && groupRemains(child)) await grace;
+    if (groupRemains(child)) {
+      terminateGroup();
+      await grace;
+    }
     clearTimeout(force);
     finish(collector.finish(code));
   });
