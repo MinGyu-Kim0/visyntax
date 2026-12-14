@@ -49,19 +49,25 @@ export function readAnalysis(
   };
   if (result.status === "syntaxError" && !valid(result.position)) return;
   if (result.status === "ready") {
+    const ancestors: { index: number; range: SourceRange }[] = [];
     for (const [index, item] of result.nodes.entries()) {
       const { start, end } = item.range;
       if (!valid(start) || !valid(end) || compare(start, end) >= 0) return;
-      if (item.parent !== undefined) {
-        const parent = result.nodes[item.parent]?.range;
-        if (
-          !parent ||
-          item.parent >= index ||
-          compare(parent.start, start) > 0 ||
-          compare(end, parent.end) > 0
-        )
-          return;
+      if (item.kind !== "call" && item.callee !== undefined) return;
+      const previous = result.nodes[index - 1];
+      if (previous && compare(previous.range.start, start) > 0) return;
+      // 가장 안쪽 구문을 찾는 인덱스가 기대하는 원문 순서와 직접 부모를 검증한다.
+      let parent = ancestors.at(-1);
+      while (parent && compare(parent.range.end, start) <= 0) {
+        ancestors.pop();
+        parent = ancestors.at(-1);
       }
+      if (item.parent !== parent?.index) return;
+      if (parent) {
+        const byEnd = compare(end, parent.range.end);
+        if (byEnd > 0 || (byEnd === 0 && compare(start, parent.range.start) === 0)) return;
+      }
+      ancestors.push({ index, range: item.range });
     }
   }
   return result;
