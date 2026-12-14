@@ -27,7 +27,8 @@ function name(call: Call) {
 function detail(event: TraceEvent, calls: Entry[]) {
   switch (event.kind) {
     case "call": {
-      if (event.parentCallId === null) return "파일 시작";
+      if (event.parentCallId === null)
+        return event.frame === "module" ? "파일 시작" : "파일 본문 종료 후 호출";
       const { parentLine } = calls[event.callId - 1]!;
       const parent = name(calls[event.parentCallId - 1]!);
       const position = parentLine === null ? "" : " · 직전 " + (parentLine + 1) + "행";

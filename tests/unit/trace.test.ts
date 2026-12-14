@@ -72,6 +72,21 @@ it("rejects closing a parent before its child and a second module", () => {
   expect(closed.accept(packet({ ...root, seq: 3, callId: 2 }))).toBe(false);
 });
 
+it("tracks calls after the module returns with no fabricated parent", () => {
+  const reader = new TraceReader(9, 3);
+  expect(reader.accept(packet(root))).toBe(true);
+  expect(reader.accept(packet({ ...last, seq: 2 }))).toBe(true);
+  expect(reader.accept(packet({ ...call, seq: 3 }))).toBe(false);
+  expect(reader.accept(packet({ ...last, seq: 3 }))).toBe(false);
+  const callback = { ...call, seq: 3, parentCallId: null };
+  expect(reader.accept(packet(callback))).toBe(true);
+  expect(reader.accept(end)).toBe(false);
+  expect(reader.accept(packet({ ...pop, seq: 4 }))).toBe(true);
+  expect(reader.accept(packet({ ...callback, seq: 5, callId: 3 }))).toBe(true);
+  expect(reader.accept(packet({ ...pop, seq: 6, callId: 3 }))).toBe(true);
+  expect(reader.accept(end)).toBe(true);
+});
+
 it("distinguishes a compile failure from a false empty success", () => {
   expect(new TraceReader(9, 3).accept(end)).toBe(false);
   expect(

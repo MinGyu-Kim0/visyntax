@@ -491,6 +491,23 @@ const done = {
   stderr: "",
 };
 
+test("recording history distinguishes callbacks after the module returns from file start", async ({
+  page,
+}) => {
+  const events = [
+    ...done.events,
+    { ...moduleEntry, frame: "function", name: "goodbye", callId: 2, seq: 4, line: 2 },
+    { kind: "line", seq: 5, line: 3, callId: 2 },
+    { kind: "return", seq: 6, line: 3, callId: 2 },
+  ];
+  await send(page, current);
+  await send(page, { ...idle, record: { ...done, events } });
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  const calls = page.getByRole("list", { name: "관측한 호출" }).getByRole("listitem");
+  await expect(calls.nth(0)).toContainText("파일 시작");
+  await expect(calls.nth(1)).toContainText(/#2.*goodbye.*파일 본문 종료 후 호출/);
+});
+
 test("recording result shows separate outputs as text and ignores incomplete success", async ({
   page,
 }) => {

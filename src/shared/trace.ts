@@ -37,11 +37,12 @@ export class TraceOrder {
   }
 
   append(event: TraceEvent) {
-    if (event.seq !== this.seq + 1 || this.complete) return false;
+    if (event.seq !== this.seq + 1) return false;
     const parent = this.stack.at(-1) ?? null;
     if (event.kind === "call") {
       if (event.callId !== this.calls + 1 || event.parentCallId !== parent) return false;
-      if ((event.frame === "module") !== (parent === null)) return false;
+      // 파일 본문이 반환된 뒤의 종료 콜백도 관측한 부모가 없다.
+      if ((event.frame === "module") !== (this.calls === 0)) return false;
       if (event.frame === "module" && event.name !== "<module>") return false;
       this.stack.push(event.callId);
       this.calls++;
