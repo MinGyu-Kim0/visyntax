@@ -42,6 +42,14 @@ corepack pnpm test:vsix
 
 편집기 검사는 처음 실행할 때 VS Code를 `.vscode-test/`에 내려받습니다. 그래픽 세션이 없는 Linux에서는 `xvfb-run -a corepack pnpm test:vscode`와 `xvfb-run -a corepack pnpm test:vsix`를 사용합니다. [테스트 계획](docs/TESTING.md)에서 검사별 범위와 버전 선택 방법을 확인할 수 있습니다.
 
+### GitHub Actions 검사
+
+[`CI` 워크플로](.github/workflows/ci.yml)는 `dev`와 `main`을 대상으로 한 PR과 두 브랜치에 대한 푸시에서 실행됩니다. 같은 PR이나 브랜치에 새 커밋이 올라오면 이전 실행을 취소합니다. 한 작업의 제한 시간은 15분입니다.
+
+Ubuntu 24.04에서 Node.js 24.23.0과 [`package.json`](package.json)의 pnpm 버전을 사용합니다. 잠금 파일로 의존성을 설치하고 타입 검사, 단위 테스트, 빌드, Webview UI 검사, 개발용 확장 검사, VSIX 패키징과 설치·제거 검사를 차례로 실행합니다. 만든 VSIX는 게시하지 않습니다.
+
+실패하면 PR의 **Checks** 또는 저장소의 **Actions**에서 **확장 빌드와 테스트**를 열어 실패한 단계의 명령과 출력을 확인하세요. 로컬에서는 [개발용 확장 실행과 검증](#개발용-확장-실행과-검증)부터 해당 단계까지 같은 순서로 실행하세요. 새 Ubuntu 환경에서 Chromium과 Xvfb 등 시스템 의존성까지 설치하려면 브라우저 설치 단계에서 `corepack pnpm exec playwright install --with-deps --only-shell chromium`을 사용하세요.
+
 ### 로컬 VSIX 설치와 제거
 
 `corepack pnpm run package`는 두 번들을 다시 빌드하고 저장소 루트에 `visyntax.vsix`를 만듭니다. VS Code CLI가 있는 환경에서는 다음 명령을 사용합니다.
