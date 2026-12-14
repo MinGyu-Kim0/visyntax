@@ -311,6 +311,32 @@ async function checkReplacement(page: Page, file: string) {
   expect(await readFile(file + ".ran", "utf8")).toBe("run\n");
 }
 
+const cleanupExample = [
+  // 파이프가 닫혔을 때의 쓰기 오류가 프로세스 종료 누락을 가리지 않도록 한다.
+  "import signal, sys, time",
+  "sys.settrace(None)",
+  "signal.signal(signal.SIGTERM, signal.SIG_IGN)",
+  'with open(__file__ + ".ran", "a") as log: log.write("ready\\n")',
+  "time.sleep(1.8)",
+  'with open(__file__ + ".ran", "a") as log: log.write("late\\n")',
+].join("\n");
+
+async function checkShutdown(page: Page, file: string) {
+  for (const times of [1, 2]) {
+    const { view, panel } = await openPanel(page);
+    await view.getByRole("button", { name: "실행 및 기록" }).click();
+    await page.locator(".monaco-dialog-box").getByText("이번만 실행", { exact: true }).click();
+    await expect
+      .poll(() => readFile(file + ".ran", "utf8").catch(() => ""))
+      .toBe("ready\n".repeat(times));
+    if (times === 1) {
+      await panel.click();
+      await page.keyboard.press("ControlOrMeta+w");
+      await expect(panel).toHaveCount(0);
+    }
+  }
+}
+
 async function checkInterpreter(page: Page, profile: string) {
   const { view } = await openPanel(page);
   const notice = view.getByText(/visyntax\.pythonPath/);
@@ -332,6 +358,10 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  cleanup: {
+    title: "terminates recording on panel and extension shutdown",
+    source: cleanupExample,
+  },
   replacement: {
     title: "discards approval on disk replacement even if the new file has identical text",
     source: recordingExample,
@@ -367,6 +397,7 @@ for (const [mode, scenario] of [
   ["development", "unicode"],
   ["development", "recording"],
   ["development", "replacement"],
+  ["development", "cleanup"],
   ["VSIX", "line"],
   ["VSIX", "structure"],
   ["VSIX", "recording"],
@@ -429,6 +460,7 @@ for (const [mode, scenario] of [
         else if (scenario === "interpreter") await checkInterpreter(page, profile);
         else if (scenario === "unicode") await checkUnicodeRanges(page, file);
         else if (scenario === "replacement") await checkReplacement(page, file);
+        else if (scenario === "cleanup") await checkShutdown(page, file);
         else if (scenario === "recording")
           await checkRecording(page, file, testInfo.outputPath("recording.png"));
         else if (scenario === "structure")
@@ -439,6 +471,10 @@ for (const [mode, scenario] of [
         throw error;
       } finally {
         await app.close();
+      }
+      if (scenario === "cleanup") {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        expect(await readFile(file + ".ran", "utf8")).toBe("ready\nready\n");
       }
       if (mode === "VSIX") {
         await runVSCodeCommand([...dirs, "--uninstall-extension", "MinGyu-Kim0.visyntax"], {

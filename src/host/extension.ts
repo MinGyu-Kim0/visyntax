@@ -2,7 +2,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import * as vscode from "vscode";
 import type { LocationMessage } from "../shared/messages";
 import type { StructureMessage } from "../shared/structure";
-import type { RecordingMessage } from "../shared/recording";
+import type { RecordingMessage, RunResult } from "../shared/recording";
 import type { RunDetails } from "./approval";
 import { isLocalPython, lineTarget } from "./editor";
 import { pythonAnalyzer } from "./python";
@@ -13,8 +13,10 @@ import { createSession } from "./session";
 import { createStructureSession, type SourceEditor } from "./structureSession";
 import { webviewHtml } from "./html";
 
+let panel: vscode.WebviewPanel | undefined;
+const running = new Set<Promise<RunResult>>();
+
 export function activate(context: vscode.ExtensionContext) {
-  let panel: vscode.WebviewPanel | undefined;
   context.subscriptions.push(
     vscode.commands.registerCommand("visyntax.openVisualization", () => {
       if (panel) {
@@ -28,6 +30,12 @@ export function activate(context: vscode.ExtensionContext) {
     }),
     { dispose: () => panel?.dispose() },
   );
+}
+
+export async function deactivate() {
+  panel?.dispose();
+  // 패널이 이미 닫혀도 종료 신호를 무시하는 프로세스의 강제 종료까지 기다린다.
+  await Promise.allSettled(running);
 }
 
 function openPanel(extensionUri: vscode.Uri) {
@@ -129,6 +137,7 @@ function connectEditor(
       if (message.type === "structure") queueMicrotask(() => recording.refresh());
     },
   });
+  const record = pythonRecorder(join(dist, "record.py"));
   const recording = createRecordingSession({
     current() {
       if (
@@ -148,7 +157,11 @@ function connectEditor(
     confirm: confirmRun,
     saved: savedSourceId,
     watch: watchSaved,
-    record: pythonRecorder(join(dist, "record.py")),
+    record(request) {
+      const pending = record(request);
+      running.add(pending);
+      return pending.finally(() => running.delete(pending));
+    },
     send,
   });
   const session = createSession(() => lineTarget(editor, selectRange), send, structure, recording);
