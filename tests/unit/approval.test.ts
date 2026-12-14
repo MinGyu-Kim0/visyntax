@@ -1,0 +1,110 @@
+import { dirname, resolve } from "node:path";
+import { expect, it, vi } from "vitest";
+import { approveRun, type RunTarget } from "../../src/host/approval";
+
+const fileName = resolve("examples", "두 번.py");
+const executable = resolve("bin", "python3");
+const source = "print(14)";
+
+function setup() {
+  const document = { fileName, version: 3, isDirty: false, getText: vi.fn(() => source) };
+  const target = { document, trusted: true, ready: true, executable };
+  const current = vi.fn<() => RunTarget | undefined>(() => target);
+  const saved = vi.fn(async () => "content-and-file-id" as string | undefined);
+  const confirm = vi.fn(async () => true);
+  const start = vi.fn();
+  const abort = new AbortController();
+  const run = () => approveRun({ current, saved, confirm }, abort.signal, start);
+  return { target, document, current, saved, confirm, start, abort, run };
+}
+
+it("checks the saved program both sides of a single explicit approval", async () => {
+  const { document, start, saved, confirm, run } = setup();
+  expect(start).not.toHaveBeenCalled();
+  expect(await run()).toBe("started");
+  expect(confirm).toHaveBeenCalledExactlyOnceWith({ fileName, executable, cwd: dirname(fileName) });
+  expect(saved).toHaveBeenCalledTimes(2);
+  expect(saved).toHaveBeenCalledWith(fileName, source);
+  expect(saved.mock.invocationCallOrder[0]).toBeLessThan(confirm.mock.invocationCallOrder[0]!);
+  expect(saved.mock.invocationCallOrder[1]).toBeGreaterThan(confirm.mock.invocationCallOrder[0]!);
+  expect(start).toHaveBeenCalledExactlyOnceWith({
+    document,
+    version: 3,
+    source,
+    fileName,
+    executable,
+    cwd: dirname(fileName),
+    sourceId: "content-and-file-id",
+  });
+});
+
+it.each(["missing", "untrusted", "dirty", "notReady", "noInterpreter", "aborted"])(
+  "rejects %s before reading source, disk or asking the user",
+  async (condition) => {
+    const { current, target, document, abort, saved, confirm, start, run } = setup();
+    if (condition === "missing") current.mockReturnValue(undefined);
+    if (condition === "untrusted") target.trusted = false;
+    if (condition === "dirty") document.isDirty = true;
+    if (condition === "notReady") target.ready = false;
+    if (condition === "noInterpreter") target.executable = "";
+    if (condition === "aborted") abort.abort();
+    expect(await run()).toBe(condition === "aborted" ? "cancelled" : condition);
+    for (const step of [document.getText, saved, confirm, start])
+      expect(step).not.toHaveBeenCalled();
+  },
+);
+
+it("never asks on a disk mismatch or starts on a dismissed warning", async () => {
+  const { saved, confirm, start, run } = setup();
+  saved.mockResolvedValueOnce(undefined);
+  expect(await run()).toBe("changed");
+  expect(confirm).not.toHaveBeenCalled();
+  confirm.mockResolvedValueOnce(false);
+  expect(await run()).toBe("cancelled");
+  expect(start).not.toHaveBeenCalled();
+});
+
+it.each([
+  "disk",
+  "identity",
+  "version",
+  "path",
+  "dirty",
+  "trusted",
+  "ready",
+  "interpreter",
+  "closed",
+  "lastRead",
+])("discards confirmation when %s changes across an await", async (field) => {
+  const { target, document, current, saved, confirm, start, abort, run } = setup();
+  confirm.mockImplementationOnce(async () => {
+    if (field === "disk") saved.mockResolvedValueOnce("different-id");
+    if (field === "identity") current.mockReturnValue({ ...target, document: { ...document } });
+    if (field === "version") document.version++;
+    if (field === "path") document.fileName += ".new";
+    if (field === "dirty") document.isDirty = true;
+    if (field === "trusted") target.trusted = false;
+    if (field === "ready") target.ready = false;
+    if (field === "interpreter") target.executable += ".new";
+    if (field === "closed") abort.abort();
+    if (field === "lastRead")
+      saved.mockImplementationOnce(async () => {
+        document.version++;
+        return "content-and-file-id";
+      });
+    return true;
+  });
+  expect(await run()).toBe(field === "closed" ? "cancelled" : "changed");
+  expect(start).not.toHaveBeenCalled();
+});
+
+it("drops a stale target while collecting the first snapshot", async () => {
+  const { current, confirm, saved, start, run } = setup();
+  saved.mockImplementationOnce(async () => {
+    current.mockReturnValue(undefined);
+    return "first";
+  });
+  expect(await run()).toBe("changed");
+  expect(confirm).not.toHaveBeenCalled();
+  expect(start).not.toHaveBeenCalled();
+});
