@@ -79,6 +79,34 @@ it("keeps exit callback calls and output in the same completed recording", async
   expect(result.events.at(-1)).toMatchObject({ kind: "return", callId: 2 });
 });
 
+it.runIf(process.platform !== "win32")(
+  "keeps a forked process out of the parent trace and its final packet",
+  async () => {
+    const result = await record(
+      request(
+        [
+          "import os, sys",
+          "def child(): print('child')",
+          "def parent(): print('parent')",
+          "pid = os.fork()",
+          "if not pid:",
+          "    child()",
+          "    sys.exit(0)",
+          "os.waitpid(pid, 0)",
+          "parent()",
+        ].join("\n"),
+      ),
+    );
+    expect(result.outcome.status).toBe("complete");
+    expect(result.stdout).toBe("child\nparent\n");
+    expect(result.stderr).toBe("");
+    expect(result.events.filter((e) => e.kind === "call").map((e) => e.name)).toEqual([
+      "<module>",
+      "parent",
+    ]);
+  },
+);
+
 it("keeps JSON on stdout and stderr out of the trace pipe", async () => {
   const json = '{"schemaVersion":1,"requestId":10,"end":{"status":"complete"}}';
   const result = await record(

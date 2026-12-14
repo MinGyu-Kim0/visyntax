@@ -90,10 +90,11 @@ def report_exception(error, request):
     }
 
 
-def run(request, send):
+def run(request, send, close):
     name = request["fileName"]
     recorder = None
     failure = None
+    atexit.register(close)
 
     # atexit는 등록의 역순으로 실행한다. 사용자 콜백을 모두 관측한 뒤 기록을 닫는다.
     @atexit.register
@@ -102,6 +103,15 @@ def run(request, send):
         sys.settrace(None)
         complete = recorder is not None and not recorder.stack and trace == recorder.trace
         send(end=failure or {"status": "complete" if complete else "interrupted"})
+
+    def detach_child():
+        # fork는 추적 함수, 종료 콜백과 파이프까지 복제한다. 원래 프로세스만 기록한다.
+        sys.settrace(None)
+        atexit.unregister(finish)
+        close()
+
+    if hasattr(os, "register_at_fork"):
+        os.register_at_fork(after_in_child=detach_child)
 
     try:
         program = compile(request["source"], name, "exec", dont_inherit=True)
@@ -126,13 +136,12 @@ def main():
         raise ValueError("지원하지 않는 기록 요청입니다.")
     os.set_inheritable(3, False)
     pipe = open(3, "w", encoding="ascii", newline="\n", buffering=1)
-    atexit.register(pipe.close)
 
     def send(**packet):
         packet.update(schemaVersion=1, requestId=request["requestId"])
         pipe.write(json.dumps(packet, separators=(",", ":")) + "\n")
 
-    run(request, send)
+    run(request, send, pipe.close)
 
 
 if __name__ == "__main__":
