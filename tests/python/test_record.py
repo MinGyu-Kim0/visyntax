@@ -186,6 +186,43 @@ def goodbye():
         self.assertEqual(self.end, {"status": "exception", "name": "ZeroDivisionError", "line": 4})
         self.assertEqual([call["name"] for call in self.calls], ["<module>", "goodbye"])
 
+    def test_exit_failure_keeps_the_first_error_and_continues_other_callbacks(self):
+        source = """import atexit
+@atexit.register
+def last():
+    print("last")
+def divide():
+    return 1 / 0
+@atexit.register
+def fail():
+    divide()
+"""
+        self.record(source)
+        self.assertEqual(self.end, {"status": "exception", "name": "ZeroDivisionError", "line": 5})
+        self.assertEqual(self.stdout, "last\n")
+        self.assertEqual(self.stderr.count("ZeroDivisionError"), 1)
+        self.assertEqual([call["name"] for call in self.calls], ["<module>", "fail", "divide", "last"])
+        self.record(source + "raise ValueError()\n", code=1)
+        self.assertEqual(self.end, {"status": "exception", "name": "ValueError", "line": 9})
+        self.assertIn("ZeroDivisionError", self.stderr)
+        self.record(source + "import sys\nsys.unraisablehook = lambda info: print(info.exc_type.__name__)")
+        self.assertEqual(self.end, {"status": "exception", "name": "ZeroDivisionError", "line": 5})
+        self.assertEqual(self.stdout, "ZeroDivisionError\nlast\n")
+        self.assertEqual(self.stderr, "")
+
+    def test_caught_error_in_exit_callback_does_not_mark_the_run_as_failed(self):
+        self.record("""import atexit
+@atexit.register
+def handled():
+    try:
+        1 / 0
+    except ZeroDivisionError:
+        print('handled')
+""")
+        self.assertEqual(self.stdout, "handled\n")
+        self.assertEqual(self.end, {"status": "complete"})
+        self.assertEqual(self.stderr, "")
+
     def test_disrupted_trace_is_never_reported_complete(self):
         self.record("import sys\nsys.settrace(None)\nprint(42)")
         self.assertEqual(self.stdout, "42\n")

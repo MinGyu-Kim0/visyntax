@@ -79,6 +79,16 @@ it("keeps exit callback calls and output in the same completed recording", async
   expect(result.events.at(-1)).toMatchObject({ kind: "return", callId: 2 });
 });
 
+it("reports an unhandled exit callback error even when CPython exits with zero", async () => {
+  const result = await record(
+    request("import atexit\n@atexit.register\ndef goodbye():\n    1 / 0"),
+  );
+  expect(result.outcome).toEqual({ status: "exception", name: "ZeroDivisionError", line: 3 });
+  expect(result.stderr).toContain("ZeroDivisionError");
+  expect(result.events.at(-1)).toMatchObject({ kind: "return", callId: 2 });
+  expect((await record(request(example))).outcome.status).toBe("complete");
+});
+
 it.runIf(process.platform !== "win32")(
   "keeps a forked process out of the parent trace and its final packet",
   async () => {

@@ -76,6 +76,14 @@ def error_line(error, trace, name):
     return line - 1 if line and line > 0 else None
 
 
+def exception_info(error, trace, name):
+    return {
+        "status": "exception",
+        "name": type(error).__name__[:120],
+        "line": error_line(error, trace, name),
+    }
+
+
 def report_exception(error, request):
     # 저장본이 교체돼도 오류 출력에는 실행 시점의 원문을 사용한다.
     name = request["fileName"]
@@ -83,11 +91,7 @@ def report_exception(error, request):
     linecache.cache[name] = (len(source), None, source.splitlines(True), name)
     trace = error.__traceback__.tb_next
     traceback.print_exception(type(error), error, trace)
-    return {
-        "status": "exception",
-        "name": type(error).__name__[:120],
-        "line": error_line(error, trace, name),
-    }
+    return exception_info(error, trace, name)
 
 
 def run(request, send, close):
@@ -101,8 +105,17 @@ def run(request, send, close):
     def finish():
         trace = sys.gettrace()
         sys.settrace(None)
+        if sys.unraisablehook is report_exit_exception:
+            sys.unraisablehook = previous_hook
         complete = recorder is not None and not recorder.stack and trace == recorder.trace
         send(end=failure or {"status": "complete" if complete else "interrupted"})
+
+    def report_exit_exception(info):
+        nonlocal failure
+        # CPython은 종료 콜백의 미처리 예외를 이 경로로 알리고도 정상 종료할 수 있다.
+        if failure is None and "atexit" in (info.err_msg or ""):
+            failure = exception_info(info.exc_value, info.exc_traceback, name)
+        previous_hook(info)
 
     def detach_child():
         # fork는 추적 함수, 종료 콜백과 파이프까지 복제한다. 원래 프로세스만 기록한다.
@@ -128,6 +141,9 @@ def run(request, send, close):
             return
         failure = report_exception(error, request)
         raise SystemExit(1)
+    finally:
+        previous_hook = sys.unraisablehook
+        sys.unraisablehook = report_exit_exception
 
 
 def main():
