@@ -381,3 +381,89 @@ test("loads only the stylesheet and script and enforces the nonce in Chromium", 
   await expect(page).toHaveTitle("Visyntax");
   expect(await page.pageErrors()).toHaveLength(0);
 });
+
+const idle = {
+  schemaVersion: 1,
+  type: "recording",
+  requestId: 1,
+  record: null,
+  active: null,
+  notice: null,
+  blocked: null,
+};
+const running = { runId: 2, phase: "recording", stale: false, fileName: "example.py" };
+
+test("recording controls send only a revision on explicit start and a run ID on stop", async ({
+  page,
+}) => {
+  await send(page, current);
+  await send(page, outline);
+  await send(page, idle);
+  const run = page.getByRole("button", { name: "실행 및 기록" });
+  await expect(run).toBeEnabled();
+  await page.keyboard.press("Tab");
+  await expect(run).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: "실행 기록", selected: true })).toBeVisible();
+  await send(page, { ...idle, requestId: 2, active: { ...running, phase: "confirming" } });
+  await expect(page.getByRole("button", { name: "확인 중" })).toBeDisabled();
+  await send(page, { ...idle, requestId: 3, active: running });
+  await send(page, { ...idle, requestId: 2 });
+  await send(page, { ...idle, requestId: 4, schemaVersion: 7 });
+  const stop = page.getByRole("button", { name: "실행 중단" });
+  await expect(stop).toBeEnabled();
+  await stop.focus();
+  await page.keyboard.press("Space");
+  await send(page, { ...idle, requestId: 4, active: { ...running, phase: "stopping" } });
+  await expect(page.getByRole("button", { name: "중단 중" })).toBeDisabled();
+  await send(page, { ...idle, requestId: 5 });
+  await expect(run).toBeEnabled();
+  expect(await requests(page)).toEqual([
+    { type: "ready", requestId: 1, schemaVersion: 1 },
+    { type: "startRecording", revision: 1, requestId: 2, schemaVersion: 1 },
+    { type: "stopRecording", runId: 2, requestId: 3, schemaVersion: 1 },
+  ]);
+});
+
+test("recording controls explain blocked execution, cancellation and retry without auto-run", async ({
+  page,
+}) => {
+  await send(page, current);
+  const run = page.getByRole("button", { name: "실행 및 기록" });
+  let requestId = 0;
+  for (const [blocked, reason] of [
+    ["dirty", "먼저 저장"],
+    ["notReady", "구조 탭"],
+    ["untrusted", "제한 모드"],
+    ["noInterpreter", "CPython"],
+  ] as const) {
+    await send(page, { ...idle, requestId: ++requestId, blocked });
+    await expect(run).toBeDisabled();
+    await expect(page.getByText(reason, { exact: false })).toBeVisible();
+  }
+  await send(page, { ...idle, requestId: ++requestId, notice: "cancelled" });
+  await expect(page.getByText(/실행을 취소/)).toBeVisible();
+  await send(page, { ...idle, requestId: ++requestId, notice: "changed" });
+  await expect(page.getByText(/저장본/)).toBeVisible();
+  await send(page, { ...idle, requestId: ++requestId, notice: "failed" });
+  await expect(page.getByText(/다시 시도/)).toBeVisible();
+  await expect(run).toBeEnabled();
+  expect(await requests(page)).toHaveLength(1);
+});
+
+test("recording controls still stop the active process after the source editor closes", async ({
+  page,
+}) => {
+  await send(page, current);
+  await send(page, { ...idle, active: running });
+  await send(page, { ...current, requestId: 2, location: null });
+  await send(page, {
+    ...idle,
+    requestId: 2,
+    blocked: "missing",
+    active: { ...running, stale: true },
+  });
+  await expect(page.getByText("Python 파일을 열어 주세요")).toBeVisible();
+  await page.getByRole("button", { name: "실행 중단" }).click();
+  expect((await requests(page)).at(-1)).toMatchObject({ type: "stopRecording", runId: 2 });
+});

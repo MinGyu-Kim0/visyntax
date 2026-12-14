@@ -7,6 +7,7 @@ import {
   type WebviewRequest,
 } from "../shared/messages";
 import { readStructure, type Structure } from "../shared/structure";
+import { readRecording, type RecordingMessage } from "../shared/recording";
 import { Panel } from "./Panel";
 import "./main.css";
 
@@ -31,11 +32,37 @@ function selectNode(nodeId: string, type: SelectionAction = "selectNode") {
 
 let location: LineLocation | null = null;
 let structure: Structure | null = null;
+let recording: RecordingMessage | null = null;
+
+function control() {
+  if (!recording) return;
+  const { active, blocked, requestId: revision } = recording;
+  if (active?.phase === "recording") {
+    vscode.postMessage({
+      type: "stopRecording",
+      schemaVersion,
+      requestId: nextRequestId(),
+      runId: active.runId,
+    });
+  } else if (!active && !blocked) {
+    vscode.postMessage({
+      type: "startRecording",
+      schemaVersion,
+      requestId: nextRequestId(),
+      revision,
+    });
+  }
+}
+
 let latestRevision = 0;
 let structureRevision = 0;
 window.addEventListener("message", ({ data }) => {
   const message = readLocation(data);
-  if (message) {
+  if (data?.type === "recording") {
+    const update = readRecording(data);
+    if (!update || update.requestId <= (recording?.requestId ?? 0)) return;
+    recording = update;
+  } else if (message) {
     if (message.requestId <= latestRevision) return;
     latestRevision = message.requestId;
     location = message.location;
@@ -55,6 +82,14 @@ window.addEventListener("message", ({ data }) => {
     }
     structureRevision = update.requestId;
   }
-  root.render(<Panel location={location} structure={structure} onSelect={selectNode} />);
+  root.render(
+    <Panel
+      location={location}
+      structure={structure}
+      onSelect={selectNode}
+      recording={recording}
+      onControl={control}
+    />,
+  );
 });
 vscode.postMessage({ type: "ready", schemaVersion, requestId: nextRequestId() });

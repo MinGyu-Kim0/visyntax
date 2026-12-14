@@ -286,3 +286,27 @@ li[data-depth="3"] {
     outline-color: Highlight;
   }
 }
+
+.file-header h1 {
+  min-width: 0;
+  flex: 1 1 9em;
+}
+.run {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+.run svg {
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
+  stroke: none;
+}
+.run:disabled {
+  color: var(--vscode-disabledForeground, GrayText);
+  background: transparent;
+  border-color: var(--line);
+  cursor: default;
+}
+.run-info:not(:empty) {
+  margin-top: 10px;
+}
