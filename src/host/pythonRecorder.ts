@@ -75,14 +75,15 @@ function supervise(
     });
     terminate(child, "SIGTERM");
   }
+  // 자식이 출력을 상속하면 파이프가 닫히기 전에 부모의 종료부터 관측된다.
+  child.once("exit", () => {
+    if (groupRemains(child)) terminateGroup();
+  });
   child.once("close", async (code) => {
     clearTimeout(timeout);
     signal.removeEventListener("abort", abort);
     // 출력을 상속하지 않은 하위 프로세스가 기록기보다 늦게 끝날 수 있다.
-    if (groupRemains(child)) {
-      terminateGroup();
-      await grace;
-    }
+    if (grace && groupRemains(child)) await grace;
     clearTimeout(force);
     finish(collector.finish(code));
   });
