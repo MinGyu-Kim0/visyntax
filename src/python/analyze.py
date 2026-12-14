@@ -1,8 +1,11 @@
 """Host에서 받은 문서 하나를 구문 분석한다. 대상 모듈을 불러오지 않는다."""
 
 import ast
+import io
 import json
 import sys
+import tokenize
+from typing import NamedTuple
 
 
 def utf16_length(text):
@@ -32,31 +35,69 @@ class Source:
         return b"\n".join(lines).decode()
 
 
-class Structure(ast.NodeVisitor):
-    def __init__(self, source):
-        self.source = Source(source)
-        self.nodes = []
-        self.parent = None
+class DecoratorSpan(NamedTuple):
+    lineno: int
+    col_offset: int
+    end_lineno: int
+    end_col_offset: int
 
-    def collect(self, node, kind, label):
-        item = {"kind": kind, "label": label, "range": self.source.span(node)}
-        if self.parent is not None:
-            item["parent"] = self.parent
+
+def decorator_spans(text):
+    # AST의 데코레이터 표현식에는 @와 바깥 괄호가 없다. 논리 행의 실제 토큰을 사용한다.
+    first = True
+    start = None
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type in (tokenize.INDENT, tokenize.DEDENT, tokenize.NL, tokenize.COMMENT):
+            continue
+        if token.type == tokenize.NEWLINE:
+            if start:
+                yield DecoratorSpan(*start, *end)
+            first, start = True, None
+            continue
+        if first and token.string == "@":
+            start = token.start
+        if start:
+            end = (token.end[0], len(token.line[:token.end[1]].encode()))
+        first = False
+
+
+def source_order(item):
+    node = item[0]
+    return node.lineno, node.col_offset, -node.end_lineno, -node.end_col_offset
+
+
+def syntax_nodes(tree, text):
+    source = Source(text)
+    items = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            items.append((node, "function", node.name))
+        elif isinstance(node, ast.ClassDef):
+            items.append((node, "class", node.name))
+        elif isinstance(node, ast.Call):
+            items.append((node, "call", source.segment(node)))
+    if any(getattr(node, "decorator_list", None) for node, _, _ in items):
+        items.extend((span, "decorator", source.segment(span)) for span in decorator_spans(text))
+
+    # AST 필드 순서와 원문 순서가 다를 수 있다. 시작이 같으면 바깥 호출부터 배치한다.
+    items.sort(key=source_order)
+    nodes = []
+    parents = []
+    for node, kind, label in items:
+        end = (node.end_lineno, node.end_col_offset)
+        while parents and parents[-1][0] < end:
+            parents.pop()
+        entry = {"kind": kind, "label": label, "range": source.span(node)}
+        if parents:
+            parent = parents[-1][1]
+            entry["parent"] = parent
+            if kind == "function" and nodes[parent]["kind"] == "class":
+                entry["kind"] = "method"
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            item["callee"] = node.func.id
-        previous = self.parent
-        self.parent = len(self.nodes)
-        self.nodes.append(item)
-        self.generic_visit(node)
-        self.parent = previous
-
-    def visit_FunctionDef(self, node):
-        self.collect(node, "function", node.name)
-
-    visit_AsyncFunctionDef = visit_FunctionDef
-
-    def visit_Call(self, node):
-        self.collect(node, "call", self.source.segment(node))
+            entry["callee"] = node.func.id
+        parents.append((end, len(nodes)))
+        nodes.append(entry)
+    return nodes
 
 
 def syntax_error(line, prefix):
@@ -77,9 +118,7 @@ def analyze(source):
         offset = max(0, (error.offset or 1) - 1)
         return syntax_error(line, lines[line][:offset])
 
-    structure = Structure(text)
-    structure.visit(tree)
-    return {"status": "ready", "nodes": structure.nodes}
+    return {"status": "ready", "nodes": syntax_nodes(tree, text)}
 
 
 if __name__ == "__main__":

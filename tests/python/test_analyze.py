@@ -58,6 +58,42 @@ class AnalysisTests(unittest.TestCase):
     def test_empty_file_has_no_nodes(self):
         self.assertEqual(self.analyze(""), {"status": "ready", "nodes": []})
 
+    def test_declaration_and_call_ranges_follow_source_order(self):
+        nodes = self.analyze(
+            "class Demo:\n"
+            "    @staticmethod\n"
+            "    async def run():\n"
+            "        return task(key=first(), *second())\n"
+            "Demo.run()\n"
+        )["nodes"]
+        self.assertEqual(
+            [(node["kind"], node["label"], node.get("parent")) for node in nodes],
+            [
+                ("class", "Demo", None),
+                ("decorator", "@staticmethod", 0),
+                ("method", "run", 0),
+                ("call", "task(key=first(), *second())", 2),
+                ("call", "first()", 3),
+                ("call", "second()", 3),
+                ("call", "Demo.run()", None),
+            ],
+        )
+        self.assertEqual(nodes[1]["range"]["start"], {"line": 1, "character": 4})
+        self.assertNotIn("callee", nodes[-1])
+
+    def test_chained_calls_keep_the_outer_range_first(self):
+        nodes = self.analyze("factory()(3)")["nodes"]
+        self.assertEqual([node["label"] for node in nodes], ["factory()(3)", "factory()"])
+        self.assertEqual(nodes[1]["parent"], 0)
+        self.assertNotIn("callee", nodes[0])
+
+    def test_decorator_includes_at_and_parentheses_but_not_trailing_comment(self):
+        nodes = self.analyze('a @ b\n@(\n    mark("한😀")\n)  # tag\ndef f(): pass')["nodes"]
+        self.assertEqual([node["kind"] for node in nodes], ["decorator", "call", "function"])
+        self.assertEqual(nodes[0]["range"]["start"], {"line": 1, "character": 0})
+        self.assertEqual(nodes[0]["range"]["end"], {"line": 3, "character": 1})
+        self.assertEqual(nodes[1]["parent"], 0)
+
     def test_diagnoses_the_error_and_recovers_when_the_document_changes(self):
         source = 'x = 1\r\nprint("한😀"); double('
         problem = self.analyze(source)
