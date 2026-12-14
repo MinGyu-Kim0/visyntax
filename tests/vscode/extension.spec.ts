@@ -1,5 +1,6 @@
 import { _electron, expect, test, type Locator, type Page } from "@playwright/test";
 import { download, runVSCodeCommand } from "@vscode/test-electron";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -180,10 +181,35 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
 }
 
+const python = process.platform === "win32" ? "python" : "python3";
+
+async function checkInterpreter(page: Page, profile: string) {
+  const { view } = await openPanel(page);
+  const notice = view.getByText(/visyntax\.pythonPath/);
+  await expect(notice).toBeVisible();
+  await expect(view.getByText("first = 1")).toBeVisible();
+  const path = join(profile, "User", "settings.json");
+  const settings = JSON.parse(await readFile(path, "utf8"));
+  settings["visyntax.pythonPath"] = execFileSync(
+    python,
+    ["-I", "-S", "-c", "import sys; print(sys.executable)"],
+    { encoding: "utf8" },
+  ).trim();
+  await writeFile(path, JSON.stringify(settings));
+  const empty = view.getByText("이 파일에 정의나 호출식이 없습니다.");
+  await expect(empty).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  settings["visyntax.pythonPath"] = join(profile, "no such python");
+  await writeFile(path, JSON.stringify(settings));
+  await expect(notice).toBeVisible();
+  await expect(empty).toHaveCount(0);
+}
+
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const scenarios = {
   line: "opens one panel, selects the line once after reopening and tracks edits",
   probe: "Host ignores a mismatched version and an unknown node ID",
+  interpreter: "rejects relative interpreter paths and applies user settings immediately",
   structure: "selects both calls and their definition and recovers from unsaved syntax errors",
 };
 
@@ -191,6 +217,7 @@ for (const [mode, scenario] of [
   ["development", "line"],
   ["development", "probe"],
   ["development", "structure"],
+  ["development", "interpreter"],
   ["VSIX", "line"],
   ["VSIX", "structure"],
 ] as const) {
@@ -207,6 +234,7 @@ for (const [mode, scenario] of [
       await writeFile(
         join(profile, "User", "settings.json"),
         JSON.stringify({
+          "visyntax.pythonPath": scenario === "interpreter" ? python : "",
           "workbench.startupEditor": "none",
           "editor.autoClosingBrackets": "never",
           "telemetry.telemetryLevel": "off",
@@ -246,6 +274,7 @@ for (const [mode, scenario] of [
           });
         }
         if (scenario === "probe") await checkInvalidMessages(page);
+        else if (scenario === "interpreter") await checkInterpreter(page, profile);
         else if (scenario === "structure")
           await checkStructure(page, file, testInfo.outputPath("structure.png"));
         else await checkPanel(page, file, testInfo.outputPath("panel.png"), restricted);

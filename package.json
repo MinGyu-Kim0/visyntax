@@ -1,7 +1,7 @@
 {
   "name": "visyntax",
   "displayName": "Visyntax",
-  "description": "VS Code 편집기 옆에서 Python 파일의 현재 위치를 확인합니다.",
+  "description": "VS Code 편집기 옆에서 Python 파일의 구조를 읽고 호출식과 정의를 오갑니다.",
   "version": "0.1.0",
   "private": true,
   "publisher": "MinGyu-Kim0",
@@ -23,6 +23,17 @@
     }
   },
   "contributes": {
+    "configuration": {
+      "title": "Visyntax",
+      "properties": {
+        "visyntax.pythonPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "구조 분석에 사용할 CPython 실행 파일의 절대 경로입니다. 비워 두면 Windows에서는 python, 그 외에는 python3를 사용합니다."
+        }
+      }
+    },
     "commands": [
       {
         "command": "visyntax.openVisualization",

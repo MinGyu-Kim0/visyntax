@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import * as vscode from "vscode";
 import type { LocationMessage } from "../shared/messages";
 import type { StructureMessage } from "../shared/structure";
@@ -60,6 +61,14 @@ function sourceEditor(editor: vscode.TextEditor | undefined): SourceEditor | und
   };
 }
 
+function pythonExecutable() {
+  // 분석에 사용할 실행 파일을 작업 영역 설정으로 바꾸지 못하게 한다.
+  const configured =
+    vscode.workspace.getConfiguration("visyntax").inspect<string>("pythonPath")?.globalValue ?? "";
+  if (configured === "") return process.platform === "win32" ? "python" : "python3";
+  return typeof configured === "string" && isAbsolute(configured) ? configured : undefined;
+}
+
 function connectEditor(
   webview: vscode.Webview,
   editor: vscode.TextEditor | undefined,
@@ -71,16 +80,23 @@ function connectEditor(
   const structure = createStructureSession({
     current: () => sourceEditor(editor),
     isTrusted: () => vscode.workspace.isTrusted,
-    analyze: pythonAnalyzer({
-      executable: process.platform === "win32" ? "python" : "python3",
-      script,
-    }),
+    async analyze(request) {
+      const executable = pythonExecutable();
+      if (!executable) return { status: "noInterpreter" };
+      return pythonAnalyzer({ executable, script })(request);
+    },
     send,
   });
   const session = createSession(() => lineTarget(editor, selectRange), send, structure);
   return vscode.Disposable.from(
     structure,
     vscode.workspace.onDidGrantWorkspaceTrust(() => session.refresh()),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("visyntax.pythonPath")) {
+        structure.invalidate();
+        session.refresh();
+      }
+    }),
     webview.onDidReceiveMessage(session.receive),
     vscode.window.onDidChangeActiveTextEditor((active) => {
       // Webview로 초점을 옮길 때는 옆에 보이는 편집기를 유지한다.
