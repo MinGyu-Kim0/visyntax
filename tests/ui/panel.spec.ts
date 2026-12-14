@@ -157,6 +157,52 @@ test("shows every definition candidate and treats source labels as text", async 
   expect((await requests(page)).at(-1).nodeId).toBe("another");
 });
 
+test("replaces stale nodes with a syntax error and recovers after an edit", async ({ page }) => {
+  await send(page, current);
+  await send(page, outline);
+  const entry = page.getByRole("button", { name: /호출 double.*6행/ });
+  await expect(entry).toBeVisible();
+  const error = {
+    ...outline,
+    requestId: 3,
+    structure: { status: "syntaxError", line: 1, character: 6, nodeId: "error-3" },
+  };
+  await send(page, error);
+  await expect(page.getByText("문법 오류 · 2행 7열")).toBeVisible();
+  await expect(entry).toHaveCount(0);
+  await page.getByRole("button", { name: "오류 위치로 이동" }).click();
+  expect((await requests(page)).at(-1)).toEqual({
+    type: "selectNode",
+    schemaVersion: 1,
+    requestId: 2,
+    nodeId: "error-3",
+  });
+  await send(page, { ...outline, requestId: 4 });
+  await send(page, error);
+  await expect(entry).toBeVisible();
+  await expect(page.getByRole("button", { name: "오류 위치로 이동" })).toHaveCount(0);
+});
+
+test("explains why analysis is unavailable and keeps current-line navigation", async ({ page }) => {
+  await send(page, current);
+  await send(page, outline);
+  let requestId = 2;
+  for (const [status, reason] of [
+    ["untrusted", "제한 모드"],
+    ["loading", "구조를 분석하고 있습니다"],
+    ["noInterpreter", "visyntax.pythonPath"],
+    ["failed", "분석하지 못했습니다"],
+    ["timeout", "3초"],
+    ["tooLarge", "분석 한도"],
+  ] as const) {
+    await send(page, { ...outline, requestId: ++requestId, structure: { status } });
+    await expect(page.getByText(reason, { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: /정의로 이동/ })).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "편집기에서 6행 선택" }).click();
+  expect((await requests(page)).at(-1).nodeId).toBe("line-1");
+});
+
 test("drops invalid or old locations and clears the line for unsupported editors", async ({
   page,
 }) => {
