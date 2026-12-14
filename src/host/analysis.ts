@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { envelope, offset } from "../shared/messages";
-import { label, maxNodes, nodeKind } from "../shared/structure";
+import { label, maxNodes, nodeKind, syntaxReason } from "../shared/structure";
 
 const position = v.strictObject({ line: offset, character: offset });
 const range = v.strictObject({ start: position, end: position });
@@ -16,7 +16,7 @@ const analysis = v.variant("status", [
     status: v.literal("ready"),
     nodes: v.pipe(v.array(node), v.maxLength(maxNodes)),
   }),
-  v.strictObject({ status: v.literal("syntaxError"), position }),
+  v.strictObject({ status: v.literal("syntaxError"), reason: syntaxReason, position }),
   v.strictObject({ status: v.literal("tooLarge") }),
 ]);
 const response = v.strictObject({ ...envelope, result: analysis });

@@ -171,6 +171,7 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("double(");
   await expect(view.getByText(/문법 오류 · 11행/)).toBeVisible();
+  await expect(view.getByText(/괄호의 짝/)).toBeVisible();
   await expect(first).toHaveCount(0);
   await view.getByRole("button", { name: "오류 위치로 이동" }).click();
   await expect(status).toHaveText("Ln 11, Col 7");

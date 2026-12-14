@@ -24,7 +24,7 @@ it("accepts only the response for the submitted snapshot", () => {
 
 it("keeps diagnostics and size limits distinct from an empty document", () => {
   for (const value of [
-    { status: "syntaxError", position: { line: 1, character: 0 } },
+    { status: "syntaxError", reason: "brackets", position: { line: 1, character: 0 } },
     { status: "tooLarge" },
     { status: "ready", nodes: [] },
   ]) {
@@ -33,7 +33,8 @@ it("keeps diagnostics and size limits distinct from an empty document", () => {
 });
 
 it.each([
-  { status: "syntaxError", position: { line: 1, character: 1 } },
+  { status: "syntaxError", reason: "brackets", position: { line: 1, character: 1 } },
+  { status: "syntaxError", reason: "source fragment", position: start },
   { status: "ready", nodes: [{ ...outer, kind: "run" }] },
   { status: "ready", nodes: [{ ...outer, path: "other.py" }] },
   { status: "ready", nodes: [{ ...outer, range: { start: end, end: start } }] },

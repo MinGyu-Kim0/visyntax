@@ -165,10 +165,17 @@ test("replaces stale nodes with a syntax error and recovers after an edit", asyn
   const error = {
     ...outline,
     requestId: 3,
-    structure: { status: "syntaxError", line: 1, character: 6, nodeId: "error-3" },
+    structure: {
+      status: "syntaxError",
+      reason: "brackets",
+      line: 1,
+      character: 6,
+      nodeId: "error-3",
+    },
   };
   await send(page, error);
   await expect(page.getByText("문법 오류 · 2행 7열")).toBeVisible();
+  await expect(page.getByText(/괄호의 짝/)).toBeVisible();
   await expect(entry).toHaveCount(0);
   await page.getByRole("button", { name: "오류 위치로 이동" }).click();
   expect((await requests(page)).at(-1)).toEqual({

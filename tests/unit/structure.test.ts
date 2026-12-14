@@ -13,7 +13,13 @@ it("accepts a compact structure and selection changes without resending all node
   expect(readStructure(current)).toEqual(current);
   const diagnostic = {
     ...message,
-    structure: { status: "syntaxError", nodeId: "error-1", line: 1, character: 3 },
+    structure: {
+      status: "syntaxError",
+      reason: "brackets",
+      nodeId: "error-1",
+      line: 1,
+      character: 3,
+    },
   };
   expect(readStructure(diagnostic)).toEqual(diagnostic);
   expect(readStructure({ ...message, structure: { status: "untrusted" } })).toBeDefined();
@@ -25,7 +31,20 @@ it.each([
   { ...message, structure: { ...ready, activeId: "unknown" } },
   { ...message, structure: { ...ready, definitionIds: ["unknown"] } },
   { ...message, structure: { ...ready, nodes: [{ ...node, range: {} }] } },
-  { ...message, structure: { status: "syntaxError", nodeId: "bad", line: -1, character: 1 } },
+  {
+    ...message,
+    structure: { status: "syntaxError", reason: "syntax", nodeId: "bad", line: -1, character: 1 },
+  },
+  {
+    ...message,
+    structure: {
+      status: "syntaxError",
+      reason: "raw message",
+      nodeId: "bad",
+      line: 0,
+      character: 1,
+    },
+  },
   { ...message, structure: { status: "failed", error: "raw stderr" } },
   { ...envelope, type: "highlight", ...focus, uri: "file:///unknown" },
 ])("rejects invalid or overprivileged presentation data %#", (input) => {

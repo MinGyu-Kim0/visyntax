@@ -115,15 +115,35 @@ def structure(tree, text):
     return {"status": "ready", "nodes": nodes}
 
 
-def syntax_error(line, prefix):
-    return {"status": "syntaxError", "position": {"line": line, "character": utf16_length(prefix)}}
+def reason_for(error):
+    # CPython의 진단에는 소스나 식별자가 들어갈 수 있다. 분류만 전달한다.
+    if isinstance(error, IndentationError):
+        return "indentation"
+    message = error.msg
+    if "never closed" in message or message.startswith(("unmatched", "closing parenthesis")):
+        return "brackets"
+    if "unterminated" in message and "string" in message:
+        return "string"
+    if message == "expected ':'":
+        return "colon"
+    if message.startswith(("invalid character", "invalid non-printable character")):
+        return "character"
+    return "syntax"
+
+
+def syntax_error(line, prefix, reason):
+    return {
+        "status": "syntaxError",
+        "position": {"line": line, "character": utf16_length(prefix)},
+        "reason": reason,
+    }
 
 
 def analyze(source):
     text = source.replace("\r\n", "\n").replace("\r", "\n")
     if "\x00" in text:
         before = text.partition("\x00")[0]
-        return syntax_error(before.count("\n"), before.rpartition("\n")[2])
+        return syntax_error(before.count("\n"), before.rpartition("\n")[2], "character")
     try:
         tree = ast.parse(text)
     except SyntaxError as error:
@@ -131,7 +151,7 @@ def analyze(source):
         lines = text.split("\n")
         line = min(max(0, (error.lineno or 1) - 1), len(lines) - 1)
         offset = max(0, (error.offset or 1) - 1)
-        return syntax_error(line, lines[line][:offset])
+        return syntax_error(line, lines[line][:offset], reason_for(error))
 
     return structure(tree, text)
 

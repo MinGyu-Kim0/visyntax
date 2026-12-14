@@ -17,6 +17,15 @@ const kinds = {
   decorator: "데코레이터",
 };
 
+const syntaxHints = {
+  brackets: "여는 괄호와 닫는 괄호의 짝을 확인하세요.",
+  indentation: "같은 블록의 들여쓰기를 맞추고 탭과 공백이 섞였는지 확인하세요.",
+  string: "문자열을 시작한 따옴표와 같은 따옴표로 닫아 주세요.",
+  colon: "이 줄 끝에 콜론(:)이 빠졌는지 확인하세요.",
+  character: "해당 위치에 사용할 수 없는 문자가 있습니다. 문자를 지우고 다시 입력하세요.",
+  syntax: "표시된 위치와 그 앞의 코드에서 빠지거나 잘못 쓴 부분을 확인하세요.",
+};
+
 const notices = {
   loading: "구조를 분석하고 있습니다.",
   untrusted:
@@ -38,7 +47,7 @@ export const StructureView = memo(function StructureView({ structure, onSelect }
         <h2 role="status">
           문법 오류 · {structure.line + 1}행 {structure.character + 1}열
         </h2>
-        <p>표시된 위치 근처의 문법을 고치면 구조를 다시 분석합니다.</p>
+        <p>{syntaxHints[structure.reason]} 수정하면 구조를 다시 분석합니다.</p>
         <button className="select" onClick={() => onSelect(structure.nodeId)}>
           오류 위치로 이동
         </button>

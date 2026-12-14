@@ -141,11 +141,11 @@ it("only posts highlight changes during cursor motion and restores all nodes on 
 
 it("jumps to the syntax error and drops the target after closing the panel", async () => {
   const { session, select, analyze, messages } = setup();
-  analyze.mockResolvedValueOnce({ status: "syntaxError", position: end });
+  analyze.mockResolvedValueOnce({ status: "syntaxError", reason: "brackets", position: end });
   const panel = connect(session);
   await vi.runAllTimersAsync();
   const message = messages.at(-1);
-  expect(message).toMatchObject({ structure: { status: "syntaxError" } });
+  expect(message).toMatchObject({ structure: { status: "syntaxError", reason: "brackets" } });
   if (message?.type !== "structure" || message.structure?.status !== "syntaxError")
     throw new Error("Missing diagnostic");
   const request = {
@@ -197,13 +197,17 @@ it("coalesces edits and ignores a late result even if the aborted process resolv
   expect(analyze.mock.calls[0]![0].signal.aborted).toBe(true);
   source.version++;
   source.getText.mockReturnValue("f()\ng(");
-  analyze.mockResolvedValueOnce({ status: "syntaxError", position: { line: 1, character: 1 } });
+  analyze.mockResolvedValueOnce({
+    status: "syntaxError",
+    reason: "colon",
+    position: { line: 1, character: 1 },
+  });
   session.refresh();
   await vi.runAllTimersAsync();
   expect(analyze).toHaveBeenCalledTimes(2);
   expect(analyze.mock.calls[1]![0].source).toBe("f()\ng(");
   expect(messages.at(-1)).toMatchObject({
-    structure: { status: "syntaxError", line: 1, character: 1 },
+    structure: { status: "syntaxError", reason: "colon", line: 1, character: 1 },
   });
   const count = messages.length;
   complete(ready);

@@ -84,7 +84,12 @@ export function createStructureSession({
       index = createNodeIndex(snapshot.requestId, result.nodes);
       publish({ status: "ready", nodes: index.nodes, ...index.focus(editor.selection) });
     } else if (result.status === "syntaxError") {
-      publish({ status: "syntaxError", nodeId: `error-${snapshot.requestId}`, ...result.position });
+      publish({
+        status: "syntaxError",
+        reason: result.reason,
+        nodeId: `error-${snapshot.requestId}`,
+        ...result.position,
+      });
     } else {
       publish({ status: result.status === "cancelled" ? "failed" : result.status });
     }

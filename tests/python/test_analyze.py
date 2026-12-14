@@ -108,11 +108,27 @@ class AnalysisTests(unittest.TestCase):
         source = 'x = 1\r\nprint("한😀"); double('
         problem = self.analyze(source)
         self.assertEqual(problem["status"], "syntaxError")
+        self.assertEqual(problem["reason"], "brackets")
         self.assertEqual(problem["position"], {"line": 1, "character": 20})
         self.assertNotIn("nodes", problem)
         fixed = self.analyze(source + "3)")
         self.assertEqual(fixed["status"], "ready")
         self.assertEqual(fixed["nodes"][-1]["label"], "double(3)")
+
+    def test_reports_syntax_categories_without_echoing_code_or_parser_messages(self):
+        for source, reason in [
+            ("private(]", "brackets"),
+            ("  private = 42", "indentation"),
+            ('private = "unfinished', "string"),
+            ("def private()\n    pass", "colon"),
+            ("private\x00", "character"),
+            ("private = !", "syntax"),
+        ]:
+            with self.subTest(source=source):
+                result = self.analyze(source)
+                self.assertEqual(result["reason"], reason)
+                self.assertEqual(set(result), {"status", "reason", "position"})
+                self.assertNotIn("private", json.dumps(result))
 
     def test_errors_without_python_offsets_have_a_valid_position(self):
         result = self.analyze("x = 1\x00")

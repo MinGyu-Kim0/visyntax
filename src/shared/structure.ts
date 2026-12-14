@@ -4,6 +4,14 @@ import { envelope, nodeId, offset } from "./messages";
 export const nodeKind = v.picklist(["function", "class", "method", "call", "decorator"]);
 export const label = v.pipe(v.string(), v.minLength(1), v.maxLength(240));
 export const maxNodes = 2000;
+export const syntaxReason = v.picklist([
+  "brackets",
+  "indentation",
+  "string",
+  "colon",
+  "character",
+  "syntax",
+]);
 
 const entry = v.strictObject({ nodeId, kind: nodeKind, label, line: offset, depth: offset });
 const selection = {
@@ -27,7 +35,13 @@ const ready = v.pipe(
 );
 const structure = v.union([
   ready,
-  v.strictObject({ status: v.literal("syntaxError"), nodeId, line: offset, character: offset }),
+  v.strictObject({
+    status: v.literal("syntaxError"),
+    reason: syntaxReason,
+    nodeId,
+    line: offset,
+    character: offset,
+  }),
   v.strictObject({
     status: v.picklist(["loading", "untrusted", "noInterpreter", "timeout", "failed", "tooLarge"]),
   }),
