@@ -1,6 +1,7 @@
-import { _electron, expect, test, type Page } from "@playwright/test";
+import { _electron, expect, test, type Locator, type Page } from "@playwright/test";
 import { download, runVSCodeCommand } from "@vscode/test-electron";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { extensionWithProbe } from "./probe";
@@ -81,8 +82,18 @@ async function reopenPanel(page: Page) {
   return { view, fileTab, status };
 }
 
-async function checkPanel(page: Page, screenshot: string) {
+async function saveEdit(page: Page, fileTab: Locator, file: string, expected: string) {
+  await expect(fileTab).toHaveClass(/dirty/);
+  await expect(page.locator(".monaco-editor.focused")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(fileTab).not.toHaveClass(/dirty/);
+  await expect.poll(() => readFile(file, "utf8")).toBe(expected);
+}
+
+async function checkPanel(page: Page, file: string, screenshot: string, restricted: boolean) {
   const { view, fileTab, status } = await reopenPanel(page);
+  if (restricted) await expect(view.getByText(/제한 모드에서는 현재 줄만/)).toBeVisible();
+  else await expect(view.getByText("이 파일에 정의나 호출식이 없습니다.")).toBeVisible();
   const select = view.getByRole("button", { name: "편집기에서 2행 선택" });
   const body = view.locator("body");
   await body.evaluate((body) => {
@@ -103,8 +114,7 @@ async function checkPanel(page: Page, screenshot: string) {
   await page.keyboard.press("End");
   await page.keyboard.insertText(" + 2");
   await expect(view.getByText("first = 1 + 2")).toBeVisible();
-  await page.keyboard.press("ControlOrMeta+s");
-  await expect(fileTab).not.toHaveClass(/dirty/);
+  await saveEdit(page, fileTab, file, "first = 1 + 2\nsecond = first + 1\n");
   await changeLanguage(page, "Plain Text");
   await expect(view.getByText("Python 파일을 열어 주세요")).toBeVisible();
   await changeLanguage(page, "Python");
@@ -118,14 +128,146 @@ async function checkPanel(page: Page, screenshot: string) {
   await expect(view.getByText("Python 파일을 열어 주세요")).toBeVisible();
 }
 
-const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
+const example = `def double(n):
+    return n * 2
 
-for (const mode of ["development", "VSIX", "probe"]) {
-  const title =
-    mode === "probe"
-      ? "development Host ignores a mismatched version and an unknown node ID"
-      : `${mode} opens one panel, selects the line once after reopening and tracks edits`;
-  test(title, async ({}, testInfo) => {
+def total(n):
+    first = double(n)
+    second = double(n + 1)
+    return first + second
+
+print(total(3))
+open(__file__ + ".ran", "w").close()
+`;
+
+async function checkStructure(page: Page, file: string, screenshot: string) {
+  const { view, fileTab } = await openPanel(page);
+  const status = page.locator('[id="status.editor.selection"]');
+  const definition = view.getByRole("button", { name: "함수 double · 1행" });
+  const first = view.getByRole("button", { name: "호출 double(n) · 5행" });
+  const second = view.getByRole("button", { name: "호출 double(n + 1) · 6행" });
+  await expect(definition).toBeVisible();
+  await expect(view.getByRole("button", { name: "함수 total · 4행" })).toBeVisible();
+  await first.click();
+  await expect(status).toContainText("Ln 5, Col 22 (9 selected)");
+  await expect(first).toHaveAttribute("aria-current", "location");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await second.click();
+  await expect(status).toContainText("Ln 6, Col 27 (13 selected)");
+  const jump = view.getByRole("button", { name: /정의로 이동.*double.*1행/ });
+  await expect(jump).toBeVisible();
+  await page.screenshot({ path: screenshot });
+  await jump.click();
+  await expect(status).toContainText("Ln 1, Col 15 (14 selected)");
+  await expect(definition).toHaveAttribute("aria-current", "location");
+  await definition.click();
+  await expect(status).toContainText("Ln 2, Col 17 (31 selected)");
+  await page.keyboard.press("ArrowLeft");
+  await expect(status).toHaveText("Ln 1, Col 1");
+
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("double(");
+  await expect(view.getByText(/문법 오류 · 11행/)).toBeVisible();
+  await expect(view.getByText(/괄호의 짝/)).toBeVisible();
+  await expect(first).toHaveCount(0);
+  await view.getByRole("button", { name: "오류 위치로 이동" }).click();
+  await expect(status).toHaveText("Ln 11, Col 7");
+  await page.keyboard.press("End");
+  await page.keyboard.insertText("4)");
+  const added = view.getByRole("button", { name: "호출 double(4) · 11행" });
+  await expect(added).toBeVisible();
+  expect(await readFile(file, "utf8")).toBe(example);
+  await saveEdit(page, fileTab, file, example + "double(4)");
+  await expect(added).toBeVisible();
+  await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
+}
+
+const unicodeExample =
+  'print("한😀", double(3), double(3))\r\nprint("한😀", double(\r\n    "😀"\r\n))\r\n';
+
+async function checkUnicodeRanges(page: Page, file: string) {
+  const { view, fileTab } = await openPanel(page);
+  const second = view.getByRole("button", { name: "호출 double(3) · 1행 25열" });
+  const first = view.getByRole("button", { name: "호출 double(3) · 1행 14열" });
+  await expect(first).toBeVisible();
+  await second.click();
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await page.keyboard.insertText("42");
+  const remaining = view.getByRole("button", { name: "호출 double(3) · 1행", exact: true });
+  await remaining.click();
+  await expect(remaining).toHaveAttribute("aria-current", "location");
+  await page.keyboard.insertText("10");
+  await expect(
+    view.getByRole("button", { name: '호출 print("한😀", 10, 42) · 1행' }),
+  ).toBeVisible();
+  const multiline = view.getByRole("button", { name: "호출 double(… · 2행" });
+  await multiline.click();
+  await expect(multiline).toHaveAttribute("aria-current", "location");
+  await page.keyboard.insertText("21");
+  await saveEdit(page, fileTab, file, 'print("한😀", 10, 42)\r\nprint("한😀", 21)\r\n');
+}
+
+const python = process.platform === "win32" ? "python" : "python3";
+
+async function checkInterpreter(page: Page, profile: string) {
+  const { view } = await openPanel(page);
+  const notice = view.getByText(/visyntax\.pythonPath/);
+  await expect(notice).toBeVisible();
+  await expect(view.getByText("first = 1")).toBeVisible();
+  const path = join(profile, "User", "settings.json");
+  const settings = JSON.parse(await readFile(path, "utf8"));
+  settings["visyntax.pythonPath"] = execFileSync(
+    python,
+    ["-I", "-S", "-c", "import sys; print(sys.executable)"],
+    { encoding: "utf8" },
+  ).trim();
+  await writeFile(path, JSON.stringify(settings));
+  const empty = view.getByText("이 파일에 정의나 호출식이 없습니다.");
+  await expect(empty).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  settings["visyntax.pythonPath"] = join(profile, "no such python");
+  await writeFile(path, JSON.stringify(settings));
+  await expect(notice).toBeVisible();
+  await expect(empty).toHaveCount(0);
+}
+
+const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
+const lineExample = "first = 1\nsecond = first + 1\n";
+const scenarios = {
+  line: {
+    title: "opens one panel, selects the line once after reopening and tracks edits",
+    source: lineExample,
+  },
+  probe: { title: "Host ignores a mismatched version and an unknown node ID", source: lineExample },
+  interpreter: {
+    title: "rejects relative interpreter paths and applies user settings immediately",
+    source: lineExample,
+  },
+  unicode: {
+    title: "round-trips identical and multiline calls with emoji and CRLF",
+    source: unicodeExample,
+  },
+  structure: {
+    title: "selects both calls and their definition and recovers from unsaved syntax errors",
+    source: example,
+  },
+};
+
+for (const [mode, scenario] of [
+  ["development", "line"],
+  ["development", "probe"],
+  ["development", "structure"],
+  ["development", "interpreter"],
+  ["development", "unicode"],
+  ["VSIX", "line"],
+  ["VSIX", "structure"],
+] as const) {
+  const restricted = mode === "VSIX" && scenario === "line";
+  const { title, source } = scenarios[scenario];
+  test(`${mode} ${title}`, async ({}, testInfo) => {
     test.setTimeout(180_000);
     const executablePath = await download({ version });
     // Unix 도메인 소켓 이름에 들어가는 프로필 경로는 짧게 둔다.
@@ -137,7 +279,9 @@ for (const mode of ["development", "VSIX", "probe"]) {
       await writeFile(
         join(profile, "User", "settings.json"),
         JSON.stringify({
+          "visyntax.pythonPath": scenario === "interpreter" ? python : "",
           "workbench.startupEditor": "none",
+          "editor.autoClosingBrackets": "never",
           "telemetry.telemetryLevel": "off",
           "update.mode": "none",
           "chat.disableAIFeatures": true,
@@ -148,7 +292,7 @@ for (const mode of ["development", "VSIX", "probe"]) {
           "security.workspace.trust.untrustedFiles": "open",
         }),
       );
-      await writeFile(file, "first = 1\nsecond = first + 1\n");
+      await writeFile(file, source);
       const args = [
         ...dirs,
         "--skip-welcome",
@@ -157,24 +301,29 @@ for (const mode of ["development", "VSIX", "probe"]) {
         "--locale=en",
         file,
       ];
+      if (!restricted) args.push("--disable-workspace-trust");
       if (mode === "VSIX") {
         await runVSCodeCommand([...dirs, "--install-extension", resolve("visyntax.vsix")], {
           version,
         });
       } else {
-        const root = mode === "probe" ? await extensionWithProbe(profile) : process.cwd();
-        args.push("--disable-workspace-trust", `--extensionDevelopmentPath=${root}`);
+        const root = scenario === "probe" ? await extensionWithProbe(profile) : process.cwd();
+        args.push(`--extensionDevelopmentPath=${root}`);
       }
       const app = await _electron.launch({ executablePath, args, timeout: 20000 });
       try {
         const page = await app.firstWindow();
-        if (mode === "VSIX") {
+        if (restricted) {
           await expect(page.getByText("Restricted Mode", { exact: true })).toBeVisible({
             timeout: 15000,
           });
         }
-        if (mode === "probe") await checkInvalidMessages(page);
-        else await checkPanel(page, testInfo.outputPath("panel.png"));
+        if (scenario === "probe") await checkInvalidMessages(page);
+        else if (scenario === "interpreter") await checkInterpreter(page, profile);
+        else if (scenario === "unicode") await checkUnicodeRanges(page, file);
+        else if (scenario === "structure")
+          await checkStructure(page, file, testInfo.outputPath("structure.png"));
+        else await checkPanel(page, file, testInfo.outputPath("panel.png"), restricted);
       } catch (error) {
         await app.windows()[0]?.screenshot({ path: testInfo.outputPath("failure.png") });
         throw error;

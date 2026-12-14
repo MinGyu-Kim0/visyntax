@@ -1,0 +1,161 @@
+import { schemaVersion, type SelectionAction } from "../shared/messages";
+import type { Structure, StructureMessage } from "../shared/structure";
+import type { SourceRange } from "./analysis";
+import { createNodeIndex, type EditorSelection } from "./nodeIndex";
+import type { AnalysisResult, Analyzer } from "./python";
+
+export interface SourceEditor {
+  document: { readonly version: number; getText(): string };
+  selection: EditorSelection;
+  select(range: SourceRange): void;
+  selectLine(line: number): void;
+}
+
+interface Options {
+  current(): SourceEditor | undefined;
+  isTrusted(): boolean;
+  analyze: Analyzer;
+  send(message: StructureMessage): void;
+  schedule?(run: () => void): () => void;
+}
+
+function afterEdits(run: () => void) {
+  const timer = setTimeout(run, 120);
+  return () => clearTimeout(timer);
+}
+
+interface Snapshot {
+  document: SourceEditor["document"];
+  version: number;
+  requestId: number;
+  abort: AbortController;
+}
+
+function matches(snapshot: Snapshot, editor: SourceEditor | undefined): editor is SourceEditor {
+  return snapshot.document === editor?.document && snapshot.version === editor.document.version;
+}
+
+export function createStructureSession({
+  current,
+  isTrusted,
+  analyze,
+  send,
+  schedule = afterEdits,
+}: Options) {
+  let requestId = 0;
+  let revision = 0;
+  let active: Snapshot | undefined;
+  let cancelDelay: (() => void) | undefined;
+  let disposed = false;
+  let view: Structure | null = null;
+  let index: ReturnType<typeof createNodeIndex> | undefined;
+
+  function publish(structure: Structure | null) {
+    view = structure;
+    send({ schemaVersion, requestId: ++revision, type: "structure", structure });
+  }
+
+  function invalidate() {
+    cancelDelay?.();
+    cancelDelay = undefined;
+    active?.abort.abort();
+    active = undefined;
+    index = undefined;
+  }
+
+  async function run(snapshot: Snapshot) {
+    if (active !== snapshot) return;
+    cancelDelay = undefined;
+    if (!isTrusted() || !matches(snapshot, current())) return refresh();
+    let result: AnalysisResult;
+    try {
+      result = await analyze({
+        source: snapshot.document.getText(),
+        requestId: snapshot.requestId,
+        signal: snapshot.abort.signal,
+      });
+    } catch {
+      result = { status: "failed" };
+    }
+    if (active !== snapshot) return;
+    const editor = current();
+    if (!isTrusted() || !matches(snapshot, editor)) return refresh();
+    if (result.status === "ready") {
+      index = createNodeIndex(snapshot.requestId, result.nodes);
+      publish({ status: "ready", nodes: index.nodes, ...index.focus(editor.selection) });
+    } else if (result.status === "syntaxError") {
+      publish({
+        status: "syntaxError",
+        reason: result.reason,
+        nodeId: `error-${snapshot.requestId}`,
+        ...result.position,
+      });
+    } else {
+      publish({ status: result.status === "cancelled" ? "failed" : result.status });
+    }
+  }
+
+  function updateFocus(selection: EditorSelection, resend: boolean) {
+    if (index && view?.status === "ready") {
+      const focus = index.focus(selection);
+      if (focus.activeId !== view.activeId) {
+        view = { ...view, ...focus };
+        if (!resend) send({ schemaVersion, requestId: ++revision, type: "highlight", ...focus });
+      }
+    }
+    if (resend) publish(view);
+  }
+
+  function refresh(resend = false) {
+    if (disposed) return;
+    const editor = current();
+    if (!editor || !isTrusted()) {
+      invalidate();
+      const next = editor ? { status: "untrusted" as const } : null;
+      if (resend || next?.status !== view?.status) publish(next);
+      return;
+    }
+    if (active && matches(active, editor)) {
+      updateFocus(editor.selection, resend);
+      return;
+    }
+    invalidate();
+    const snapshot = {
+      document: editor.document,
+      version: editor.document.version,
+      requestId: ++requestId,
+      abort: new AbortController(),
+    };
+    active = snapshot;
+    publish({ status: "loading" });
+    cancelDelay = schedule(() => {
+      void run(snapshot);
+    });
+  }
+
+  function select(nodeId: string, action: SelectionAction) {
+    const editor = current();
+    if (!active || !isTrusted() || !matches(active, editor)) return false;
+    let range = index?.rangeFor(nodeId);
+    if (view?.status === "syntaxError" && nodeId === view.nodeId) {
+      const point = { line: view.line, character: view.character };
+      range = { start: point, end: point };
+    }
+    if (!range) return false;
+    if (action === "selectDefinition") {
+      if (!index?.focus(editor.selection).definitionIds.includes(nodeId)) return false;
+      editor.selectLine(range.start.line);
+    } else {
+      editor.select(range);
+    }
+    return true;
+  }
+
+  function dispose() {
+    disposed = true;
+    invalidate();
+    view = null;
+  }
+
+  return { refresh, select, invalidate, dispose };
+}

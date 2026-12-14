@@ -9,7 +9,7 @@ function preview(text: string) {
   return text.slice(0, previewLimit - 1).replace(/[\uD800-\uDBFF]$/, "") + "…";
 }
 
-function isLocalPython(document: TextDocument) {
+export function isLocalPython(document: TextDocument) {
   return !document.isClosed && document.uri.scheme === "file" && document.languageId === "python";
 }
 

@@ -1,7 +1,7 @@
 :root {
   color-scheme: light dark;
   --accent: var(--vscode-focusBorder, #3284c7);
-  --muted: var(--vscode-descriptionForeground, GrayText);
+  --muted: var(--vscode-descriptionForeground, light-dark(#535d67, #bbc4d0));
   --line: var(
     --vscode-contrastBorder,
     var(--vscode-panel-border, color-mix(in srgb, currentColor 18%, transparent))
@@ -137,7 +137,148 @@ code {
   background: var(--vscode-button-hoverBackground, #075195);
 }
 
+.structure {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 16px;
+}
+
+.structure header > span,
+.definitions > span,
+.line {
+  font-size: 0.92em;
+  color: var(--muted);
+}
+
+.nodes {
+  padding: 4px;
+  margin: 6px -4px;
+  list-style: none;
+}
+
+.nodes li {
+  position: relative;
+  margin-block: 3px;
+}
+
+li[data-depth="1"] {
+  margin-inline-start: 14px;
+}
+li[data-depth="2"] {
+  margin-inline-start: 28px;
+}
+li[data-depth="3"] {
+  margin-inline-start: 42px;
+}
+
+.nodes li:not([data-depth="0"])::before {
+  content: "";
+  position: absolute;
+  inset: -3px auto auto -10px;
+  height: 20px;
+  width: 6px;
+  border: solid var(--line);
+  border-width: 0 0 1px 1px;
+}
+
+.node {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  align-items: baseline;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+.node:hover {
+  background: var(--vscode-list-hoverBackground, color-mix(in srgb, currentColor 5%, transparent));
+}
+
+.node code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+.node[aria-current] {
+  border-color: var(--accent);
+  background: var(
+    --vscode-list-inactiveSelectionBackground,
+    color-mix(in srgb, var(--accent) 10%, transparent)
+  );
+  color: var(--vscode-list-inactiveSelectionForeground, inherit);
+}
+
+.kind {
+  color: var(--vscode-textLink-foreground, LinkText);
+  font-weight: 600;
+  font-size: 0.9em;
+}
+
+.kind[data-kind="call"] {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.kind small {
+  display: block;
+  white-space: nowrap;
+  font-size: 0.95em;
+  font-weight: 400;
+}
+
+.line {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.line strong {
+  color: var(--vscode-textLink-foreground, LinkText);
+  margin-right: 6px;
+}
+
+.definitions {
+  display: grid;
+  padding: 6px 10px;
+  margin: 4px 0 10px 10px;
+  border-left: 1px dashed var(--muted);
+}
+
+.definitions button {
+  color: var(--vscode-textLink-foreground, LinkText);
+  text-align: left;
+  padding: 5px 0;
+  margin-top: 5px;
+}
+
+.definitions button:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 380px) {
+  .node {
+    gap: 5px;
+    padding-inline: 5px;
+  }
+  .line strong {
+    display: block;
+  }
+}
+
 @media (forced-colors: active) {
+  :root {
+    --muted: CanvasText;
+  }
+  .kind[data-kind="call"],
+  .line {
+    color: ButtonText;
+  }
+  .node[aria-current] {
+    border-color: Highlight;
+  }
   [role="tab"][aria-selected="true"] {
     border-bottom-color: Highlight;
   }

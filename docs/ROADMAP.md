@@ -1,6 +1,6 @@
 # Visyntax 로드맵
 
-현재는 **M1 확장 뼈대와 메시지**를 로컬에서 검증했다. M2~M6은 아직 구현하지 않았다. [제품 요구사항의 수용 기준](PRD.md#수용-기준) AC1~AC10으로 Python MVP를 검증한다. 단계 완료 시 검증한 환경, 결과와 남은 제한을 기록하고 [README](../README.md)의 구현 현황을 갱신한다.
+M1은 `dev`에 병합했고 **M2 Python 구조와 이동**은 로컬에서 검증했다. M3~M6은 후속 단계다. [제품 요구사항의 수용 기준](PRD.md#수용-기준) AC1~AC10으로 Python MVP를 검증한다. 단계 완료 시 검증한 환경, 결과와 남은 제한을 기록하고 [README](../README.md)의 구현 현황을 갱신한다.
 
 ## 의존 관계
 
@@ -21,7 +21,7 @@
 
 ### M1 · 확장 뼈대와 메시지
 
-[이슈 #6](https://github.com/MinGyu-Kim0/visyntax/issues/6)에서 현재 줄 표시와 선택을 구현했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10에서 [M1 자동 검사](TESTING.md#m1-자동-검사)를 실행했다. VS Code 1.100.0과 1.150.0에서 패널 재열기, 한 번의 선택에 한 번의 위치 갱신, 새 프로필의 로컬 VSIX 설치와 제거를 확인했다. M6의 Python 도구 포함 패키지와 전체 수용 기준 검증은 남아 있다.
+[이슈 #6](https://github.com/MinGyu-Kim0/visyntax/issues/6)에서 현재 줄 표시와 선택을 구현하고 [PR #7](https://github.com/MinGyu-Kim0/visyntax/pull/7)로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10에서 [자동 검사](TESTING.md#m1과-m2-자동-검사)를 실행했다. VS Code 1.100.0과 1.150.0에서 패널 재열기, 한 번의 선택에 한 번의 위치 갱신, 새 프로필의 로컬 VSIX 설치와 제거를 확인했다.
 
 - pnpm으로 의존성을 고정하고 TypeScript 검사, Vitest 테스트, esbuild의 Extension Host 번들, Vite의 React Webview 빌드를 빈 작업 환경에서 재현한다. 실제 사용한 명령을 README에 남긴다.
 - 개발용 VS Code에서 `Visyntax: Open Visualization`으로 오른쪽 패널을 열고 닫았다가 다시 열어도 한 번의 선택에 한 번만 응답한다.
@@ -31,6 +31,8 @@
 [이슈 #10](https://github.com/MinGyu-Kim0/visyntax/issues/10)의 [GitHub Actions 검사](../README.md#github-actions-검사)는 M1의 타입 검사부터 새 프로필의 VSIX 설치·제거까지 자동화한다. M1의 `package.json`에는 M2 전용 `test:python`이 없다. M2가 `dev`에 반영되면 Python 검사도 워크플로에 추가한다.
 
 ### M2 · Python 구조와 이동
+
+[이슈 #8](https://github.com/MinGyu-Kim0/visyntax/issues/8)에서 M1과 같은 환경에 CPython 3.12.3을 사용했다. 두 VS Code 버전에서 개발용 확장과 분석기를 포함한 로컬 VSIX로 아래 동작을 확인했다. 정의 후보는 같은 파일의 직접 이름 호출에 한정한다. 실제 호출 관계의 관측, 실행 기록과 재생은 후속 단계에서 검증한다.
 
 - Python 어댑터의 AST 결과에서 [README 예제](../README.md)의 함수 정의 두 개와 `double` 호출 위치 두 곳을 확인한다. 열기, 편집, 저장으로 사용자 프로그램의 출력이 생기지 않는다. **AC1**
 - [구조 분석기 테스트](TESTING.md#구조-분석기)에서 한글·이모지가 앞에 오는 호출식과 여러 줄 호출의 변환 범위로 원문을 복원한다. 편집기에서도 같은 이름의 두 호출 위치를 각각 왕복한다. **AC2**

@@ -15,6 +15,23 @@ const current = {
   },
 };
 
+const outline = {
+  type: "structure",
+  schemaVersion: 1,
+  requestId: 2,
+  structure: {
+    status: "ready",
+    nodes: [
+      { nodeId: "d", kind: "function", label: "double", line: 0, depth: 0 },
+      { nodeId: "t", kind: "function", label: "total", line: 3, depth: 0 },
+      { nodeId: "first", kind: "call", label: "double(n)", line: 4, depth: 1 },
+      { nodeId: "second", kind: "call", label: "double(n + 1)", line: 5, depth: 1 },
+    ],
+    activeId: "second",
+    definitionIds: ["d"],
+  },
+};
+
 function send(page: Page, message: unknown) {
   return page.evaluate((data) => window.postMessage(data, "*"), message);
 }
@@ -70,6 +87,151 @@ test("connects once, shows the current Python line and sends just its ID on Ente
   ]);
 });
 
+test("selects a call and its definition separately from the keyboard", async ({ page }) => {
+  await send(page, current);
+  await send(page, outline);
+  const second = page.getByRole("button", { name: "호출 double(n + 1) · 6행" });
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await page.getByRole("button", { name: "편집기에서 6행 선택" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(second).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("button", { name: "호출 double(n) · 5행" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: /정의로 이동.*double.*1행/ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  expect((await requests(page)).slice(1)).toEqual([
+    { type: "selectNode", requestId: 2, schemaVersion: 1, nodeId: "second" },
+    { type: "selectDefinition", requestId: 3, schemaVersion: 1, nodeId: "d" },
+  ]);
+});
+
+test("updates the current node without stealing focus or replaying stale highlights", async ({
+  page,
+}) => {
+  await send(page, current);
+  await send(page, outline);
+  const line = page.getByRole("button", { name: "편집기에서 6행 선택" });
+  await line.focus();
+  const first = page.getByRole("button", { name: "호출 double(n) · 5행" });
+  const highlight = {
+    schemaVersion: 1,
+    type: "highlight",
+    requestId: 4,
+    activeId: "first",
+    definitionIds: ["d"],
+  };
+  await send(page, highlight);
+  await expect(first).toHaveAttribute("aria-current", "location");
+  await send(page, { ...highlight, requestId: 3, activeId: "second" });
+  await send(page, { ...highlight, requestId: 5, activeId: "other" });
+  await send(page, { ...outline, requestId: 2 });
+  await send(page, { ...current, requestId: 2, location: { ...current.location, line: 4 } });
+  await expect(page.getByText("5행 · 14열")).toBeVisible();
+  await expect(first).toHaveAttribute("aria-current", "location");
+  await expect(page.getByRole("button", { name: "편집기에서 5행 선택" })).toBeFocused();
+  expect(await requests(page)).toHaveLength(1);
+});
+
+test("identifies identical calls on one line by their columns", async ({ page }) => {
+  await send(page, current);
+  const call = { kind: "call", label: "double(3)", line: 0, depth: 1 };
+  await send(page, {
+    ...outline,
+    structure: {
+      status: "ready",
+      nodes: [
+        { ...call, nodeId: "a", character: 13 },
+        { ...call, nodeId: "b", character: 24 },
+      ],
+      activeId: "b",
+      definitionIds: [],
+    },
+  });
+  await expect(page.getByRole("button", { name: "호출 double(3) · 1행 14열" })).toBeVisible();
+  const second = page.getByRole("button", { name: "호출 double(3) · 1행 25열" });
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await second.click();
+  expect((await requests(page)).at(-1)).toMatchObject({ nodeId: "b" });
+});
+
+test("shows every definition candidate and treats source labels as text", async ({ page }) => {
+  await send(page, current);
+  await send(page, {
+    ...outline,
+    structure: {
+      ...outline.structure,
+      nodes: [
+        ...outline.structure.nodes,
+        { nodeId: "another", kind: "function", label: "double", line: 10, depth: 0 },
+        { nodeId: "raw", kind: "call", label: "<img src=x>", line: 12, depth: 1 },
+      ],
+      definitionIds: ["d", "another"],
+    },
+  });
+  await expect(page.getByText("정의 후보 2개")).toBeVisible();
+  await expect(page.getByRole("button", { name: /정의로 이동/ })).toHaveCount(2);
+  await expect(page.getByText("<img src=x>")).toBeVisible();
+  await expect(page.locator("main img")).toHaveCount(0);
+  await page.getByRole("button", { name: /정의로 이동.*11행/ }).click();
+  expect((await requests(page)).at(-1).nodeId).toBe("another");
+});
+
+test("replaces stale nodes with a syntax error and recovers after an edit", async ({ page }) => {
+  await send(page, current);
+  await send(page, outline);
+  const entry = page.getByRole("button", { name: /호출 double.*6행/ });
+  await expect(entry).toBeVisible();
+  const error = {
+    ...outline,
+    requestId: 3,
+    structure: {
+      status: "syntaxError",
+      reason: "brackets",
+      line: 1,
+      character: 6,
+      nodeId: "error-3",
+    },
+  };
+  await send(page, error);
+  await expect(page.getByText("문법 오류 · 2행 7열")).toBeVisible();
+  await expect(page.getByText(/괄호의 짝/)).toBeVisible();
+  await expect(entry).toHaveCount(0);
+  await page.getByRole("button", { name: "오류 위치로 이동" }).click();
+  expect((await requests(page)).at(-1)).toEqual({
+    type: "selectNode",
+    schemaVersion: 1,
+    requestId: 2,
+    nodeId: "error-3",
+  });
+  await send(page, { ...outline, requestId: 4 });
+  await send(page, error);
+  await expect(entry).toBeVisible();
+  await expect(page.getByRole("button", { name: "오류 위치로 이동" })).toHaveCount(0);
+});
+
+test("explains why analysis is unavailable and keeps current-line navigation", async ({ page }) => {
+  await send(page, current);
+  await send(page, outline);
+  let requestId = 2;
+  for (const [status, reason] of [
+    ["untrusted", "제한 모드"],
+    ["loading", "구조를 분석하고 있습니다"],
+    ["noInterpreter", "visyntax.pythonPath"],
+    ["failed", "분석하지 못했습니다"],
+    ["timeout", "3초"],
+    ["tooLarge", "분석 한도"],
+  ] as const) {
+    await send(page, { ...outline, requestId: ++requestId, structure: { status } });
+    await expect(page.getByText(reason, { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: /정의로 이동/ })).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "편집기에서 6행 선택" }).click();
+  expect((await requests(page)).at(-1).nodeId).toBe("line-1");
+});
+
 test("drops invalid or old locations and clears the line for unsupported editors", async ({
   page,
 }) => {
@@ -117,7 +279,9 @@ test("renders code and filenames as text, including blank lines", async ({ page 
 });
 
 for (const theme of ["light", "dark", "high-contrast"]) {
-  test(`fits 320px with keyboard focus, ${theme} and reduced motion`, async ({ page }) => {
+  test(`fits 320px with keyboard focus, ${theme} and reduced motion`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await page.emulateMedia({
       colorScheme: theme === "light" ? "light" : "dark",
@@ -147,6 +311,46 @@ for (const theme of ["light", "dark", "high-contrast"]) {
     expect(
       await select.evaluate((el) => parseFloat(getComputedStyle(el).outlineWidth)),
     ).toBeGreaterThan(0);
+
+    const name = "사용자_정의_함수".repeat(9);
+    await send(page, { ...current, requestId: 2 });
+    await send(page, {
+      ...outline,
+      structure: {
+        ...outline.structure,
+        nodes: [
+          { nodeId: "d", kind: "function", label: name, line: 0, depth: 0 },
+          ...[0, 1, 2, 3].map((depth) => ({
+            nodeId: "parent-" + depth,
+            kind: "call",
+            label: "wrap(…)",
+            line: depth + 1,
+            depth,
+          })),
+          { nodeId: "second", kind: "call", label: name + '("한😀")', line: 5, depth: 4 },
+        ],
+      },
+    });
+    const nested = page.getByRole("button", { name: /호출 사용자/ });
+    await expect(nested).toHaveAttribute("aria-current", "location");
+    await page.keyboard.press("Tab");
+    await expect(nested).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(page.getByRole("button", { name: /함수 사용자/ })).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(nested).toBeFocused();
+    await page.keyboard.press("Tab");
+    const jump = page.getByRole("button", { name: /정의로 이동/ });
+    await expect(jump).toBeFocused();
+    await expect(jump).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(theme + ".png"), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    await expect(nested).toHaveAccessibleDescription("중첩 깊이 4");
+    await expect(nested.getByText("깊이 4")).toBeVisible();
+    await page.keyboard.press("Enter");
+    expect((await requests(page)).at(-1)).toMatchObject({ type: "selectDefinition", nodeId: "d" });
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   });
 }

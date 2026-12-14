@@ -1,14 +1,17 @@
 import { useState, type KeyboardEvent } from "react";
 import type { LineLocation } from "../shared/messages";
+import type { Structure } from "../shared/structure";
+import { StructureView, type SelectNode } from "./StructureView";
 
 interface PanelProps {
   location: LineLocation | null;
-  onSelect(nodeId: string): void;
+  structure: Structure | null;
+  onSelect: SelectNode;
 }
 
 const tabs = ["구조", "실행 기록"];
 
-export function Panel({ location, onSelect }: PanelProps) {
+export function Panel({ location, structure, onSelect }: PanelProps) {
   const [active, setActive] = useState(0);
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
@@ -81,6 +84,7 @@ export function Panel({ location, onSelect }: PanelProps) {
           </svg>
           편집기에서 {line + 1}행 선택
         </button>
+        {structure && <StructureView structure={structure} onSelect={onSelect} />}
       </section>
       <section
         role="tabpanel"
@@ -90,7 +94,10 @@ export function Panel({ location, onSelect }: PanelProps) {
         tabIndex={0}
       >
         <h2>실행 기록 없음</h2>
-        <p>현재 버전에서는 코드 위치만 확인할 수 있습니다. Python 프로그램은 실행되지 않습니다.</p>
+        <p>
+          현재 버전에서는 코드 구조와 위치를 확인할 수 있습니다. Python 프로그램은 실행되지
+          않습니다.
+        </p>
       </section>
     </main>
   );
