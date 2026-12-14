@@ -1,7 +1,7 @@
 :root {
   color-scheme: light dark;
   --accent: var(--vscode-focusBorder, #3284c7);
-  --muted: var(--vscode-descriptionForeground, GrayText);
+  --muted: var(--vscode-descriptionForeground, light-dark(#535d67, #bbc4d0));
   --line: var(
     --vscode-contrastBorder,
     var(--vscode-panel-border, color-mix(in srgb, currentColor 18%, transparent))
@@ -197,6 +197,12 @@ li[data-depth="3"] {
   background: var(--vscode-list-hoverBackground, color-mix(in srgb, currentColor 5%, transparent));
 }
 
+.node code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
 .node[aria-current] {
   border-color: var(--accent);
   background: var(
@@ -214,6 +220,13 @@ li[data-depth="3"] {
 
 .kind[data-kind="call"] {
   color: var(--muted);
+  font-weight: 400;
+}
+
+.kind small {
+  display: block;
+  white-space: nowrap;
+  font-size: 0.95em;
   font-weight: 400;
 }
 
@@ -237,7 +250,8 @@ li[data-depth="3"] {
 .definitions button {
   color: var(--vscode-textLink-foreground, LinkText);
   text-align: left;
-  padding: 4px 0;
+  padding: 5px 0;
+  margin-top: 5px;
 }
 
 .definitions button:hover {
@@ -255,6 +269,13 @@ li[data-depth="3"] {
 }
 
 @media (forced-colors: active) {
+  :root {
+    --muted: CanvasText;
+  }
+  .kind[data-kind="call"],
+  .line {
+    color: ButtonText;
+  }
   .node[aria-current] {
     border-color: Highlight;
   }

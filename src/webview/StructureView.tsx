@@ -76,6 +76,7 @@ export const StructureView = memo(function StructureView({ structure, onSelect }
 });
 
 type Ready = Extract<Structure, { status: "ready" }>;
+const maxIndent = 3;
 
 function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] }) {
   const { nodes, activeId, definitionIds } = model;
@@ -113,10 +114,11 @@ function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] 
       {nodes.map(({ kind, label, nodeId, line, depth }, index) => {
         const active = activeId === nodeId;
         return (
-          <li key={nodeId} data-depth={Math.min(depth, 3)}>
+          <li key={nodeId} data-depth={Math.min(depth, maxIndent)}>
             <button
               className="node"
               aria-label={`${kinds[kind]} ${label} · ${line + 1}행`}
+              aria-description={depth ? `중첩 깊이 ${depth}` : undefined}
               aria-current={active ? "location" : undefined}
               tabIndex={active || (activeId === null && index === 0) ? 0 : -1}
               onClick={() => onSelect(nodeId)}
@@ -124,6 +126,7 @@ function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] 
             >
               <span className="kind" data-kind={kind}>
                 {kinds[kind]}
+                {depth > maxIndent && <small>깊이 {depth}</small>}
               </span>
               <code>
                 <bdi>{label}</bdi>

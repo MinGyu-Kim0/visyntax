@@ -257,7 +257,9 @@ test("renders code and filenames as text, including blank lines", async ({ page 
 });
 
 for (const theme of ["light", "dark", "high-contrast"]) {
-  test(`fits 320px with keyboard focus, ${theme} and reduced motion`, async ({ page }) => {
+  test(`fits 320px with keyboard focus, ${theme} and reduced motion`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await page.emulateMedia({
       colorScheme: theme === "light" ? "light" : "dark",
@@ -287,6 +289,46 @@ for (const theme of ["light", "dark", "high-contrast"]) {
     expect(
       await select.evaluate((el) => parseFloat(getComputedStyle(el).outlineWidth)),
     ).toBeGreaterThan(0);
+
+    const name = "사용자_정의_함수".repeat(9);
+    await send(page, { ...current, requestId: 2 });
+    await send(page, {
+      ...outline,
+      structure: {
+        ...outline.structure,
+        nodes: [
+          { nodeId: "d", kind: "function", label: name, line: 0, depth: 0 },
+          ...[0, 1, 2, 3].map((depth) => ({
+            nodeId: "parent-" + depth,
+            kind: "call",
+            label: "wrap(…)",
+            line: depth + 1,
+            depth,
+          })),
+          { nodeId: "second", kind: "call", label: name + '("한😀")', line: 5, depth: 4 },
+        ],
+      },
+    });
+    const nested = page.getByRole("button", { name: /호출 사용자/ });
+    await expect(nested).toHaveAttribute("aria-current", "location");
+    await page.keyboard.press("Tab");
+    await expect(nested).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(page.getByRole("button", { name: /함수 사용자/ })).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(nested).toBeFocused();
+    await page.keyboard.press("Tab");
+    const jump = page.getByRole("button", { name: /정의로 이동/ });
+    await expect(jump).toBeFocused();
+    await expect(jump).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(theme + ".png"), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    await expect(nested).toHaveAccessibleDescription("중첩 깊이 4");
+    await expect(nested.getByText("깊이 4")).toBeVisible();
+    await page.keyboard.press("Enter");
+    expect((await requests(page)).at(-1)).toMatchObject({ type: "selectDefinition", nodeId: "d" });
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   });
 }
