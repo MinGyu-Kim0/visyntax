@@ -1,3 +1,4 @@
+import { copyFile } from "node:fs/promises";
 import { build as bundleHost } from "esbuild";
 import { build as bundleWebview } from "vite";
 
@@ -10,6 +11,8 @@ await bundleHost({
   external: ["vscode"],
   logLevel: "info",
 });
+
+await copyFile("src/python/analyze.py", "dist/analyze.py");
 
 await bundleWebview({
   publicDir: false,

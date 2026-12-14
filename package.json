@@ -34,12 +34,14 @@
   "files": [
     "LICENSE",
     "dist/extension.cjs",
+    "dist/analyze.py",
     "dist/webview/webview.js",
     "dist/webview/webview.css"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit",
+    "test:python": "python3 -I -S -B -m unittest discover -s tests/python",
     "build": "node scripts/build.mjs",
     "test:ui": "playwright test tests/ui",
     "test:vscode": "playwright test tests/vscode -g development",
