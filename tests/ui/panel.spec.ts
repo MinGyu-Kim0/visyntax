@@ -1,0 +1,179 @@
+import { expect, test, type Page } from "@playwright/test";
+import { webviewHtml } from "../../src/host/html";
+
+const origin = "https://visyntax.test";
+const current = {
+  schemaVersion: 1,
+  type: "location",
+  requestId: 1,
+  location: {
+    nodeId: "line-1",
+    fileName: "example.py",
+    line: 5,
+    character: 13,
+    preview: "    second = double(n + 1)",
+  },
+};
+
+function send(page: Page, message: unknown) {
+  return page.evaluate((data) => window.postMessage(data, "*"), message);
+}
+
+function requests(page: Page) {
+  return page.evaluate(() => Reflect.get(window, "requests"));
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const requests: unknown[] = [];
+    let state: unknown;
+    Object.assign(window, {
+      requests,
+      acquireVsCodeApi: () => ({
+        postMessage: (message: unknown) => requests.push(message),
+        getState: () => state,
+        setState: (next: unknown) => {
+          state = next;
+        },
+      }),
+    });
+  });
+  const html = webviewHtml({
+    cspSource: origin,
+    script: origin + "/webview.js",
+    style: origin + "/webview.css",
+  });
+  await page.route("**/*", (route) => {
+    const url = route.request().url();
+    if (url === origin + "/") return route.fulfill({ contentType: "text/html", body: html });
+    if (url === origin + "/webview.js") return route.fulfill({ path: "dist/webview/webview.js" });
+    if (url === origin + "/webview.css") return route.fulfill({ path: "dist/webview/webview.css" });
+    return route.abort();
+  });
+  await page.goto(origin);
+});
+
+test("connects once, shows the current Python line and sends just its ID on Enter", async ({
+  page,
+}) => {
+  expect(await requests(page)).toEqual([{ type: "ready", schemaVersion: 1, requestId: 1 }]);
+  await send(page, current);
+  await expect(page.getByText("example.py")).toBeVisible();
+  await expect(page.getByText("6행 · 14열")).toBeVisible();
+  await expect(page.getByText("second = double(n + 1)")).toBeVisible();
+  const select = page.getByRole("button", { name: "편집기에서 6행 선택" });
+  await select.focus();
+  await page.keyboard.press("Enter");
+  expect(await requests(page)).toEqual([
+    { type: "ready", schemaVersion: 1, requestId: 1 },
+    { type: "selectNode", schemaVersion: 1, requestId: 2, nodeId: "line-1" },
+  ]);
+});
+
+test("drops invalid or old locations and clears the line for unsupported editors", async ({
+  page,
+}) => {
+  await send(page, { ...current, requestId: 2 });
+  await expect(page.getByText("example.py")).toBeVisible();
+  await send(page, { ...current, requestId: 3, location: null, schemaVersion: 2 });
+  await send(page, { ...current, requestId: 1, location: null });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  await expect(page.getByText("example.py")).toBeVisible();
+  await send(page, { ...current, requestId: 3, location: null });
+  await expect(page.getByText("Python 파일을 열어 주세요")).toBeVisible();
+  await expect(page.getByRole("button", { name: /선택/ })).toHaveCount(0);
+});
+
+test("keeps the selected tab during updates and supports arrow keys and Tab", async ({ page }) => {
+  await send(page, current);
+  const structure = page.getByRole("tab", { name: "구조", selected: true });
+  await expect(structure).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(structure).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  const trace = page.getByRole("tab", { name: "실행 기록", selected: true });
+  await expect(trace).toBeFocused();
+  await expect(page.getByText("실행 기록 없음")).toBeVisible();
+  await send(page, { ...current, requestId: 2, location: { ...current.location, line: 9 } });
+  await expect(trace).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(structure).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "편집기에서 10행 선택" })).toBeFocused();
+  expect(await requests(page)).toHaveLength(1);
+});
+
+test("renders code and filenames as text, including blank lines", async ({ page }) => {
+  const html = '<img src="https://invalid.test/pixel" onerror="alert(1)">';
+  await send(page, {
+    ...current,
+    location: { ...current.location, fileName: "<u>a</u>.py", preview: html },
+  });
+  await expect(page.getByText("<u>a</u>.py")).toBeVisible();
+  await expect(page.getByText(html)).toBeVisible();
+  await expect(page.locator("main img, main u")).toHaveCount(0);
+  await send(page, { ...current, requestId: 2, location: { ...current.location, preview: "  " } });
+  await expect(page.getByText("빈 줄")).toBeVisible();
+});
+
+for (const theme of ["light", "dark", "high-contrast"]) {
+  test(`fits 320px with keyboard focus, ${theme} and reduced motion`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.emulateMedia({
+      colorScheme: theme === "light" ? "light" : "dark",
+      forcedColors: theme === "high-contrast" ? "active" : "none",
+      reducedMotion: "reduce",
+    });
+    await page
+      .locator("body")
+      .evaluate((body, theme) => body.setAttribute("class", "vscode-" + theme), theme);
+    await send(page, {
+      ...current,
+      location: {
+        ...current.location,
+        fileName: "example".repeat(10) + ".py",
+        preview: "x".repeat(240),
+      },
+    });
+    const select = page.getByRole("button", { name: /편집기에서/ });
+    await expect(select).toBeVisible();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(select).toBeFocused();
+    await expect(select).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    expect(
+      await select.evaluate((el) => parseFloat(getComputedStyle(el).outlineWidth)),
+    ).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  });
+}
+
+test("loads only the stylesheet and script and enforces the nonce in Chromium", async ({
+  page,
+}) => {
+  await send(page, current);
+  await expect(page.getByText("example.py")).toBeVisible();
+  const loaded = await page.evaluate(() =>
+    performance.getEntriesByType("resource").map((r) => r.name),
+  );
+  expect(loaded.sort()).toEqual([origin + "/webview.css", origin + "/webview.js"]);
+  const directive = await page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        document.addEventListener(
+          "securitypolicyviolation",
+          (event) => resolve(event.effectiveDirective),
+          { once: true },
+        );
+        const script = document.createElement("script");
+        script.text = 'document.title = "unexpected"';
+        document.head.appendChild(script);
+      }),
+  );
+  expect(directive).toBe("script-src-elem");
+  await expect(page).toHaveTitle("Visyntax");
+  expect(await page.pageErrors()).toHaveLength(0);
+});
