@@ -227,11 +227,15 @@ const recordingExample =
   'with open(__file__ + ".ran", "a") as log:\n    log.write("run\\n")\n';
 
 async function checkRecording(page: Page, file: string, screenshot: string) {
-  const { view } = await openPanel(page);
+  const { view, fileTab } = await openPanel(page);
   const run = view.getByRole("button", { name: "실행 및 기록" });
   const dialog = page.locator(".monaco-dialog-box");
   const marker = file + ".ran";
   const executable = interpreterPath();
+  async function approve() {
+    await run.click();
+    await dialog.getByText("이번만 실행", { exact: true }).click();
+  }
   await expect(run).toBeEnabled();
   await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
   await run.click();
@@ -242,8 +246,7 @@ async function checkRecording(page: Page, file: string, screenshot: string) {
   await page.keyboard.press("Escape");
   await expect(view.getByText(/실행을 취소/)).toBeVisible();
   await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
-  await run.click();
-  await dialog.getByText("이번만 실행", { exact: true }).click();
+  await approve();
   await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
   expect(await readFile(marker, "utf8")).toBe("run\n");
   const output = view.getByRole("region", { name: "표준 출력" }).locator("pre");
@@ -252,6 +255,38 @@ async function checkRecording(page: Page, file: string, screenshot: string) {
   await expect(calls.nth(2)).toContainText(/#3.*double.*부모 #2 total/);
   await expect(calls.nth(3)).toContainText(/#4.*double.*부모 #2 total/);
   await page.screenshot({ path: screenshot });
+
+  const delay = "import time\ntime.sleep(8)";
+  await fileTab.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText(delay);
+  const stale = view.getByText("오래된 기록", { exact: true });
+  await expect(stale).toBeVisible();
+  await expect(run).toBeDisabled();
+  await saveEdit(page, fileTab, file, recordingExample + delay);
+  await expect(run).toBeEnabled();
+  expect(await output.textContent()).toBe("14\n");
+  expect(await readFile(marker, "utf8")).toBe("run\n");
+
+  await approve();
+  await expect.poll(() => readFile(marker, "utf8")).toBe("run\nrun\n");
+  await view.getByRole("button", { name: "실행 중단" }).click();
+  await expect(view.getByRole("heading", { name: "부분 기록" })).toBeVisible();
+  await expect(view.getByText(/사용자가 중단/)).toBeVisible();
+  await expect(view.getByText(/여기까지 관측.*13행/)).toBeVisible();
+  await expect(stale).toHaveCount(0);
+  expect(await output.textContent()).toBe("14\n");
+
+  await fileTab.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("Backspace");
+  await saveEdit(page, fileTab, file, recordingExample);
+  await approve();
+  await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  await expect(stale).toHaveCount(0);
+  expect(await readFile(marker, "utf8")).toBe("run\nrun\nrun\n");
 }
 
 async function checkInterpreter(page: Page, profile: string) {
@@ -276,7 +311,7 @@ const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
   recording: {
-    title: "executes once after confirming and never after cancelling",
+    title: "executes once after confirming, cancels, stops and retries after an edit",
     source: recordingExample,
   },
   line: {
