@@ -1,11 +1,18 @@
 import { basename } from "node:path";
 import { schemaVersion } from "../shared/messages";
 import type { ActiveRun, RecordedRun, RecordingMessage, RunResult } from "../shared/recording";
-import { approveRun, blockedBy, type ApprovalOptions, type RunTarget } from "./approval";
+import {
+  approveRun,
+  blockedBy,
+  type ApprovalOptions,
+  type ApprovedRun,
+  type RunTarget,
+} from "./approval";
 import type { Recorder } from "./pythonRecorder";
 
 interface Options extends ApprovalOptions {
   record: Recorder;
+  watch(fileName: string, changed: () => void): () => void;
   send(message: RecordingMessage): void;
 }
 
@@ -18,8 +25,13 @@ export function createRecordingSession(options: Options) {
   let controller: AbortController | undefined;
   let disposed = false;
   let shown: { document: RunTarget["document"]; fileName: string; version: number } | undefined;
+  const monitor = watchSource(options, () => {
+    invalidate();
+    refresh();
+  });
 
   function invalidate() {
+    monitor.release();
     if (record && !record.stale) record = { ...record, stale: true };
     if (active && !active.stale) {
       active = { ...active, stale: true };
@@ -80,6 +92,7 @@ export function createRecordingSession(options: Options) {
     try {
       const decision = await approveRun(options, abort.signal, (snapshot) => {
         const { fileName, executable, cwd, source } = snapshot;
+        monitor.release();
         record = null;
         active = { ...run, phase: "recording" };
         pending = options.record({
@@ -90,15 +103,18 @@ export function createRecordingSession(options: Options) {
           requestId: runId,
           signal: abort.signal,
         });
+        if (!disposed) monitor.observe(snapshot);
         refresh();
       });
       if (decision === "cancelled" || decision === "changed")
         notice = active?.stale ? "changed" : decision;
       if (pending) {
         const result = await pending;
+        await monitor.check();
         if (!disposed) record = { ...run, ...result, stale: active?.stale ?? true };
       }
     } catch {
+      if (active?.phase === "recording") monitor.release();
       notice = "failed";
     } finally {
       controller = undefined;
@@ -117,6 +133,7 @@ export function createRecordingSession(options: Options) {
   function dispose() {
     disposed = true;
     controller?.abort();
+    monitor.release();
     active = null;
     record = null;
     previous = undefined;
@@ -124,4 +141,33 @@ export function createRecordingSession(options: Options) {
   }
 
   return { refresh, start, stop, dispose };
+}
+
+function watchSource(options: Options, changed: () => void) {
+  let recheck: (() => Promise<void>) | undefined;
+  let unwatch: (() => void) | undefined;
+
+  function release() {
+    recheck = undefined;
+    unwatch?.();
+    unwatch = undefined;
+  }
+
+  function observe({ fileName, source, sourceId }: ApprovedRun) {
+    async function check() {
+      if (recheck !== check) return;
+      const id = await options.saved(fileName, source).catch(() => undefined);
+      if (recheck === check && id !== sourceId) {
+        changed();
+      }
+    }
+    recheck = check;
+    try {
+      unwatch = options.watch(fileName, check);
+    } catch {
+      changed();
+    }
+  }
+
+  return { observe, release, check: () => recheck?.() };
 }

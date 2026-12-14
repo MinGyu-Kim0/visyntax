@@ -36,11 +36,26 @@ function setup() {
     expect(readRecording(message)).toEqual(message);
     messages.push(message);
   };
-  const session = createRecordingSession({ current, confirm, record, saved, send });
+  const unsubscribe = vi.fn();
+  const watch = vi.fn((_fileName: string, _changed: () => void) => unsubscribe);
+  const session = createRecordingSession({ current, confirm, record, saved, send, watch });
   const last = () => messages.at(-1)!;
   session.refresh(true);
   const start = (runId = 2) => session.start(runId, last().requestId);
-  return { current, target, document, confirm, record, saved, session, messages, last, start };
+  return {
+    current,
+    target,
+    document,
+    confirm,
+    record,
+    saved,
+    session,
+    messages,
+    last,
+    start,
+    watch,
+    unsubscribe,
+  };
 }
 
 it("never auto-starts on open, load, selection, save, trust or view reload", async () => {
@@ -249,4 +264,35 @@ it("makes an old record read-only on editor close, replacement or edit", async (
     record: { stale: true, fileName: "example.py" },
   });
   expect(record).toHaveBeenCalledTimes(3);
+});
+
+it("rechecks the original fingerprint at completion even when an external change was missed", async () => {
+  const { start, saved, record, last } = setup();
+  record.mockImplementationOnce(async () => {
+    saved.mockResolvedValue("on-disk change");
+    return result;
+  });
+  await start();
+  expect(last().record).toMatchObject({ stale: true, stdout: "14\n" });
+});
+
+it("watches only the approved snapshot and ignores old notifications after retry or disposal", async () => {
+  const { start, session, document, last, watch, saved, unsubscribe } = setup();
+  expect(watch).not.toHaveBeenCalled();
+  await start();
+  expect(watch).toHaveBeenCalledExactlyOnceWith(document.fileName, expect.any(Function));
+  const change = watch.mock.calls[0]![1];
+  await change();
+  expect(last().record?.stale).toBe(false);
+  await start(4);
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  saved.mockResolvedValue("replaced");
+  await change();
+  expect(last().record?.stale).toBe(false);
+  await watch.mock.calls[1]![1]();
+  expect(last().record?.stale).toBe(true);
+  expect(unsubscribe).toHaveBeenCalledTimes(2);
+  await start(6);
+  session.dispose();
+  expect(unsubscribe).toHaveBeenCalledTimes(3);
 });
