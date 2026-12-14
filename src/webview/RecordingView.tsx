@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { TraceList } from "./TraceList";
 import type { RecordingMessage, RecordedRun } from "../shared/recording";
 
 const blocks = {
@@ -141,6 +142,7 @@ const RecordingResult = memo(function RecordingResult({ run }: { run: RecordedRu
       </div>
       <Output title="표준 출력" text={run.stdout} />
       <Output title="표준 오류" text={run.stderr} />
+      {last && <TraceList events={run.events} />}
     </div>
   );
 });

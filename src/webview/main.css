@@ -368,3 +368,67 @@ li[data-depth="3"] {
   gap: 10px;
   align-items: baseline;
 }
+
+.trace {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 14px;
+}
+.trace label,
+.pages {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+.trace input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.trace ol {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+}
+.trace li {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 9px 0;
+  align-items: baseline;
+}
+.trace li + li {
+  border-top: 1px solid var(--line);
+}
+.trace .call-id {
+  font-weight: 600;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--vscode-textLink-foreground, LinkText);
+}
+.trace small {
+  display: block;
+  font-size: 0.92em;
+  color: var(--muted);
+}
+.trace .position {
+  text-align: right;
+}
+.pages {
+  margin-top: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 0.92em;
+  cursor: default;
+}
+.pages button {
+  color: var(--vscode-textLink-foreground, LinkText);
+  border: 1px solid var(--line);
+  padding: 4px;
+  border-radius: 3px;
+}
+.pages button:disabled {
+  cursor: default;
+  color: var(--vscode-disabledForeground, GrayText);
+}

@@ -556,3 +556,108 @@ test("recording result distinguishes the last observed step and the origin of fa
   await expect(page.getByText("9행", { exact: false })).toHaveCount(0);
   expect(await requests(page)).toHaveLength(1);
 });
+
+const observed = [
+  moduleEntry,
+  { kind: "line", callId: 1, seq: 2, line: 8 },
+  { ...moduleEntry, frame: "function", name: "total", callId: 2, seq: 3, parentCallId: 1, line: 3 },
+  { kind: "line", callId: 2, seq: 4, line: 4 },
+  {
+    ...moduleEntry,
+    frame: "function",
+    name: "double",
+    callId: 3,
+    seq: 5,
+    parentCallId: 2,
+    line: 0,
+  },
+  { kind: "return", callId: 3, seq: 6, line: 1 },
+  { kind: "line", callId: 2, seq: 7, line: 5 },
+  {
+    ...moduleEntry,
+    frame: "function",
+    name: "double",
+    callId: 4,
+    seq: 8,
+    parentCallId: 2,
+    line: 0,
+  },
+  { kind: "return", callId: 4, seq: 9, line: 1 },
+  { kind: "line", callId: 2, seq: 10, line: 6 },
+  { kind: "return", callId: 2, seq: 11, line: 6 },
+  { kind: "return", callId: 1, seq: 12, line: 8 },
+];
+
+for (const theme of ["light", "dark", "high-contrast"]) {
+  test(
+    "recording history distinguishes repeated calls at 320px in " + theme,
+    async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 320, height: 800 });
+      await page.emulateMedia({
+        colorScheme: theme === "light" ? "light" : "dark",
+        forcedColors: theme === "high-contrast" ? "active" : "none",
+        reducedMotion: "reduce",
+      });
+      await send(page, current);
+      await send(page, { ...idle, record: { ...done, events: observed } });
+      await page.getByRole("tab", { name: "실행 기록" }).click();
+      const calls = page.getByRole("list", { name: "관측한 호출" }).getByRole("listitem");
+      await expect(calls).toHaveCount(4);
+      await expect(calls.nth(2)).toContainText(/#3.*double.*부모 #2 total/);
+      await expect(calls.nth(3)).toContainText(/#4.*double.*부모 #2 total/);
+      await page.screenshot({
+        path: testInfo.outputPath("recording-" + theme + ".png"),
+        fullPage: true,
+      });
+      const all = page.getByRole("checkbox", { name: "모든 단계" });
+      await all.focus();
+      await page.keyboard.press("Space");
+      const steps = page.getByRole("list", { name: "관측한 단계" }).getByRole("listitem");
+      await expect(steps).toHaveCount(12);
+      await expect(steps.nth(5)).toContainText(/#3.*double.*종료/);
+      await expect(steps.nth(6)).toContainText(/#2.*total.*6행/);
+      await expect(steps.nth(9)).toContainText(/#2.*total.*7행/);
+      await send(page, {
+        ...idle,
+        requestId: 2,
+        record: {
+          ...done,
+          events: observed,
+          stderr: "경고".repeat(150),
+          fileName: "예제".repeat(45) + ".py",
+          stale: true,
+        },
+      });
+      await expect(page.getByText("오래된 기록", { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
+      expect(await requests(page)).toHaveLength(1);
+    },
+  );
+}
+
+test("recording history bounds long lists and keeps navigation local to the result", async ({
+  page,
+}) => {
+  await send(page, current);
+  const events = [
+    moduleEntry,
+    ...Array.from({ length: 9999 }, (_, i) => ({
+      seq: i + 2,
+      callId: 1,
+      line: i % 2,
+      kind: "line",
+    })),
+  ];
+  await send(page, { ...idle, record: { ...done, events, outcome: { status: "eventLimit" } } });
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  await page.getByRole("checkbox", { name: "모든 단계" }).check({ timeout: 5000 });
+  const steps = page.getByRole("list", { name: "관측한 단계" }).getByRole("listitem");
+  await expect(steps).toHaveCount(50);
+  await page.getByRole("button", { name: "다음 50개" }).click();
+  await expect(steps.first()).toContainText("51단계");
+  await page.getByRole("button", { name: "이전 50개" }).click();
+  await expect(steps.first()).toContainText("1단계");
+  expect(await requests(page)).toHaveLength(1);
+});
