@@ -58,6 +58,16 @@ class AnalysisTests(unittest.TestCase):
     def test_empty_file_has_no_nodes(self):
         self.assertEqual(self.analyze(""), {"status": "ready", "nodes": []})
 
+    def test_preview_is_bounded_but_selection_keeps_the_entire_expression(self):
+        source = 'log("' + "😀" * 500 + '")'
+        call = self.analyze(source)["nodes"][0]
+        self.assertLessEqual(len(call["label"]), 120)
+        self.assertTrue(call["label"].endswith("…"))
+        self.assertEqual(call["range"]["end"]["character"], 1007)
+
+    def test_excessive_node_count_is_not_an_empty_success(self):
+        self.assertEqual(self.analyze("f()\n" * 2001), {"status": "tooLarge"})
+
     def test_declaration_and_call_ranges_follow_source_order(self):
         nodes = self.analyze(
             "class Demo:\n"

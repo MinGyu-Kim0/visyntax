@@ -8,6 +8,10 @@ import tokenize
 from typing import NamedTuple
 
 
+MAX_NODES = 2000
+LABEL_LIMIT = 120
+
+
 def utf16_length(text):
     return len(text.encode("utf-16-le")) // 2
 
@@ -28,11 +32,13 @@ class Source:
             "end": self.position(node.end_lineno, node.end_col_offset),
         }
 
-    def segment(self, node):
-        lines = self.lines[node.lineno - 1:node.end_lineno]
-        lines[-1] = lines[-1][:node.end_col_offset]
-        lines[0] = lines[0][node.col_offset:]
-        return b"\n".join(lines).decode()
+    def preview(self, node):
+        # 패널에는 첫 줄만 보내고 편집기 선택 범위는 원문 전체를 유지한다.
+        line = self.lines[node.lineno - 1]
+        end = node.end_col_offset if node.lineno == node.end_lineno else len(line)
+        prefix = line[node.col_offset:min(end, node.col_offset + LABEL_LIMIT * 4)]
+        label = prefix.decode(errors="ignore")
+        return label if node.lineno == node.end_lineno else label.rstrip() + "…"
 
 
 class DecoratorSpan(NamedTuple):
@@ -66,7 +72,7 @@ def source_order(item):
     return node.lineno, node.col_offset, -node.end_lineno, -node.end_col_offset
 
 
-def syntax_nodes(tree, text):
+def structure(tree, text):
     source = Source(text)
     items = []
     for node in ast.walk(tree):
@@ -75,15 +81,23 @@ def syntax_nodes(tree, text):
         elif isinstance(node, ast.ClassDef):
             items.append((node, "class", node.name))
         elif isinstance(node, ast.Call):
-            items.append((node, "call", source.segment(node)))
+            items.append((node, "call", None))
+        if len(items) > MAX_NODES:
+            return {"status": "tooLarge"}
     if any(getattr(node, "decorator_list", None) for node, _, _ in items):
-        items.extend((span, "decorator", source.segment(span)) for span in decorator_spans(text))
+        items.extend((span, "decorator", None) for span in decorator_spans(text))
+        if len(items) > MAX_NODES:
+            return {"status": "tooLarge"}
 
     # AST 필드 순서와 원문 순서가 다를 수 있다. 시작이 같으면 바깥 호출부터 배치한다.
     items.sort(key=source_order)
     nodes = []
     parents = []
     for node, kind, label in items:
+        if label is None:
+            label = source.preview(node)
+        if len(label) > LABEL_LIMIT:
+            label = label[:LABEL_LIMIT - 1] + "…"
         end = (node.end_lineno, node.end_col_offset)
         while parents and parents[-1][0] < end:
             parents.pop()
@@ -93,11 +107,12 @@ def syntax_nodes(tree, text):
             entry["parent"] = parent
             if kind == "function" and nodes[parent]["kind"] == "class":
                 entry["kind"] = "method"
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and len(node.func.id) <= LABEL_LIMIT):
             entry["callee"] = node.func.id
         parents.append((end, len(nodes)))
         nodes.append(entry)
-    return nodes
+    return {"status": "ready", "nodes": nodes}
 
 
 def syntax_error(line, prefix):
@@ -118,7 +133,7 @@ def analyze(source):
         offset = max(0, (error.offset or 1) - 1)
         return syntax_error(line, lines[line][:offset])
 
-    return {"status": "ready", "nodes": syntax_nodes(tree, text)}
+    return structure(tree, text)
 
 
 if __name__ == "__main__":
