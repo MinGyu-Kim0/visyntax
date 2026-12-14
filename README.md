@@ -46,8 +46,9 @@ print(total(3))
 | 첫 버전의 사용 흐름, 예제 출력, 수용 기준 | [제품 요구사항](docs/PRD.md) |
 | 오른쪽 패널의 상자, 호출 스택, 재생 조작 | [화면 설계](docs/DESIGN.md) |
 | 정적 분석과 실행 기록의 경계, 데이터 모델, 보안 | [아키텍처](docs/ARCHITECTURE.md) |
+| 수용 기준별 테스트 계획과 데코레이터 TDD 예제 | [테스트 계획](docs/TESTING.md) |
 | 구현 순서와 단계별 검증 방법 | [로드맵](docs/ROADMAP.md) |
-| 새 작업 세션과 기여 절차 | [작업 지침](AGENTS.md) |
+| 새 작업 세션과 기여 절차, TDD·SOLID·Clean Code 원칙 | [작업 지침](AGENTS.md) |
 
 ## 라이선스
 
