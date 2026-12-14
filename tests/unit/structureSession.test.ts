@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { resolve } from "node:path";
 import { createSession } from "../../src/host/session";
 import { createStructureSession, type SourceEditor } from "../../src/host/structureSession";
 import type { AnalysisResult, Analyzer } from "../../src/host/python";
@@ -45,6 +46,27 @@ function connect(session: ReturnType<typeof createStructureSession>) {
   panel.receive({ type: "ready", schemaVersion: 1, requestId: 1 });
   return panel;
 }
+
+it("binds the analyzer interpreter only to the current trusted version, outside the panel", async () => {
+  const { session, messages, env, analyze, source } = setup();
+  const interpreter = resolve("tool", "python3");
+  analyze.mockResolvedValueOnce({ status: "ready", nodes: [], interpreter });
+  session.refresh();
+  expect(session.execution()).toBeUndefined();
+  await vi.runAllTimersAsync();
+  expect(session.execution()).toEqual({ interpreter });
+  expect(JSON.stringify(messages)).not.toContain("interpreter");
+  env.trusted = false;
+  expect(session.execution()).toBeUndefined();
+  env.trusted = true;
+  source.version++;
+  expect(session.execution()).toBeUndefined();
+  session.refresh();
+  await vi.runAllTimersAsync();
+  expect(session.execution()).toEqual({ interpreter: undefined });
+  session.invalidate();
+  expect(session.execution()).toBeUndefined();
+});
 
 it("maps valid requests once, refusing arbitrary IDs and targets after edits", async () => {
   const { session, select, source, env, messages } = setup();

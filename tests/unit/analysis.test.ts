@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { resolve } from "node:path";
 import { readAnalysis } from "../../src/host/analysis";
 
 const source = 'print("한😀", f())\r\n';
@@ -14,6 +15,14 @@ const inner = {
 };
 const result = { status: "ready", nodes: [outer, inner] };
 const reply = { schemaVersion: 1, requestId: 7, result };
+
+it("allows only an absolute interpreter from the trusted analyzer", () => {
+  const interpreter = resolve("tools", "python");
+  expect(readAnalysis({ ...reply, interpreter }, 7, source)).toEqual({ ...result, interpreter });
+  for (const invalid of ["python3", "./python", interpreter + "\0"]) {
+    expect(readAnalysis({ ...reply, interpreter: invalid }, 7, source)).toBeUndefined();
+  }
+});
 
 it("accepts only the response for the submitted snapshot", () => {
   expect(readAnalysis(reply, 7, source)).toEqual(result);

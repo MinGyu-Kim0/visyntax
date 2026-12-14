@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import * as v from "valibot";
 import { envelope, offset } from "../shared/messages";
 import { label, maxNodes, nodeKind, syntaxReason } from "../shared/structure";
@@ -19,12 +20,22 @@ const analysis = v.variant("status", [
   v.strictObject({ status: v.literal("syntaxError"), reason: syntaxReason, position }),
   v.strictObject({ status: v.literal("tooLarge") }),
 ]);
-const response = v.strictObject({ ...envelope, result: analysis });
+const interpreter = v.pipe(
+  v.string(),
+  v.maxLength(32768),
+  v.check(isAbsolute),
+  v.check((path) => !path.includes("\0")),
+);
+const response = v.strictObject({
+  ...envelope,
+  result: analysis,
+  interpreter: v.optional(interpreter),
+});
 
 export type Point = v.InferOutput<typeof position>;
 export type SourceRange = v.InferOutput<typeof range>;
 export type SyntaxNode = v.InferOutput<typeof node>;
-export type Analysis = v.InferOutput<typeof analysis>;
+export type Analysis = v.InferOutput<typeof analysis> & { interpreter?: string };
 
 export function compare(a: Point, b: Point) {
   return a.line - b.line || a.character - b.character;
@@ -69,6 +80,9 @@ export function readAnalysis(
       }
       ancestors.push({ index, range: item.range });
     }
+  }
+  if (result.status === "ready" && parsed.output.interpreter) {
+    return { ...result, interpreter: parsed.output.interpreter };
   }
   return result;
 }

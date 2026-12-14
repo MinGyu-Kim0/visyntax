@@ -29,6 +29,7 @@ interface Snapshot {
   version: number;
   requestId: number;
   abort: AbortController;
+  interpreter?: string;
 }
 
 function matches(snapshot: Snapshot, editor: SourceEditor | undefined): editor is SourceEditor {
@@ -81,6 +82,7 @@ export function createStructureSession({
     const editor = current();
     if (!isTrusted() || !matches(snapshot, editor)) return refresh();
     if (result.status === "ready") {
+      if (result.interpreter) snapshot.interpreter = result.interpreter;
       index = createNodeIndex(snapshot.requestId, result.nodes);
       publish({ status: "ready", nodes: index.nodes, ...index.focus(editor.selection) });
     } else if (result.status === "syntaxError") {
@@ -157,5 +159,10 @@ export function createStructureSession({
     view = null;
   }
 
-  return { refresh, select, invalidate, dispose };
+  function execution() {
+    if (!active || !index || !isTrusted() || !matches(active, current())) return;
+    return { interpreter: active.interpreter };
+  }
+
+  return { refresh, select, invalidate, dispose, execution };
 }
