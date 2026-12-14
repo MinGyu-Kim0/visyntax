@@ -38,6 +38,15 @@ function terminate(child: ChildProcess, signal: "SIGTERM" | "SIGKILL") {
   if (child.exitCode === null && child.signalCode === null) child.kill(signal);
 }
 
+function groupRemains(child: ChildProcess) {
+  if (!useGroup || !child.pid) return false;
+  try {
+    return process.kill(-child.pid, 0);
+  } catch {
+    return false;
+  }
+}
+
 function supervise(
   child: ChildProcess,
   collector: RecordCollector,
@@ -47,22 +56,28 @@ function supervise(
 ) {
   const timeout = setTimeout(() => stop("timeout"), timeoutMs);
   let force: NodeJS.Timeout | undefined;
+  let grace: Promise<void> | undefined;
   const abort = () => stop("stopped");
   signal.addEventListener("abort", abort, { once: true });
   function stop(reason: StopReason) {
     if (force) return;
     collector.reason ??= reason;
     clearTimeout(timeout);
-    force = setTimeout(() => {
-      terminate(child, "SIGKILL");
-      for (const stream of child.stdio) stream?.destroy();
-    }, graceMs);
+    grace = new Promise<void>((resolve) => {
+      force = setTimeout(() => {
+        terminate(child, "SIGKILL");
+        for (const stream of child.stdio) stream?.destroy();
+        resolve();
+      }, graceMs);
+    });
     terminate(child, "SIGTERM");
   }
-  child.once("close", (code) => {
+  child.once("close", async (code) => {
     clearTimeout(timeout);
-    clearTimeout(force);
     signal.removeEventListener("abort", abort);
+    // 출력을 상속하지 않은 하위 프로세스가 기록기보다 늦게 끝날 수 있다.
+    if (grace && groupRemains(child)) await grace;
+    clearTimeout(force);
     finish(collector.finish(code));
   });
   child.on("error", (error: NodeJS.ErrnoException) => {

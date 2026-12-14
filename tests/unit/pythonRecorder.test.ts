@@ -163,3 +163,33 @@ it("terminates infinite loops and excessive output at the collection limits", as
   expect(flood.events.at(-1)).toMatchObject({ kind: "line", line: 0 });
   expect((await record(request(example))).stdout).toBe("14\n");
 });
+
+it.runIf(process.platform !== "win32")(
+  "stops a child in the same group after the parent closes all pipes",
+  async () => {
+    const abort = new AbortController();
+    const descendant = [
+      "import signal, time",
+      "signal.signal(signal.SIGTERM, signal.SIG_IGN)",
+      "open('started', 'w').close()",
+      "time.sleep(0.8)",
+      "open('leaked', 'w').close()",
+    ].join("\n");
+    const run = request(
+      [
+        "import subprocess, sys, time",
+        "dev = subprocess.DEVNULL",
+        "subprocess.Popen([sys.executable, '-I', '-S', '-c', " +
+          JSON.stringify(descendant) +
+          "], stdin=dev, stdout=dev, stderr=dev)",
+        "time.sleep(2)",
+      ].join("\n"),
+    );
+    const pending = record({ ...run, signal: abort.signal });
+    await vi.waitFor(() => expect(existsSync(join(cwd, "started"))).toBe(true));
+    abort.abort();
+    expect((await pending).outcome.status).toBe("stopped");
+    await new Promise((resolve) => setTimeout(resolve, 850));
+    expect(existsSync(join(cwd, "leaked"))).toBe(false);
+  },
+);
