@@ -1,6 +1,10 @@
 import * as vscode from "vscode";
-import { lineTarget } from "./editor";
+import type { LocationMessage } from "../shared/messages";
+import type { StructureMessage } from "../shared/structure";
+import { isLocalPython, lineTarget } from "./editor";
+import { pythonAnalyzer } from "./python";
 import { createSession } from "./session";
+import { createStructureSession, type SourceEditor } from "./structureSession";
 import { webviewHtml } from "./html";
 
 export function activate(context: vscode.ExtensionContext) {
@@ -30,7 +34,8 @@ function openPanel(extensionUri: vscode.Uri) {
     { enableScripts: true, enableForms: false, localResourceRoots: [assets] },
   );
   const { webview } = panel;
-  const listeners = connectEditor(webview, editor);
+  const script = vscode.Uri.joinPath(extensionUri, "dist", "analyze.py").fsPath;
+  const listeners = connectEditor(webview, editor, script);
   panel.onDidDispose(() => listeners.dispose());
   const uri = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(assets, name)).toString();
   webview.html = webviewHtml({
@@ -41,14 +46,41 @@ function openPanel(extensionUri: vscode.Uri) {
   return panel;
 }
 
-function connectEditor(webview: vscode.Webview, editor: vscode.TextEditor | undefined) {
-  const session = createSession(
-    () => lineTarget(editor, selectLine),
-    (message) => {
-      void webview.postMessage(message);
+function sourceEditor(editor: vscode.TextEditor | undefined): SourceEditor | undefined {
+  if (!editor || !isLocalPython(editor.document)) return;
+  return {
+    document: editor.document,
+    selection: editor.selection,
+    select({ start, end }) {
+      void selectRange(
+        editor,
+        new vscode.Range(start.line, start.character, end.line, end.character),
+      );
     },
-  );
+  };
+}
+
+function connectEditor(
+  webview: vscode.Webview,
+  editor: vscode.TextEditor | undefined,
+  script: string,
+) {
+  function send(message: LocationMessage | StructureMessage) {
+    void webview.postMessage(message);
+  }
+  const structure = createStructureSession({
+    current: () => sourceEditor(editor),
+    isTrusted: () => vscode.workspace.isTrusted,
+    analyze: pythonAnalyzer({
+      executable: process.platform === "win32" ? "python" : "python3",
+      script,
+    }),
+    send,
+  });
+  const session = createSession(() => lineTarget(editor, selectRange), send, structure);
   return vscode.Disposable.from(
+    structure,
+    vscode.workspace.onDidGrantWorkspaceTrust(() => session.refresh()),
     webview.onDidReceiveMessage(session.receive),
     vscode.window.onDidChangeActiveTextEditor((active) => {
       // Webview로 초점을 옮길 때는 옆에 보이는 편집기를 유지한다.
@@ -76,7 +108,7 @@ function connectEditor(webview: vscode.Webview, editor: vscode.TextEditor | unde
   );
 }
 
-async function selectLine(editor: vscode.TextEditor, range: vscode.Range) {
+async function selectRange(editor: vscode.TextEditor, range: vscode.Range) {
   if (editor.viewColumn === undefined || !vscode.window.visibleTextEditors.includes(editor)) return;
   try {
     await vscode.window.showTextDocument(editor.document, {
@@ -85,7 +117,7 @@ async function selectLine(editor: vscode.TextEditor, range: vscode.Range) {
     });
   } catch {
     void vscode.window.showWarningMessage(
-      "줄을 선택할 수 없습니다. Python 파일을 다시 열어 주세요.",
+      "코드를 선택할 수 없습니다. Python 파일을 다시 열어 주세요.",
     );
   }
 }

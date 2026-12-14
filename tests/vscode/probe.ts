@@ -6,7 +6,12 @@ export async function extensionWithProbe(profile: string) {
   const root = join(profile, "probe");
   const assets = join(root, "dist", "webview");
   await mkdir(assets, { recursive: true });
-  for (const file of ["package.json", "dist/extension.cjs", "dist/webview/webview.css"]) {
+  for (const file of [
+    "package.json",
+    "dist/extension.cjs",
+    "dist/analyze.py",
+    "dist/webview/webview.css",
+  ]) {
     await copyFile(file, join(root, file));
   }
   await writeFile(
@@ -16,6 +21,7 @@ export async function extensionWithProbe(profile: string) {
     const ready = { type: "ready", schemaVersion: 1, requestId: 1 };
     const button = document.createElement("button");
     window.addEventListener("message", ({ data }) => {
+      if (data.type !== "location") return;
       const select = { ...ready, type: "selectNode", nodeId: data.location.nodeId };
       if (data.requestId === 1) {
         api.postMessage({ ...select, requestId: 2, schemaVersion: 2 });
