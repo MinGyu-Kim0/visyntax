@@ -603,8 +603,8 @@ for (const theme of ["light", "dark", "high-contrast"]) {
       await page.getByRole("tab", { name: "실행 기록" }).click();
       const calls = page.getByRole("list", { name: "관측한 호출" }).getByRole("listitem");
       await expect(calls).toHaveCount(4);
-      await expect(calls.nth(2)).toContainText(/#3.*double.*부모 #2 total/);
-      await expect(calls.nth(3)).toContainText(/#4.*double.*부모 #2 total/);
+      await expect(calls.nth(2)).toContainText(/#3.*double.*부모 #2 total · 직전 5행.*진입 1행/);
+      await expect(calls.nth(3)).toContainText(/#4.*double.*부모 #2 total · 직전 6행.*진입 1행/);
       await page.screenshot({
         path: testInfo.outputPath("recording-" + theme + ".png"),
         fullPage: true,

@@ -3,6 +3,20 @@ import type { TraceEvent } from "../shared/trace";
 
 const pageSize = 50;
 type Call = Extract<TraceEvent, { kind: "call" }>;
+type Entry = Call & { parentLine: number | null };
+
+function entries(events: TraceEvent[]) {
+  const calls: Entry[] = [];
+  const lines = new Map<number, number | null>();
+  for (const event of events) {
+    if (event.kind === "line") lines.set(event.callId, event.line);
+    if (event.kind === "return") lines.delete(event.callId);
+    if (event.kind !== "call") continue;
+    const parentLine = event.parentCallId === null ? null : (lines.get(event.parentCallId) ?? null);
+    calls.push({ ...event, parentLine });
+  }
+  return calls;
+}
 
 function name(call: Call) {
   if (call.frame === "module") return "파일 최상위";
@@ -10,11 +24,15 @@ function name(call: Call) {
   return call.name;
 }
 
-function detail(event: TraceEvent, calls: Call[]) {
+function detail(event: TraceEvent, calls: Entry[]) {
   switch (event.kind) {
-    case "call":
+    case "call": {
       if (event.parentCallId === null) return "파일 시작";
-      return "부모 #" + event.parentCallId + " " + name(calls[event.parentCallId - 1]!);
+      const { parentLine } = calls[event.callId - 1]!;
+      const parent = name(calls[event.parentCallId - 1]!);
+      const position = parentLine === null ? "" : " · 직전 " + (parentLine + 1) + "행";
+      return "부모 #" + event.parentCallId + " " + parent + position;
+    }
     case "exception":
       return "예외 · " + event.name;
     case "line":
@@ -28,7 +46,7 @@ export function TraceList({ events }: { events: TraceEvent[] }) {
   const [all, setAll] = useState(false);
   const [start, setStart] = useState(0);
   // 메시지 검증에서 호출 ID가 1부터 진입 순서대로 부여됐는지 확인했다.
-  const calls = useMemo(() => events.filter((event) => event.kind === "call"), [events]);
+  const calls = useMemo(() => entries(events), [events]);
   const items = all ? events : calls;
   const page = items.slice(start, start + pageSize);
   const title = all ? "관측한 단계" : "관측한 호출";
@@ -73,7 +91,12 @@ export function TraceList({ events }: { events: TraceEvent[] }) {
               <small>{detail(event, calls)}</small>
             </div>
             <div className="position">
-              {event.line !== null && <span>{event.line + 1}행</span>}
+              {event.line !== null && (
+                <span>
+                  {event.kind === "call" && "진입 "}
+                  {event.line + 1}행
+                </span>
+              )}
               <small>{event.seq}단계</small>
             </div>
           </li>
