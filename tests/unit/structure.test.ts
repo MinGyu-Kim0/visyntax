@@ -1,0 +1,33 @@
+import { expect, it } from "vitest";
+import { readStructure } from "../../src/shared/structure";
+
+const envelope = { schemaVersion: 1, requestId: 3 };
+const node = { nodeId: "node-3-0", kind: "function", label: "double", line: 0, depth: 0 };
+const focus = { activeId: node.nodeId, definitionIds: [] };
+const ready = { status: "ready", nodes: [node], ...focus };
+const message = { ...envelope, type: "structure", structure: ready };
+
+it("accepts a compact structure and selection changes without resending all nodes", () => {
+  expect(readStructure(message)).toEqual(message);
+  const current = { ...envelope, type: "highlight", ...focus };
+  expect(readStructure(current)).toEqual(current);
+  const diagnostic = {
+    ...message,
+    structure: { status: "syntaxError", nodeId: "error-1", line: 1, character: 3 },
+  };
+  expect(readStructure(diagnostic)).toEqual(diagnostic);
+  expect(readStructure({ ...message, structure: { status: "untrusted" } })).toBeDefined();
+});
+
+it.each([
+  { ...message, schemaVersion: 2 },
+  { ...message, structure: { ...ready, nodes: [node, node] } },
+  { ...message, structure: { ...ready, activeId: "unknown" } },
+  { ...message, structure: { ...ready, definitionIds: ["unknown"] } },
+  { ...message, structure: { ...ready, nodes: [{ ...node, range: {} }] } },
+  { ...message, structure: { status: "syntaxError", nodeId: "bad", line: -1, character: 1 } },
+  { ...message, structure: { status: "failed", error: "raw stderr" } },
+  { ...envelope, type: "highlight", ...focus, uri: "file:///unknown" },
+])("rejects invalid or overprivileged presentation data %#", (input) => {
+  expect(readStructure(input)).toBeUndefined();
+});
