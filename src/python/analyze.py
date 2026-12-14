@@ -12,7 +12,7 @@ def utf16_length(text):
 class Source:
     def __init__(self, text):
         # splitlines()는 Python의 줄바꿈이 아닌 문자열 속 U+2028도 줄로 센다.
-        self.lines = text.replace("\r\n", "\n").replace("\r", "\n").encode().split(b"\n")
+        self.lines = text.encode().split(b"\n")
 
     def position(self, line, byte_offset):
         prefix = self.lines[line - 1][:byte_offset]
@@ -59,9 +59,26 @@ class Structure(ast.NodeVisitor):
         self.collect(node, "call", self.source.segment(node))
 
 
+def syntax_error(line, prefix):
+    return {"status": "syntaxError", "position": {"line": line, "character": utf16_length(prefix)}}
+
+
 def analyze(source):
-    structure = Structure(source)
-    structure.visit(ast.parse(source))
+    text = source.replace("\r\n", "\n").replace("\r", "\n")
+    if "\x00" in text:
+        before = text.partition("\x00")[0]
+        return syntax_error(before.count("\n"), before.rpartition("\n")[2])
+    try:
+        tree = ast.parse(text)
+    except SyntaxError as error:
+        # SyntaxError.offset은 AST의 바이트 열과 달리 1부터 센 문자 위치다.
+        lines = text.split("\n")
+        line = min(max(0, (error.lineno or 1) - 1), len(lines) - 1)
+        offset = max(0, (error.offset or 1) - 1)
+        return syntax_error(line, lines[line][:offset])
+
+    structure = Structure(text)
+    structure.visit(tree)
     return {"status": "ready", "nodes": structure.nodes}
 
 

@@ -58,6 +58,21 @@ class AnalysisTests(unittest.TestCase):
     def test_empty_file_has_no_nodes(self):
         self.assertEqual(self.analyze(""), {"status": "ready", "nodes": []})
 
+    def test_diagnoses_the_error_and_recovers_when_the_document_changes(self):
+        source = 'x = 1\r\nprint("한😀"); double('
+        problem = self.analyze(source)
+        self.assertEqual(problem["status"], "syntaxError")
+        self.assertEqual(problem["position"], {"line": 1, "character": 20})
+        self.assertNotIn("nodes", problem)
+        fixed = self.analyze(source + "3)")
+        self.assertEqual(fixed["status"], "ready")
+        self.assertEqual(fixed["nodes"][-1]["label"], "double(3)")
+
+    def test_errors_without_python_offsets_have_a_valid_position(self):
+        result = self.analyze("x = 1\x00")
+        self.assertEqual(result["status"], "syntaxError")
+        self.assertEqual(result["position"], {"line": 0, "character": 5})
+
     def test_ranges_slice_utf16_text_even_with_crlf_and_astral_characters(self):
         for text, expected, start, end in [
             ('print("한😀", double(3))', "double(3)", (0, 13), (0, 22)),
