@@ -5,21 +5,41 @@ import json
 import sys
 
 
+def utf16_length(text):
+    return len(text.encode("utf-16-le")) // 2
+
+
+class Source:
+    def __init__(self, text):
+        # splitlines()는 Python의 줄바꿈이 아닌 문자열 속 U+2028도 줄로 센다.
+        self.lines = text.replace("\r\n", "\n").replace("\r", "\n").encode().split(b"\n")
+
+    def position(self, line, byte_offset):
+        prefix = self.lines[line - 1][:byte_offset]
+        column = byte_offset if prefix.isascii() else utf16_length(prefix.decode())
+        return {"line": line - 1, "character": column}
+
+    def span(self, node):
+        return {
+            "start": self.position(node.lineno, node.col_offset),
+            "end": self.position(node.end_lineno, node.end_col_offset),
+        }
+
+    def segment(self, node):
+        lines = self.lines[node.lineno - 1:node.end_lineno]
+        lines[-1] = lines[-1][:node.end_col_offset]
+        lines[0] = lines[0][node.col_offset:]
+        return b"\n".join(lines).decode()
+
+
 class Structure(ast.NodeVisitor):
     def __init__(self, source):
-        self.source = source
+        self.source = Source(source)
         self.nodes = []
         self.parent = None
 
     def collect(self, node, kind, label):
-        item = {
-            "kind": kind,
-            "label": label,
-            "range": {
-                "start": {"line": node.lineno - 1, "character": node.col_offset},
-                "end": {"line": node.end_lineno - 1, "character": node.end_col_offset},
-            },
-        }
+        item = {"kind": kind, "label": label, "range": self.source.span(node)}
         if self.parent is not None:
             item["parent"] = self.parent
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
@@ -36,7 +56,7 @@ class Structure(ast.NodeVisitor):
     visit_AsyncFunctionDef = visit_FunctionDef
 
     def visit_Call(self, node):
-        self.collect(node, "call", ast.get_source_segment(self.source, node))
+        self.collect(node, "call", self.source.segment(node))
 
 
 def analyze(source):

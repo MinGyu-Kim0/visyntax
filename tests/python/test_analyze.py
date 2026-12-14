@@ -57,3 +57,22 @@ class AnalysisTests(unittest.TestCase):
 
     def test_empty_file_has_no_nodes(self):
         self.assertEqual(self.analyze(""), {"status": "ready", "nodes": []})
+
+    def test_ranges_slice_utf16_text_even_with_crlf_and_astral_characters(self):
+        for text, expected, start, end in [
+            ('print("한😀", double(3))', "double(3)", (0, 13), (0, 22)),
+            ('print("한😀", double(\r\n    "😀"\r\n))', 'double(\r\n    "😀"\r\n)', (0, 13), (2, 1)),
+            ('double("가") + double("😀")', 'double("😀")', (0, 14), (0, 26)),
+        ]:
+            with self.subTest(text=text):
+                span = self.analyze(text)["nodes"][-1]["range"]
+                self.assertEqual(span["start"], {"line": start[0], "character": start[1]})
+                self.assertEqual(span["end"], {"line": end[0], "character": end[1]})
+
+                def byte_offset(point):
+                    prefix = "".join(text.splitlines(keepends=True)[:point["line"]])
+                    return len(prefix.encode("utf-16-le")) + point["character"] * 2
+
+                raw = text.encode("utf-16-le")
+                selection = raw[byte_offset(span["start"]):byte_offset(span["end"])]
+                self.assertEqual(selection.decode("utf-16-le"), expected)
