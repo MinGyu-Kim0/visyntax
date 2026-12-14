@@ -58,7 +58,7 @@ corepack pnpm test:vsix
 
 [`CI` 워크플로](.github/workflows/ci.yml)는 `dev`와 `main`을 대상으로 한 PR과 두 브랜치에 대한 푸시에서 실행됩니다. 같은 PR이나 브랜치에 새 커밋이 올라오면 이전 실행을 취소합니다. 한 작업의 제한 시간은 15분입니다.
 
-Ubuntu 24.04에서 Node.js 24.23.0과 [`package.json`](package.json)의 pnpm 버전을 사용합니다. 잠금 파일로 의존성을 설치하고 타입 검사, 단위 테스트, 빌드, Webview UI 검사, 개발용 확장 검사, VSIX 패키징과 설치·제거 검사를 차례로 실행합니다. 만든 VSIX는 게시하지 않습니다.
+Ubuntu 24.04에서 Node.js 24.23.0과 [`package.json`](package.json)의 pnpm 버전, 러너에 설치된 `python3`를 사용합니다. 잠금 파일로 의존성을 설치하고 타입 검사, Python 분석기와 기록기 단위 검사(`pnpm test:python`), Vitest, 빌드, Webview UI 검사, 개발용 확장 검사, VSIX 패키징과 설치·제거 검사를 차례로 실행합니다. 만든 VSIX는 게시하지 않습니다.
 
 실패하면 PR의 **Checks** 또는 저장소의 **Actions**에서 **확장 빌드와 테스트**를 열어 실패한 단계의 명령과 출력을 확인하세요. 로컬에서는 [개발용 확장 실행과 검증](#개발용-확장-실행과-검증)부터 해당 단계까지 같은 순서로 실행하세요. 새 Ubuntu 환경에서 Chromium과 Xvfb 등 시스템 의존성까지 설치하려면 브라우저 설치 단계에서 `corepack pnpm exec playwright install --with-deps --only-shell chromium`을 사용하세요.
 

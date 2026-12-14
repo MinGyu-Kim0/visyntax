@@ -28,7 +28,7 @@ M1은 `dev`에 병합했고 **M2 Python 구조와 이동**은 로컬에서 검�
 - 스키마 버전이 다른 메시지를 거부하는 테스트를 먼저 작성한다. 정상 메시지는 한 번만 처리하고 잘못된 메시지는 편집기 선택을 바꾸지 않는다.
 - Webview가 외부 자산 없이 CSP 아래에서 렌더링된다.
 
-[이슈 #10](https://github.com/MinGyu-Kim0/visyntax/issues/10)의 [GitHub Actions 검사](../README.md#github-actions-검사)는 M1의 타입 검사부터 새 프로필의 VSIX 설치·제거까지 자동화한다. M1의 `package.json`에는 M2 전용 `test:python`이 없다. M2가 `dev`에 반영되면 Python 검사도 워크플로에 추가한다.
+[이슈 #10](https://github.com/MinGyu-Kim0/visyntax/issues/10)의 [GitHub Actions 검사](../README.md#github-actions-검사)는 타입 검사부터 새 프로필의 VSIX 설치·제거까지 자동화한다. M2 병합 후 M3에서 `pnpm test:python`을 연결해 분석기와 실행 기록기의 동작을 함께 검사한다.
 
 ### M2 · Python 구조와 이동
 
