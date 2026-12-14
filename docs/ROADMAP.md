@@ -1,6 +1,6 @@
 # Visyntax 로드맵
 
-M1은 `dev`에 병합했고 **M2 Python 구조와 이동**은 로컬에서 검증했다. M3~M6은 후속 단계다. [제품 요구사항의 수용 기준](PRD.md#수용-기준) AC1~AC10으로 Python MVP를 검증한다. 단계 완료 시 검증한 환경, 결과와 남은 제한을 기록하고 [README](../README.md)의 구현 현황을 갱신한다.
+M1과 M2를 `dev`에 병합했다. **M3 실행 기록 수집**은 로컬에서 검증했고 M4~M6은 후속 단계다. [제품 요구사항의 수용 기준](PRD.md#수용-기준) AC1~AC10으로 Python MVP를 검증한다. 단계 완료 시 검증한 환경, 결과와 남은 제한을 기록하고 [README](../README.md)의 구현 현황을 갱신한다.
 
 ## 의존 관계
 
@@ -21,7 +21,7 @@ M1은 `dev`에 병합했고 **M2 Python 구조와 이동**은 로컬에서 검�
 
 ### M1 · 확장 뼈대와 메시지
 
-[이슈 #6](https://github.com/MinGyu-Kim0/visyntax/issues/6)에서 현재 줄 표시와 선택을 구현하고 [PR #7](https://github.com/MinGyu-Kim0/visyntax/pull/7)로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10에서 [자동 검사](TESTING.md#m1과-m2-자동-검사)를 실행했다. VS Code 1.100.0과 1.150.0에서 패널 재열기, 한 번의 선택에 한 번의 위치 갱신, 새 프로필의 로컬 VSIX 설치와 제거를 확인했다.
+[이슈 #6](https://github.com/MinGyu-Kim0/visyntax/issues/6)에서 현재 줄 표시와 선택을 구현하고 [PR #7](https://github.com/MinGyu-Kim0/visyntax/pull/7)로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10에서 [자동 검사](TESTING.md#m1부터-m3까지-자동-검사)를 실행했다. VS Code 1.100.0과 1.150.0에서 패널 재열기, 한 번의 선택에 한 번의 위치 갱신, 새 프로필의 로컬 VSIX 설치와 제거를 확인했다.
 
 - pnpm으로 의존성을 고정하고 TypeScript 검사, Vitest 테스트, esbuild의 Extension Host 번들, Vite의 React Webview 빌드를 빈 작업 환경에서 재현한다. 실제 사용한 명령을 README에 남긴다.
 - 개발용 VS Code에서 `Visyntax: Open Visualization`으로 오른쪽 패널을 열고 닫았다가 다시 열어도 한 번의 선택에 한 번만 응답한다.
@@ -32,13 +32,15 @@ M1은 `dev`에 병합했고 **M2 Python 구조와 이동**은 로컬에서 검�
 
 ### M2 · Python 구조와 이동
 
-[이슈 #8](https://github.com/MinGyu-Kim0/visyntax/issues/8)에서 M1과 같은 환경에 CPython 3.12.3을 사용했다. 두 VS Code 버전에서 개발용 확장과 분석기를 포함한 로컬 VSIX로 아래 동작을 확인했다. 정의 후보는 같은 파일의 직접 이름 호출에 한정한다. 실제 호출 관계의 관측, 실행 기록과 재생은 후속 단계에서 검증한다.
+[이슈 #8](https://github.com/MinGyu-Kim0/visyntax/issues/8)에서 M1과 같은 환경에 CPython 3.12.3을 사용하고 [PR #9](https://github.com/MinGyu-Kim0/visyntax/pull/9)로 병합했다. 두 VS Code 버전에서 개발용 확장과 분석기를 포함한 로컬 VSIX로 아래 동작을 확인했다. 정의 후보는 같은 파일의 직접 이름 호출에 한정한다. 실제 호출 관계는 M3 기록에서 확인한다.
 
 - Python 어댑터의 AST 결과에서 [README 예제](../README.md)의 함수 정의 두 개와 `double` 호출 위치 두 곳을 확인한다. 열기, 편집, 저장으로 사용자 프로그램의 출력이 생기지 않는다. **AC1**
 - [구조 분석기 테스트](TESTING.md#구조-분석기)에서 한글·이모지가 앞에 오는 호출식과 여러 줄 호출의 변환 범위로 원문을 복원한다. 편집기에서도 같은 이름의 두 호출 위치를 각각 왕복한다. **AC2**
 - 문법 오류가 있는 문서와 수정된 문서를 연달아 분석한다. 오류 위치가 보이고 늦게 도착한 이전 결과가 최신 구조를 덮지 않는다. 제한 모드에서는 분석 프로세스가 시작되지 않는다. **AC9 일부**
 
 ### M3 · 실행 기록 수집
+
+[이슈 #12](https://github.com/MinGyu-Kim0/visyntax/issues/12)에서 Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10, CPython 3.12.3으로 [자동 검사](TESTING.md#m1부터-m3까지-자동-검사)를 통과했다. VS Code 1.100.0과 1.150.0에서 개발용 확장과 설치한 VSIX로 실행 취소·승인·중단·재시도를 확인했다. Linux에서 같은 그룹의 하위 프로세스까지 중단을 검사했다. [실행 경계](ARCHITECTURE.md#실행-경계와-실패-처리) 밖의 자식 프로세스, 다른 운영체제와 화면 읽기 도구는 후속 확인이 필요하다.
 
 - [실행 기록 테스트](TESTING.md#실행-기록)에서 저장 전 변경, 신뢰 제한, 확인 취소, 확인 직후 파일 변경을 각각 재현한다. Host가 네 경우 모두 실행을 막고 정상 확인 한 번에만 CPython이 예제 출력 `14`를 한 번 남긴다. **AC3**
 - 반복 호출과 재귀에서 호출 ID가 중복되지 않고 부모가 맞는지 검사한다. 표준 출력에 이벤트처럼 보이는 JSON을 써도 해당 문자열이 추적 이벤트로 추가되지 않는다. 오류 출력은 별도로 읽는다. **AC4의 데이터 검증**
