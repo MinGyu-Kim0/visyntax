@@ -1,6 +1,6 @@
 # Visyntax 로드맵
 
-현재는 **초기 문서 단계**다. 아래 구현 단계는 모두 미착수이며 출시일이나 지원 버전은 정하지 않았다. [제품 요구사항의 수용 기준](PRD.md#수용-기준) AC1~AC10으로 Python MVP를 검증한다. 단계 완료 시 검증한 환경, 결과와 남은 제한을 기록하고 [README](../README.md)의 구현 현황을 갱신한다.
+현재는 **M1 확장 뼈대와 메시지**를 로컬에서 검증했다. M2~M6은 아직 구현하지 않았다. [제품 요구사항의 수용 기준](PRD.md#수용-기준) AC1~AC10으로 Python MVP를 검증한다. 단계 완료 시 검증한 환경, 결과와 남은 제한을 기록하고 [README](../README.md)의 구현 현황을 갱신한다.
 
 ## 의존 관계
 
@@ -20,6 +20,8 @@
 모든 단계에서 기능과 버그 수정은 [TDD 절차](../AGENTS.md#테스트-주도-개발tdd)를 따른다. [테스트 계획](TESTING.md)에서 해당 수용 기준의 검사를 골라 구현과 함께 남긴다. 단계 완료 전에는 이전 단계의 관련 회귀 검사도 통과하고, [SOLID와 Clean Code 적용 기준](ARCHITECTURE.md#solid와-테스트-경계)에 따라 책임 분리, 이름, 오류 처리와 중복을 검토한다. 자동화가 어려운 항목은 대체 검증 결과와 남은 제한을 기록한다.
 
 ### M1 · 확장 뼈대와 메시지
+
+[이슈 #6](https://github.com/MinGyu-Kim0/visyntax/issues/6)에서 현재 줄 표시와 선택을 구현했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10에서 [M1 자동 검사](TESTING.md#m1-자동-검사)를 실행했다. VS Code 1.100.0과 1.150.0에서 패널 재열기, 한 번의 선택에 한 번의 위치 갱신, 새 프로필의 로컬 VSIX 설치와 제거를 확인했다. M6의 Python 도구 포함 패키지와 전체 수용 기준 검증은 남아 있다.
 
 - pnpm으로 의존성을 고정하고 TypeScript 검사, Vitest 테스트, esbuild의 Extension Host 번들, Vite의 React Webview 빌드를 빈 작업 환경에서 재현한다. 실제 사용한 명령을 README에 남긴다.
 - 개발용 VS Code에서 `Visyntax: Open Visualization`으로 오른쪽 패널을 열고 닫았다가 다시 열어도 한 번의 선택에 한 번만 응답한다.

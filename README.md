@@ -6,9 +6,54 @@ Visyntax는 프로그래밍을 처음 배우는 사람이 **자신이 작성한 
 
 An interactive VS Code extension that visualizes code structure, relationships, and execution flow to make programming easier to understand.
 
-> **현재는 설계 단계입니다.** 이 저장소에는 초기 문서와 라이선스가 있습니다. 확장 소스, 설치용 VSIX, 빌드·테스트 스크립트는 아직 없습니다. 아래는 첫 버전의 목표입니다.
+> **현재 구현 · M1** — 로컬 Python 파일의 현재 줄을 오른쪽 패널에서 읽고 편집기로 돌아갈 수 있습니다. 함수·호출 분석, 프로그램 실행과 기록 재생은 이후 단계에서 추가할 계획입니다.
 
-## 어떤 순서로 실행될까?
+## 현재 줄 확인하기
+
+1. [개발용 확장](#개발용-확장-실행과-검증)을 실행하거나 [로컬 VSIX](#로컬-vsix-설치와-제거)를 설치한 뒤, VS Code에서 저장된 `.py` 파일을 엽니다.
+2. F1을 누르고 `Visyntax: Open Visualization`을 실행합니다. 다시 실행하면 열려 있던 패널이 나타납니다.
+3. 편집기에서 커서를 옮겨 **구조** 탭의 파일명, 행·열과 줄 내용을 확인합니다. 저장 전 변경도 반영됩니다.
+4. **편집기에서 6행 선택**처럼 행 번호가 붙은 버튼을 누르면 해당 줄 전체가 선택됩니다. Tab으로 버튼에 접근하고 Enter로 선택할 수 있습니다. 탭 사이에서는 좌우 방향키를 사용합니다.
+
+제한 모드에서도 이 기능을 쓸 수 있습니다. Python 인터프리터가 필요 없고 프로그램을 실행하지 않습니다. **실행 기록** 탭에는 현재 기록이 없다는 안내만 표시됩니다.
+
+## 개발용 확장 실행과 검증
+
+Ubuntu 24.04 x64에서 Node.js 24.23.0, pnpm 10.34.10, VS Code 1.100.0과 1.150.0으로 확인했습니다. Corepack을 사용하면 저장소에 고정한 pnpm 버전으로 다음 명령을 실행할 수 있습니다.
+
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm typecheck
+corepack pnpm test
+corepack pnpm build
+```
+
+빌드 후 VS Code에서 이 저장소를 열고 F5로 **Visyntax 확장 실행**을 시작합니다. 새 Extension Development Host 창에서 Python 파일을 여세요. 소스를 수정했다면 다시 빌드하고 개발 창을 다시 시작합니다.
+
+### 브라우저와 실제 편집기 검사
+
+```sh
+corepack pnpm exec playwright install chromium --only-shell
+corepack pnpm test:ui
+corepack pnpm test:vscode
+corepack pnpm run package
+corepack pnpm test:vsix
+```
+
+편집기 검사는 처음 실행할 때 VS Code를 `.vscode-test/`에 내려받습니다. 그래픽 세션이 없는 Linux에서는 `xvfb-run -a corepack pnpm test:vscode`와 `xvfb-run -a corepack pnpm test:vsix`를 사용합니다. [테스트 계획](docs/TESTING.md)에서 검사별 범위와 버전 선택 방법을 확인할 수 있습니다.
+
+### 로컬 VSIX 설치와 제거
+
+`corepack pnpm run package`는 두 번들을 다시 빌드하고 저장소 루트에 `visyntax.vsix`를 만듭니다. VS Code CLI가 있는 환경에서는 다음 명령을 사용합니다.
+
+| 작업 | 명령 |
+| --- | --- |
+| 현재 프로필에 설치 | `code --install-extension ./visyntax.vsix` |
+| 현재 프로필에서 제거 | `code --uninstall-extension MinGyu-Kim0.visyntax` |
+
+자동 검사인 `test:vsix`는 별도 임시 프로필에서 설치부터 제거까지 수행합니다.
+
+## Python MVP에서 살펴볼 실행 순서
 
 ```python
 def double(n):

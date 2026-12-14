@@ -18,7 +18,7 @@
 3. [제품 요구사항](docs/PRD.md)의 관련 수용 기준을 정하고 [화면 설계](docs/DESIGN.md)와 [아키텍처](docs/ARCHITECTURE.md)를 함께 읽는다. 설계에 적힌 계획만으로 기능이 구현됐다고 판단하지 않는다.
 4. [테스트 계획](docs/TESTING.md)에서 해당 동작을 검증할 경계를 찾고 변경 대상 파일과 검증 방법을 정한다. 사용자가 작업한 내용이나 이미 스테이징한 변경은 유지한다. 같은 파일을 수정해야 한다면 먼저 차이를 읽고 이번 작업 범위만 분리한다.
 
-초기 문서 작성 시점에는 확장 소스, 패키지 설정, 테스트 스크립트가 없다. 이후 세션에서는 실제 파일과 스크립트를 기준으로 이 안내를 갱신한다.
+M1의 확장 소스는 `src/host`, `src/shared`, `src/webview`에 있다. [패키지 설정](package.json)과 [README의 실행 순서](README.md#개발용-확장-실행과-검증)를 확인한다. `pnpm typecheck`, `pnpm test`, `pnpm build` 후 빌드 결과로 `pnpm test:ui`와 `pnpm test:vscode`를 실행한다. 패키지 검사는 `pnpm run package` 후 `pnpm test:vsix`로 진행한다.
 
 ## 이슈 기반 작업 절차
 
