@@ -1,9 +1,10 @@
 import * as v from "valibot";
 
 export const schemaVersion = 1;
+export const positiveId = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 export const envelope = {
   schemaVersion: v.literal(schemaVersion),
-  requestId: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+  requestId: positiveId,
 };
 export const nodeId = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
 const request = v.variant("type", [
