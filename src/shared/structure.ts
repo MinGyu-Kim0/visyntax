@@ -13,7 +13,14 @@ export const syntaxReason = v.picklist([
   "syntax",
 ]);
 
-const entry = v.strictObject({ nodeId, kind: nodeKind, label, line: offset, depth: offset });
+const entry = v.strictObject({
+  nodeId,
+  kind: nodeKind,
+  label,
+  line: offset,
+  character: v.optional(offset),
+  depth: offset,
+});
 const selection = {
   activeId: v.nullable(nodeId),
   definitionIds: v.pipe(v.array(nodeId), v.maxLength(maxNodes)),

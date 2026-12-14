@@ -51,6 +51,18 @@ it("finds the smallest expression and resolves only IDs in this snapshot", () =>
   expect(last).not.toHaveProperty("range");
 });
 
+it("distinguishes otherwise identical labels on one line by their UTF-16 columns", () => {
+  const index = createNodeIndex(1, [
+    { ...call, parent: undefined, range: { start: at(0, 13), end: at(0, 22) } },
+    { ...call, parent: undefined, range: { start: at(0, 24), end: at(0, 33) } },
+    { ...call, parent: undefined, range: { start: at(1), end: at(1, 9) } },
+  ]);
+  expect(index.nodes[0]).toMatchObject({ line: 0, character: 13 });
+  expect(index.nodes[1]).toMatchObject({ line: 0, character: 24 });
+  expect(index.nodes[2]).not.toHaveProperty("character");
+  expect(index.focus(cursor(0, 25)).activeId).toBe(index.nodes[1]!.nodeId);
+});
+
 it("preserves the selected expression when VS Code puts the caret at its exclusive end", () => {
   const index = createNodeIndex(7, nodes);
   const selection = { ...second.range, active: second.range.end };

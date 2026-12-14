@@ -111,13 +111,15 @@ function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] 
 
   return (
     <ul className="nodes" ref={list}>
-      {nodes.map(({ kind, label, nodeId, line, depth }, index) => {
+      {nodes.map(({ kind, label, nodeId, line, character, depth }, index) => {
         const active = activeId === nodeId;
+        const location =
+          character === undefined ? `${line + 1}행` : `${line + 1}행 ${character + 1}열`;
         return (
           <li key={nodeId} data-depth={Math.min(depth, maxIndent)}>
             <button
               className="node"
-              aria-label={`${kinds[kind]} ${label} · ${line + 1}행`}
+              aria-label={`${kinds[kind]} ${label} · ${location}`}
               aria-description={depth ? `중첩 깊이 ${depth}` : undefined}
               aria-current={active ? "location" : undefined}
               tabIndex={active || (activeId === null && index === 0) ? 0 : -1}
@@ -133,7 +135,7 @@ function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] 
               </code>
               <span className="line">
                 {active && <strong>선택</strong>}
-                {line + 1}행
+                {location}
               </span>
             </button>
             {active && candidates.length > 0 && (

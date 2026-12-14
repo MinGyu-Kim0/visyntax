@@ -185,6 +185,31 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
 }
 
+const unicodeExample =
+  'print("한😀", double(3), double(3))\r\nprint("한😀", double(\r\n    "😀"\r\n))\r\n';
+
+async function checkUnicodeRanges(page: Page, file: string) {
+  const { view, fileTab } = await openPanel(page);
+  const second = view.getByRole("button", { name: "호출 double(3) · 1행 25열" });
+  const first = view.getByRole("button", { name: "호출 double(3) · 1행 14열" });
+  await expect(first).toBeVisible();
+  await second.click();
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await page.keyboard.insertText("42");
+  const remaining = view.getByRole("button", { name: "호출 double(3) · 1행", exact: true });
+  await remaining.click();
+  await expect(remaining).toHaveAttribute("aria-current", "location");
+  await page.keyboard.insertText("10");
+  await expect(
+    view.getByRole("button", { name: '호출 print("한😀", 10, 42) · 1행' }),
+  ).toBeVisible();
+  const multiline = view.getByRole("button", { name: "호출 double(… · 2행" });
+  await multiline.click();
+  await expect(multiline).toHaveAttribute("aria-current", "location");
+  await page.keyboard.insertText("21");
+  await saveEdit(page, fileTab, file, 'print("한😀", 10, 42)\r\nprint("한😀", 21)\r\n');
+}
+
 const python = process.platform === "win32" ? "python" : "python3";
 
 async function checkInterpreter(page: Page, profile: string) {
@@ -210,11 +235,25 @@ async function checkInterpreter(page: Page, profile: string) {
 }
 
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
+const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
-  line: "opens one panel, selects the line once after reopening and tracks edits",
-  probe: "Host ignores a mismatched version and an unknown node ID",
-  interpreter: "rejects relative interpreter paths and applies user settings immediately",
-  structure: "selects both calls and their definition and recovers from unsaved syntax errors",
+  line: {
+    title: "opens one panel, selects the line once after reopening and tracks edits",
+    source: lineExample,
+  },
+  probe: { title: "Host ignores a mismatched version and an unknown node ID", source: lineExample },
+  interpreter: {
+    title: "rejects relative interpreter paths and applies user settings immediately",
+    source: lineExample,
+  },
+  unicode: {
+    title: "round-trips identical and multiline calls with emoji and CRLF",
+    source: unicodeExample,
+  },
+  structure: {
+    title: "selects both calls and their definition and recovers from unsaved syntax errors",
+    source: example,
+  },
 };
 
 for (const [mode, scenario] of [
@@ -222,11 +261,13 @@ for (const [mode, scenario] of [
   ["development", "probe"],
   ["development", "structure"],
   ["development", "interpreter"],
+  ["development", "unicode"],
   ["VSIX", "line"],
   ["VSIX", "structure"],
 ] as const) {
   const restricted = mode === "VSIX" && scenario === "line";
-  test(`${mode} ${scenarios[scenario]}`, async ({}, testInfo) => {
+  const { title, source } = scenarios[scenario];
+  test(`${mode} ${title}`, async ({}, testInfo) => {
     test.setTimeout(180_000);
     const executablePath = await download({ version });
     // Unix 도메인 소켓 이름에 들어가는 프로필 경로는 짧게 둔다.
@@ -251,7 +292,7 @@ for (const [mode, scenario] of [
           "security.workspace.trust.untrustedFiles": "open",
         }),
       );
-      await writeFile(file, scenario === "structure" ? example : "first = 1\nsecond = first + 1\n");
+      await writeFile(file, source);
       const args = [
         ...dirs,
         "--skip-welcome",
@@ -279,6 +320,7 @@ for (const [mode, scenario] of [
         }
         if (scenario === "probe") await checkInvalidMessages(page);
         else if (scenario === "interpreter") await checkInterpreter(page, profile);
+        else if (scenario === "unicode") await checkUnicodeRanges(page, file);
         else if (scenario === "structure")
           await checkStructure(page, file, testInfo.outputPath("structure.png"));
         else await checkPanel(page, file, testInfo.outputPath("panel.png"), restricted);

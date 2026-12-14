@@ -135,6 +135,28 @@ test("updates the current node without stealing focus or replaying stale highlig
   expect(await requests(page)).toHaveLength(1);
 });
 
+test("identifies identical calls on one line by their columns", async ({ page }) => {
+  await send(page, current);
+  const call = { kind: "call", label: "double(3)", line: 0, depth: 1 };
+  await send(page, {
+    ...outline,
+    structure: {
+      status: "ready",
+      nodes: [
+        { ...call, nodeId: "a", character: 13 },
+        { ...call, nodeId: "b", character: 24 },
+      ],
+      activeId: "b",
+      definitionIds: [],
+    },
+  });
+  await expect(page.getByRole("button", { name: "호출 double(3) · 1행 14열" })).toBeVisible();
+  const second = page.getByRole("button", { name: "호출 double(3) · 1행 25열" });
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await second.click();
+  expect((await requests(page)).at(-1)).toMatchObject({ nodeId: "b" });
+});
+
 test("shows every definition candidate and treats source labels as text", async ({ page }) => {
   await send(page, current);
   await send(page, {
