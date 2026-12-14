@@ -1,0 +1,31 @@
+{
+  "name": "visyntax",
+  "displayName": "Visyntax",
+  "description": "VS Code 편집기 옆에서 Python 파일의 현재 위치를 확인합니다.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "MinGyu-Kim0",
+  "license": "MIT",
+  "repository": "https://github.com/MinGyu-Kim0/visyntax.git",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22.12.0",
+    "vscode": "^1.100.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/vscode": "1.100.0",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2",
+    "valibot": "1.6.0",
+    "vite": "8.4.3",
+    "vitest": "5.1.2"
+  }
+}
