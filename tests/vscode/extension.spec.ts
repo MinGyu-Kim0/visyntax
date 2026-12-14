@@ -261,7 +261,8 @@ async function checkRecording(page: Page, file: string, screenshot: string) {
   await expect(calls.nth(3)).toContainText(/#4.*double.*부모 #2 total · 직전 6행/);
   await page.screenshot({ path: screenshot });
 
-  const delay = "import time\ntime.sleep(8)";
+  const waitLine = "time.sleep(8)";
+  const delay = "import time\n" + waitLine;
   await fileTab.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText(delay);
@@ -283,9 +284,14 @@ async function checkRecording(page: Page, file: string, screenshot: string) {
   expect(await output.textContent()).toBe("14\n");
 
   await fileTab.click();
+  await expect(page.locator(".monaco-editor.focused")).toBeVisible();
+  const status = page.locator('[id="status.editor.selection"]');
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.press("Shift+ArrowUp");
+  await expect(status).toContainText("Ln 13, Col " + (waitLine.length + 1));
   await page.keyboard.press("Shift+Home");
+  await expect(status).toContainText(waitLine.length + " selected");
+  await page.keyboard.press("Shift+ArrowUp");
+  await expect(status).toContainText(delay.length + " selected");
   await page.keyboard.press("Backspace");
   await saveEdit(page, fileTab, file, recordingExample);
   await approve();
