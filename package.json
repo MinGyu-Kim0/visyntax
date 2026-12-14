@@ -42,6 +42,8 @@
     "test": "vitest run tests/unit",
     "build": "node scripts/build.mjs",
     "test:ui": "playwright test tests/ui",
+    "test:vscode": "playwright test tests/vscode -g development",
+    "test:vsix": "playwright test tests/vscode -g VSIX",
     "package": "node scripts/build.mjs && vsce package --no-dependencies --out visyntax.vsix"
   },
   "devDependencies": {
