@@ -17,14 +17,25 @@ def utf16_length(text):
 
 
 class Source:
-    def __init__(self, text):
+    def __init__(self, text, nodes):
         # splitlines()는 Python의 줄바꿈이 아닌 문자열 속 U+2028도 줄로 센다.
         self.lines = text.encode().split(b"\n")
+        offsets = {}
+        for node in nodes:
+            offsets.setdefault(node.lineno, set()).add(node.col_offset)
+            offsets.setdefault(node.end_lineno, set()).add(node.end_col_offset)
+        # 같은 줄에 호출이 많아도 각 바이트 구간을 한 번만 변환한다.
+        self.columns = {}
+        for line, boundaries in offsets.items():
+            previous = column = 0
+            for offset in sorted(boundaries):
+                segment = self.lines[line - 1][previous:offset]
+                column += len(segment) if segment.isascii() else utf16_length(segment.decode())
+                self.columns[line, offset] = column
+                previous = offset
 
     def position(self, line, byte_offset):
-        prefix = self.lines[line - 1][:byte_offset]
-        column = byte_offset if prefix.isascii() else utf16_length(prefix.decode())
-        return {"line": line - 1, "character": column}
+        return {"line": line - 1, "character": self.columns[line, byte_offset]}
 
     def span(self, node):
         return {
@@ -73,7 +84,6 @@ def source_order(item):
 
 
 def structure(tree, text):
-    source = Source(text)
     items = []
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -91,6 +101,7 @@ def structure(tree, text):
 
     # AST 필드 순서와 원문 순서가 다를 수 있다. 시작이 같으면 바깥 호출부터 배치한다.
     items.sort(key=source_order)
+    source = Source(text, (node for node, _, _ in items))
     nodes = []
     parents = []
     for node, kind, label in items:

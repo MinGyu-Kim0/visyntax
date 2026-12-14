@@ -68,6 +68,18 @@ class AnalysisTests(unittest.TestCase):
     def test_excessive_node_count_is_not_an_empty_success(self):
         self.assertEqual(self.analyze("f()\n" * 2001), {"status": "tooLarge"})
 
+    def test_maps_all_calls_after_a_long_unicode_prefix_within_the_analysis_limit(self):
+        prefix = 'x = "' + "😀" * 255000 + '"; '
+        source = prefix + "f(); " * 2000
+        self.assertLess(len(source.encode()), 1024 * 1024)
+        nodes = self.analyze(source)["nodes"]
+        self.assertEqual(len(nodes), 2000)
+        start = len(prefix.encode("utf-16-le")) // 2
+        for index, node in enumerate(nodes):
+            column = start + 5 * index
+            self.assertEqual(node["range"]["start"]["character"], column)
+            self.assertEqual(node["range"]["end"]["character"], column + 3)
+
     def test_declaration_and_call_ranges_follow_source_order(self):
         nodes = self.analyze(
             "class Demo:\n"
