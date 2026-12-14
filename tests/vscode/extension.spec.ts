@@ -7,15 +7,20 @@ import { tmpdir } from "node:os";
 import { extensionWithProbe } from "./probe";
 
 async function runCommand(page: Page, name = "Visyntax: Open Visualization") {
-  await page.keyboard.press("F1");
   const command = page.locator(".quick-input-widget input");
-  await command.fill(">" + name);
-  await page
-    .locator(".quick-input-list .monaco-list-row")
-    .filter({
-      hasText: name,
-    })
-    .click({ timeout: 8000 });
+  const row = page.locator(".quick-input-list .monaco-list-row").filter({ hasText: name });
+  // 새 프로필에서 확장 명령이 늦게 등록되면 팔레트 검색만 다시 열고 선택은 한 번만 한다.
+  await expect(async () => {
+    if (await command.isVisible()) {
+      await page.keyboard.press("Escape");
+      await expect(command).toBeHidden({ timeout: 1000 });
+    }
+    await page.keyboard.press("F1");
+    await expect(command).toHaveValue(">", { timeout: 2000 });
+    await command.fill(">" + name);
+    await expect(row).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 18000 });
+  await row.click();
 }
 
 async function changeLanguage(page: Page, name: string) {
