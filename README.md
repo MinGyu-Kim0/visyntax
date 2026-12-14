@@ -48,7 +48,9 @@ print(total(3))
 | 정적 분석과 실행 기록의 경계, 데이터 모델, 보안 | [아키텍처](docs/ARCHITECTURE.md) |
 | 수용 기준별 테스트 계획과 데코레이터 TDD 예제 | [테스트 계획](docs/TESTING.md) |
 | 구현 순서와 단계별 검증 방법 | [로드맵](docs/ROADMAP.md) |
-| 새 작업 세션과 기여 절차, TDD·SOLID·Clean Code 원칙 | [작업 지침](AGENTS.md) |
+| 이슈·PR 양식과 다음 티켓을 선택하는 방법 | [이슈 기반 작업 절차](AGENTS.md#이슈-기반-작업-절차) |
+| 한글 커밋 메시지와 PR 제목의 유형별 예시 | [커밋 메시지와 PR 제목](AGENTS.md#커밋-메시지와-pr-제목) |
+| 새 작업 세션과 인수인계, TDD·SOLID·Clean Code 원칙 | [작업 지침](AGENTS.md) |
 
 ## 라이선스
 

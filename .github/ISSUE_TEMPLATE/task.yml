@@ -1,0 +1,30 @@
+name: 일반 작업
+description: 문서, 유지보수, 결함 수정, 리팩터링, 테스트 또는 CI 작업을 계획합니다.
+title: "chore: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        먼저 열린 이슈와 닫힌 이슈를 검색하세요. 제목은 `docs: 재생 조작 설명 보완`처럼 한글로 적어 주세요.
+        주된 목적에 맞게 접두어를 바꾸세요. 문서는 `docs`, 유지보수는 `chore`, 결함 수정은 `fix`, 리팩터링은 `refactor`, 테스트는 `test`, CI 설정은 `ci`를 씁니다.
+  - type: textarea
+    id: scope
+    attributes:
+      label: 목적과 작업 범위
+      description: 왜 필요한지, 어떤 파일이나 동작을 바꿀지 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 기준과 검증 방법
+      description: 작업이 끝났음을 판단할 조건과 확인 절차를 적어 주세요.
+    validations:
+      required: true
+  - type: input
+    id: dependencies
+    attributes:
+      label: 선행 이슈와 의존성
+      description: 선행 이슈 번호와 진행 상태를 적어 주세요. 없으면 ‘없음’으로 표시하세요.
+    validations:
+      required: true
