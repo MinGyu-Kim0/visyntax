@@ -117,3 +117,48 @@ print(ClassBody().method())
             [(call["name"], call["frame"]) for call in self.calls],
             [("<module>", "module"), ("ClassBody", "class"), ("method", "function")],
         )
+
+    def test_caught_exception_does_not_end_recording_or_capture_variable_values(self):
+        self.record("""def caught():
+    try:
+        raise ValueError('not collected')
+    except ValueError:
+        return None
+caught()
+print('continued')
+""")
+        self.assertEqual(self.end, {"status": "complete"})
+        self.assertEqual(self.stdout, "continued\n")
+        self.assertEqual(self.stderr, "")
+        exceptions = [e for e in self.events if e["kind"] == "exception"]
+        self.assertEqual([(e["name"], e["line"]) for e in exceptions], [("ValueError", 2)])
+        self.assertNotIn("not collected", json.dumps(self.events))
+        self.assertEqual(self.events[-2]["line"], 6)
+
+    def test_unhandled_exception_reports_origin_and_preserves_the_last_events(self):
+        self.record("def fail():\n    return 1 / 0\nfail()\n", code=1)
+        self.assertEqual(self.end, {"status": "exception", "name": "ZeroDivisionError", "line": 1})
+        self.assertIn("ZeroDivisionError", self.stderr)
+        self.assertIn("return 1 / 0", self.stderr)
+        self.assertNotIn("disk copy", self.stderr)
+        self.assertNotIn("record.py", self.stderr)
+        self.assertEqual([e["callId"] for e in self.events if e["kind"] == "exception"], [2, 1])
+        self.assertEqual(self.events[-1]["kind"], "return")
+
+    def test_compile_error_before_first_event_has_no_fabricated_frame(self):
+        self.record("return 7", code=1)
+        self.assertEqual(self.end, {"status": "exception", "name": "SyntaxError", "line": 0})
+        self.assertEqual(self.events, [])
+
+    def test_normal_exit_does_not_turn_into_an_unhandled_error(self):
+        self.record("import sys\nsys.exit(0)\nprint('never')")
+        self.assertEqual(self.end, {"status": "complete"})
+        self.assertEqual(self.stdout, "")
+        self.record("raise SystemExit(3)", code=1)
+        self.assertEqual(self.end, {"status": "exception", "name": "SystemExit", "line": 0})
+
+    def test_disrupted_trace_is_never_reported_complete(self):
+        self.record("import sys\nsys.settrace(None)\nprint(42)")
+        self.assertEqual(self.stdout, "42\n")
+        self.assertEqual(self.end, {"status": "interrupted"})
+        self.assertFalse(any(e["kind"] == "return" for e in self.events))

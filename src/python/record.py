@@ -2,8 +2,10 @@
 
 import inspect
 import json
+import linecache
 import os
 import sys
+import traceback
 from types import CodeType, ModuleType
 
 
@@ -55,6 +57,8 @@ class Recorder:
         }
         if kind == "call":
             event.update(self.enter(frame.f_code))
+        elif kind == "exception":
+            event["name"] = arg[0].__name__[:120]
         event["callId"] = self.stack[-1]
         if kind == "return":
             self.stack.pop()
@@ -62,9 +66,35 @@ class Recorder:
         return self.trace
 
 
+def error_line(error, trace, name):
+    line = error.lineno if isinstance(error, SyntaxError) and error.filename == name else None
+    for frame, number in traceback.walk_tb(trace):
+        if frame.f_code.co_filename == name:
+            line = number
+    return line - 1 if line and line > 0 else None
+
+
+def report_exception(error, request, send):
+    # 저장본이 교체돼도 오류 출력에는 실행 시점의 원문을 사용한다.
+    name = request["fileName"]
+    source = request["source"]
+    linecache.cache[name] = (len(source), None, source.splitlines(True), name)
+    trace = error.__traceback__.tb_next
+    send(end={
+        "status": "exception",
+        "name": type(error).__name__[:120],
+        "line": error_line(error, trace, name),
+    })
+    traceback.print_exception(type(error), error, trace)
+    raise SystemExit(1)
+
+
 def run(request, send):
     name = request["fileName"]
-    program = compile(request["source"], name, "exec", dont_inherit=True)
+    try:
+        program = compile(request["source"], name, "exec", dont_inherit=True)
+    except SyntaxError as error:
+        report_exception(error, request, send)
     module = ModuleType("__main__")
     module.__file__ = name
     sys.modules["__main__"] = module
@@ -73,10 +103,15 @@ def run(request, send):
     recorder = Recorder(program, send)
     sys.settrace(recorder.trace)
     try:
-        exec(program, module.__dict__)
-    finally:
-        sys.settrace(None)
-    send(end={"status": "complete"})
+        try:
+            exec(program, module.__dict__)
+        finally:
+            sys.settrace(None)
+    except BaseException as error:
+        if not (isinstance(error, SystemExit) and error.code in (0, None)):
+            report_exception(error, request, send)
+    # 예외 전파 때도 return 값은 None이다. 실제 종료 결과와 열린 프레임을 확인한다.
+    send(end={"status": "interrupted" if recorder.stack else "complete"})
 
 
 def main():
