@@ -15,6 +15,23 @@ const current = {
   },
 };
 
+const outline = {
+  type: "structure",
+  schemaVersion: 1,
+  requestId: 2,
+  structure: {
+    status: "ready",
+    nodes: [
+      { nodeId: "d", kind: "function", label: "double", line: 0, depth: 0 },
+      { nodeId: "t", kind: "function", label: "total", line: 3, depth: 0 },
+      { nodeId: "first", kind: "call", label: "double(n)", line: 4, depth: 1 },
+      { nodeId: "second", kind: "call", label: "double(n + 1)", line: 5, depth: 1 },
+    ],
+    activeId: "second",
+    definitionIds: ["d"],
+  },
+};
+
 function send(page: Page, message: unknown) {
   return page.evaluate((data) => window.postMessage(data, "*"), message);
 }
@@ -68,6 +85,76 @@ test("connects once, shows the current Python line and sends just its ID on Ente
     { type: "ready", schemaVersion: 1, requestId: 1 },
     { type: "selectNode", schemaVersion: 1, requestId: 2, nodeId: "line-1" },
   ]);
+});
+
+test("selects a call and its definition separately from the keyboard", async ({ page }) => {
+  await send(page, current);
+  await send(page, outline);
+  const second = page.getByRole("button", { name: "호출 double(n + 1) · 6행" });
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await page.getByRole("button", { name: "편집기에서 6행 선택" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(second).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("button", { name: "호출 double(n) · 5행" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: /정의로 이동.*double.*1행/ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  expect((await requests(page)).slice(1)).toEqual([
+    { type: "selectNode", requestId: 2, schemaVersion: 1, nodeId: "second" },
+    { type: "selectNode", requestId: 3, schemaVersion: 1, nodeId: "d" },
+  ]);
+});
+
+test("updates the current node without stealing focus or replaying stale highlights", async ({
+  page,
+}) => {
+  await send(page, current);
+  await send(page, outline);
+  const line = page.getByRole("button", { name: "편집기에서 6행 선택" });
+  await line.focus();
+  const first = page.getByRole("button", { name: "호출 double(n) · 5행" });
+  const highlight = {
+    schemaVersion: 1,
+    type: "highlight",
+    requestId: 4,
+    activeId: "first",
+    definitionIds: ["d"],
+  };
+  await send(page, highlight);
+  await expect(first).toHaveAttribute("aria-current", "location");
+  await send(page, { ...highlight, requestId: 3, activeId: "second" });
+  await send(page, { ...highlight, requestId: 5, activeId: "other" });
+  await send(page, { ...outline, requestId: 2 });
+  await send(page, { ...current, requestId: 2, location: { ...current.location, line: 4 } });
+  await expect(page.getByText("5행 · 14열")).toBeVisible();
+  await expect(first).toHaveAttribute("aria-current", "location");
+  await expect(page.getByRole("button", { name: "편집기에서 5행 선택" })).toBeFocused();
+  expect(await requests(page)).toHaveLength(1);
+});
+
+test("shows every definition candidate and treats source labels as text", async ({ page }) => {
+  await send(page, current);
+  await send(page, {
+    ...outline,
+    structure: {
+      ...outline.structure,
+      nodes: [
+        ...outline.structure.nodes,
+        { nodeId: "another", kind: "function", label: "double", line: 10, depth: 0 },
+        { nodeId: "raw", kind: "call", label: "<img src=x>", line: 12, depth: 1 },
+      ],
+      definitionIds: ["d", "another"],
+    },
+  });
+  await expect(page.getByText("정의 후보 2개")).toBeVisible();
+  await expect(page.getByRole("button", { name: /정의로 이동/ })).toHaveCount(2);
+  await expect(page.getByText("<img src=x>")).toBeVisible();
+  await expect(page.locator("main img")).toHaveCount(0);
+  await page.getByRole("button", { name: /정의로 이동.*11행/ }).click();
+  expect((await requests(page)).at(-1).nodeId).toBe("another");
 });
 
 test("drops invalid or old locations and clears the line for unsupported editors", async ({
