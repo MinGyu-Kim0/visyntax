@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { schemaVersion } from "../shared/messages";
 import type { ActiveRun, RecordedRun, RecordingMessage, RunResult } from "../shared/recording";
-import { approveRun, blockedBy, type ApprovalOptions } from "./approval";
+import { approveRun, blockedBy, type ApprovalOptions, type RunTarget } from "./approval";
 import type { Recorder } from "./pythonRecorder";
 
 interface Options extends ApprovalOptions {
@@ -17,12 +17,34 @@ export function createRecordingSession(options: Options) {
   let previous: RecordingMessage | undefined;
   let controller: AbortController | undefined;
   let disposed = false;
+  let shown: { document: RunTarget["document"]; fileName: string; version: number } | undefined;
+
+  function invalidate() {
+    if (record && !record.stale) record = { ...record, stale: true };
+    if (active && !active.stale) {
+      active = { ...active, stale: true };
+      if (active.phase === "confirming") controller?.abort();
+    }
+  }
 
   function refresh(resend = false) {
     if (disposed) return;
-    const blocked = blockedBy(options.current()) ?? null;
+    const target = options.current();
+    const document = target?.document;
+    const changed =
+      shown?.document !== document ||
+      shown?.version !== document?.version ||
+      shown?.fileName !== document?.fileName;
+    const blocked = blockedBy(target) ?? null;
+    if (changed) {
+      shown = document && { document, version: document.version, fileName: document.fileName };
+      notice = null;
+    }
+    if (changed || document?.isDirty || !target?.trusted) invalidate();
+    if (blocked && active?.phase === "confirming") controller?.abort();
     if (
       !resend &&
+      !changed &&
       previous &&
       previous.blocked === blocked &&
       previous.active === active &&
@@ -70,10 +92,11 @@ export function createRecordingSession(options: Options) {
         });
         refresh();
       });
-      if (decision === "cancelled" || decision === "changed") notice = decision;
+      if (decision === "cancelled" || decision === "changed")
+        notice = active?.stale ? "changed" : decision;
       if (pending) {
         const result = await pending;
-        if (!disposed) record = { ...run, ...result };
+        if (!disposed) record = { ...run, ...result, stale: active?.stale ?? true };
       }
     } catch {
       notice = "failed";
@@ -97,6 +120,7 @@ export function createRecordingSession(options: Options) {
     active = null;
     record = null;
     previous = undefined;
+    shown = undefined;
   }
 
   return { refresh, start, stop, dispose };

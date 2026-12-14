@@ -171,3 +171,82 @@ it("clears failed approvals and recording errors without exposing their text", a
   await start(4);
   expect(last().record?.runId).toBe(4);
 });
+
+it("rejects a start on the prior editor revision even when the new file is equally ready", async () => {
+  const { current, target, document, session, last, confirm, record } = setup();
+  const previous = last().requestId;
+  current.mockReturnValue({ ...target, document: { ...document } });
+  await session.start(3, previous);
+  expect(last().requestId).toBeGreaterThan(previous);
+  expect(confirm).not.toHaveBeenCalled();
+  expect(record).not.toHaveBeenCalled();
+});
+
+it("invalidates a confirmation even if the user switches back before answering", async () => {
+  const { current, target, session, confirm, last, start, record } = setup();
+  confirm.mockImplementationOnce(async () => {
+    current.mockReturnValue(undefined);
+    session.refresh();
+    current.mockReturnValue(target);
+    session.refresh();
+    return true;
+  });
+  await start();
+  expect(record).not.toHaveBeenCalled();
+  expect(last().notice).toBe("changed");
+  await start(3);
+  expect(last().record?.runId).toBe(3);
+});
+
+it("retains a stale result when an edit is made during execution, including after saving", async () => {
+  const { target, document, session, start, last, record, messages } = setup();
+  record.mockImplementationOnce(async () => {
+    document.version++;
+    document.isDirty = true;
+    session.refresh();
+    return result;
+  });
+  await start();
+  expect(messages.some((m) => m.active?.stale)).toBe(true);
+  expect(last().record).toMatchObject({ stale: true, stdout: "14\n", runId: 2 });
+  document.isDirty = false;
+  target.ready = true;
+  session.refresh();
+  expect(last().record?.stale).toBe(true);
+  expect(record).toHaveBeenCalledOnce();
+  await start(4);
+  expect(last().record).toMatchObject({ stale: false, runId: 4 });
+});
+
+it("marks a late result stale without relying on an edit notification", async () => {
+  const { document, record, last, start } = setup();
+  record.mockImplementationOnce(async () => {
+    document.version++;
+    return result;
+  });
+  await start();
+  expect(last().record?.stale).toBe(true);
+});
+
+it("makes an old record read-only on editor close, replacement or edit", async () => {
+  const { current, document, target, session, start, last, record } = setup();
+  await start();
+  current.mockReturnValue({ ...target, document: { ...document } });
+  session.refresh();
+  expect(last().record?.stale).toBe(true);
+  current.mockReturnValue(target);
+  session.refresh();
+  expect(last().record?.stale).toBe(true);
+  await start(4);
+  document.version++;
+  session.refresh();
+  expect(last().record?.stale).toBe(true);
+  await start(6);
+  current.mockReturnValue(undefined);
+  session.refresh();
+  expect(last()).toMatchObject({
+    blocked: "missing",
+    record: { stale: true, fileName: "example.py" },
+  });
+  expect(record).toHaveBeenCalledTimes(3);
+});
