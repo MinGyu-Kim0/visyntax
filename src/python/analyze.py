@@ -59,8 +59,27 @@ class DecoratorSpan(NamedTuple):
     end_col_offset: int
 
 
-def decorator_spans(text):
-    # AST의 데코레이터 표현식에는 @와 바깥 괄호가 없다. 논리 행의 실제 토큰을 사용한다.
+def decorator_spans(text, expressions):
+    lines = text.encode().split(b"\n")
+    spans = []
+    for expr in expressions:
+        prefix = lines[expr.lineno - 1][:expr.col_offset]
+        if prefix.strip() != b"@":
+            # 바깥 괄호나 줄바꿈으로 표현식 위치에서 @를 찾을 수 없을 때만 토큰을 읽는다.
+            return token_decorator_spans(text)
+        spans.append(DecoratorSpan(
+            expr.lineno, prefix.index(b"@"), expr.end_lineno, expr.end_col_offset,
+        ))
+    return spans
+
+
+def token_decorator_spans(text):
+    lines = text.split("\n")
+
+    def byte_position(position):
+        line, column = position
+        return line, len(lines[line - 1][:column].encode())
+
     first = True
     start = None
     for token in tokenize.generate_tokens(io.StringIO(text).readline):
@@ -68,13 +87,13 @@ def decorator_spans(text):
             continue
         if token.type == tokenize.NEWLINE:
             if start:
-                yield DecoratorSpan(*start, *end)
+                yield DecoratorSpan(*byte_position(start), *byte_position(end))
             first, start = True, None
             continue
         if first and token.string == "@":
             start = token.start
         if start:
-            end = (token.end[0], len(token.line[:token.end[1]].encode()))
+            end = token.end
         first = False
 
 
@@ -94,10 +113,11 @@ def structure(tree, text):
             items.append((node, "call", None))
         if len(items) > MAX_NODES:
             return {"status": "tooLarge"}
-    if any(getattr(node, "decorator_list", None) for node, _, _ in items):
-        items.extend((span, "decorator", None) for span in decorator_spans(text))
-        if len(items) > MAX_NODES:
-            return {"status": "tooLarge"}
+    expressions = [expr for node, _, _ in items for expr in getattr(node, "decorator_list", ())]
+    if len(items) + len(expressions) > MAX_NODES:
+        return {"status": "tooLarge"}
+    if expressions:
+        items.extend((span, "decorator", None) for span in decorator_spans(text, expressions))
 
     # AST 필드 순서와 원문 순서가 다를 수 있다. 시작이 같으면 바깥 호출부터 배치한다.
     items.sort(key=source_order)

@@ -116,6 +116,19 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(nodes[0]["range"]["end"], {"line": 3, "character": 1})
         self.assertEqual(nodes[1]["parent"], 0)
 
+    def test_decorator_end_uses_the_last_physical_line_of_a_multiline_token(self):
+        for extra in ("", "@(other)\n"):
+            source = '@"""a\n한😀"""  # tag\n' + extra + "def f(): pass"
+            decoration = self.analyze(source)["nodes"][0]
+            self.assertEqual(decoration["range"]["end"], {"line": 1, "character": 6})
+
+    def test_long_decorator_converts_only_its_outer_boundaries(self):
+        decorator = '@힌트("' + "😀" * 40000 + '", ' + "f()," * 1800 + ")"
+        nodes = self.analyze(decorator + "\ndef f(): pass")["nodes"]
+        self.assertEqual(len(nodes), 1803)
+        self.assertEqual(nodes[0]["range"]["end"]["character"], len(decorator) + 40000)
+        self.assertEqual(nodes[1]["parent"], 0)
+
     def test_diagnoses_the_error_and_recovers_when_the_document_changes(self):
         source = 'x = 1\r\nprint("한😀"); double('
         problem = self.analyze(source)
