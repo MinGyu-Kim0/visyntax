@@ -157,6 +157,35 @@ print('continued')
         self.record("raise SystemExit(3)", code=1)
         self.assertEqual(self.end, {"status": "exception", "name": "SystemExit", "line": 0})
 
+    def test_exit_callbacks_are_recorded_in_order_without_a_returned_parent(self):
+        self.record("""import atexit
+def show(value):
+    print(value)
+def goodbye():
+    show('bye')
+atexit.register(goodbye)
+atexit.register(show, 'first')
+""")
+        self.assertEqual(self.stdout, "first\nbye\n")
+        self.assertEqual(self.end, {"status": "complete"})
+        self.assertEqual(
+            [(e["name"], e["callId"], e["parentCallId"]) for e in self.calls],
+            [("<module>", 1, None), ("show", 2, None), ("goodbye", 3, None), ("show", 4, 3)],
+        )
+        self.assertIn(("line", 3, 4), [(e["kind"], e["callId"], e["line"]) for e in self.events])
+        self.assertEqual(self.events[-1]["kind"], "return")
+
+    def test_exit_callbacks_run_before_the_error_packet_on_failure(self):
+        self.record("""import atexit
+@atexit.register
+def goodbye():
+    print('bye')
+1 / 0
+""", code=1)
+        self.assertEqual(self.stdout, "bye\n")
+        self.assertEqual(self.end, {"status": "exception", "name": "ZeroDivisionError", "line": 4})
+        self.assertEqual([call["name"] for call in self.calls], ["<module>", "goodbye"])
+
     def test_disrupted_trace_is_never_reported_complete(self):
         self.record("import sys\nsys.settrace(None)\nprint(42)")
         self.assertEqual(self.stdout, "42\n")

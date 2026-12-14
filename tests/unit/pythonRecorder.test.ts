@@ -65,6 +65,20 @@ it("records the approved README source once with separate call identities", asyn
   }
 });
 
+it("keeps exit callback calls and output in the same completed recording", async () => {
+  const result = await record(
+    request("import atexit\n@atexit.register\ndef goodbye():\n    print('bye')"),
+  );
+  expect(result.outcome.status).toBe("complete");
+  expect(result.stdout).toBe("bye\n");
+  const calls = result.events.filter((event) => event.kind === "call");
+  expect(calls.map((event) => [event.name, event.parentCallId])).toEqual([
+    ["<module>", null],
+    ["goodbye", null],
+  ]);
+  expect(result.events.at(-1)).toMatchObject({ kind: "return", callId: 2 });
+});
+
 it("keeps JSON on stdout and stderr out of the trace pipe", async () => {
   const json = '{"schemaVersion":1,"requestId":10,"end":{"status":"complete"}}';
   const result = await record(
