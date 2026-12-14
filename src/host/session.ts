@@ -18,6 +18,11 @@ export function createSession(
     refresh(resend: boolean): void;
     select(nodeId: string, action: SelectionAction): boolean;
   },
+  recording?: {
+    refresh(resend: boolean): void;
+    start(runId: number, revision: number): void;
+    stop(runId: number): void;
+  },
 ) {
   let lastRequestId = 0;
   let revision = 0;
@@ -26,6 +31,7 @@ export function createSession(
   function refresh(resend = false) {
     if (lastRequestId === 0) return;
     structure?.refresh(resend);
+    recording?.refresh(resend);
     const line = currentLine();
     const nodeId = `line-${++revision}`;
     target = line && { nodeId, select: line.select };
@@ -44,6 +50,11 @@ export function createSession(
     if (request.type === "ready") {
       lastRequestId = request.requestId;
       refresh(true);
+    } else if (request.type === "startRecording" || request.type === "stopRecording") {
+      if (!recording || !lastRequestId) return;
+      lastRequestId = request.requestId;
+      if (request.type === "startRecording") recording.start(request.requestId, request.revision);
+      else recording.stop(request.runId);
     } else if (request.type === "selectNode" && target && request.nodeId === target.nodeId) {
       lastRequestId = request.requestId;
       target.select();

@@ -11,10 +11,12 @@ const request = v.variant("type", [
   v.strictObject({ ...envelope, type: v.literal("ready") }),
   v.strictObject({ ...envelope, type: v.literal("selectNode"), nodeId }),
   v.strictObject({ ...envelope, type: v.literal("selectDefinition"), nodeId }),
+  v.strictObject({ ...envelope, type: v.literal("startRecording"), revision: positiveId }),
+  v.strictObject({ ...envelope, type: v.literal("stopRecording"), runId: positiveId }),
 ]);
 
 export type WebviewRequest = v.InferOutput<typeof request>;
-export type SelectionAction = Exclude<WebviewRequest["type"], "ready">;
+export type SelectionAction = Extract<WebviewRequest, { nodeId: string }>["type"];
 
 export function readRequest(input: unknown): WebviewRequest | undefined {
   const result = v.safeParse(request, input);

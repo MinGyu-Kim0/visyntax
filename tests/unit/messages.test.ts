@@ -68,3 +68,22 @@ describe("Host → Webview", () => {
     expect(readLocation(input)).toBeUndefined();
   });
 });
+
+it("requires only the Host state revision to start, and the active run ID to stop", () => {
+  const start = { ...ready, type: "startRecording", revision: 5 };
+  const stop = { ...ready, type: "stopRecording", runId: 4 };
+  expect(readRequest(start)).toEqual(start);
+  expect(readRequest(stop)).toEqual(stop);
+  for (const extra of [
+    { source: "print(1)" },
+    { path: "test.py" },
+    { executable: "python" },
+    { cwd: "." },
+    { trusted: true },
+  ]) {
+    expect(readRequest({ ...start, ...extra })).toBeUndefined();
+    expect(readRequest({ ...stop, ...extra })).toBeUndefined();
+  }
+  expect(readRequest({ ...start, revision: 0 })).toBeUndefined();
+  expect(readRequest({ ...stop, runId: -1 })).toBeUndefined();
+});
