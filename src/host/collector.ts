@@ -1,6 +1,6 @@
 import { isUtf8 } from "node:buffer";
 import { StringDecoder } from "node:string_decoder";
-import type { RunResult, StopReason } from "../shared/recording";
+import { maxEvents, maxOutputBytes, type RunResult, type StopReason } from "../shared/recording";
 import { TraceReader } from "./trace";
 
 type Stream = "stdout" | "stderr" | "trace";
@@ -12,6 +12,7 @@ export class RecordCollector {
   private size = 0;
   private readonly decoders = { stdout: new StringDecoder(), stderr: new StringDecoder() };
   private readonly output = { stdout: "", stderr: "" };
+  private remaining = maxOutputBytes;
   reason: StopReason | undefined;
 
   constructor(requestId: number, lineCount: number) {
@@ -20,10 +21,14 @@ export class RecordCollector {
 
   read(stream: Stream, chunk: Buffer) {
     if (this.reason) return;
-    if (stream !== "trace") {
-      this.output[stream] += this.decoders[stream].write(chunk);
-      return;
-    }
+    if (stream === "trace") return this.readTrace(chunk);
+    const bytes = chunk.subarray(0, this.remaining);
+    this.output[stream] += this.decoders[stream].write(bytes);
+    this.remaining -= bytes.length;
+    if (!this.remaining) this.reason = "outputLimit";
+  }
+
+  private readTrace(chunk: Buffer) {
     for (let start = 0; start < chunk.length;) {
       const newline = chunk.indexOf(10, start);
       const end = newline < 0 ? chunk.length : newline;
@@ -38,6 +43,10 @@ export class RecordCollector {
         return;
       }
       this.size = 0;
+      if (this.trace.events.length >= maxEvents) {
+        this.reason = "eventLimit";
+        return;
+      }
       start = end + 1;
     }
   }
@@ -60,12 +69,17 @@ export class RecordCollector {
     return end ?? { status: "interrupted" };
   }
 
+  private text(stream: "stdout" | "stderr") {
+    // 강제로 멈춘 경우에는 한도에서 잘린 마지막 문자를 표시하지 않는다.
+    return this.output[stream] + (this.reason ? "" : this.decoders[stream].end());
+  }
+
   finish(code: number | null): RunResult {
     return {
       outcome: this.outcome(code),
       events: this.trace.events,
-      stdout: this.output.stdout + this.decoders.stdout.end(),
-      stderr: this.output.stderr + this.decoders.stderr.end(),
+      stdout: this.text("stdout"),
+      stderr: this.text("stderr"),
     };
   }
 }

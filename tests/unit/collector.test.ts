@@ -75,3 +75,45 @@ it("keeps the exception received before process failure", () => {
   collector.read("trace", Buffer.from(packet({ end: error })));
   expect(collector.finish(1).outcome).toEqual(error);
 });
+
+it("stops at exactly 10,000 events including the last observed position", () => {
+  const collector = new RecordCollector(7, 3);
+  collector.read("trace", Buffer.from(start));
+  const line = (seq: number) => packet({ event: { seq, callId: 1, line: seq % 3, kind: "line" } });
+  for (let seq = 2; seq < 10000; seq++) collector.read("trace", Buffer.from(line(seq)));
+  expect(collector.reason).toBeUndefined();
+  collector.read("trace", Buffer.from(line(10000) + line(10001)));
+  expect(collector.reason).toBe("eventLimit");
+  const result = collector.finish(null);
+  expect(result.events).toHaveLength(10000);
+  expect(result.events.at(-1)).toMatchObject({ line: 1, seq: 10000 });
+  expect(result.outcome.status).toBe("eventLimit");
+});
+
+it("counts UTF-8 bytes across both outputs and stops at one MiB", () => {
+  const collector = new RecordCollector(7, 1);
+  const text = "😀".repeat(262143);
+  collector.read("stdout", Buffer.from(text));
+  collector.read("stderr", Buffer.from("한"));
+  expect(collector.reason).toBeUndefined();
+  collector.read("stderr", Buffer.from("!"));
+  expect(collector.reason).toBe("outputLimit");
+  collector.read("stdout", Buffer.from("extra"));
+  expect(collector.finish(null)).toEqual({
+    events: [],
+    outcome: { status: "outputLimit" },
+    stdout: text,
+    stderr: "한!",
+  });
+});
+
+it("keeps the complete characters of an oversized chunk before the byte limit", () => {
+  const collector = new RecordCollector(7, 1);
+  const text = "x".repeat(1024 * 1024 - 2);
+  collector.read("trace", Buffer.from(start));
+  collector.read("stderr", Buffer.from(text + "😀more"));
+  const result = collector.finish(1);
+  expect(result.outcome.status).toBe("outputLimit");
+  expect(result.events).toEqual([root]);
+  expect(result.stderr).toBe(text);
+});
