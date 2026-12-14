@@ -1,7 +1,7 @@
 import { _electron, expect, test, type Locator, type Page } from "@playwright/test";
 import { download, runVSCodeCommand } from "@vscode/test-electron";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { extensionWithProbe } from "./probe";
@@ -289,6 +289,28 @@ async function checkRecording(page: Page, file: string, screenshot: string) {
   expect(await readFile(marker, "utf8")).toBe("run\nrun\nrun\n");
 }
 
+async function checkReplacement(page: Page, file: string) {
+  const { view } = await openPanel(page);
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const confirm = page.locator(".monaco-dialog-box").getByText("이번만 실행", { exact: true });
+  async function replace() {
+    await writeFile(file + ".new", recordingExample);
+    await rename(file + ".new", file);
+  }
+  await run.click();
+  await expect(confirm).toBeVisible();
+  await replace();
+  await confirm.click();
+  await expect(view.getByText(/저장본이 바뀌었습니다/)).toBeVisible();
+  await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
+  await run.click();
+  await confirm.click();
+  await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  await replace();
+  await expect(view.getByText("오래된 기록", { exact: true })).toBeVisible();
+  expect(await readFile(file + ".ran", "utf8")).toBe("run\n");
+}
+
 async function checkInterpreter(page: Page, profile: string) {
   const { view } = await openPanel(page);
   const notice = view.getByText(/visyntax\.pythonPath/);
@@ -310,6 +332,10 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  replacement: {
+    title: "discards approval on disk replacement even if the new file has identical text",
+    source: recordingExample,
+  },
   recording: {
     title: "executes once after confirming, cancels, stops and retries after an edit",
     source: recordingExample,
@@ -340,6 +366,7 @@ for (const [mode, scenario] of [
   ["development", "interpreter"],
   ["development", "unicode"],
   ["development", "recording"],
+  ["development", "replacement"],
   ["VSIX", "line"],
   ["VSIX", "structure"],
   ["VSIX", "recording"],
@@ -401,6 +428,7 @@ for (const [mode, scenario] of [
         if (scenario === "probe") await checkInvalidMessages(page);
         else if (scenario === "interpreter") await checkInterpreter(page, profile);
         else if (scenario === "unicode") await checkUnicodeRanges(page, file);
+        else if (scenario === "replacement") await checkReplacement(page, file);
         else if (scenario === "recording")
           await checkRecording(page, file, testInfo.outputPath("recording.png"));
         else if (scenario === "structure")
