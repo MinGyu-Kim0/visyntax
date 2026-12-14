@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { getEventListeners } from "node:events";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { pythonRecorder } from "../../src/host/pythonRecorder";
 
 const executable = execFileSync(
@@ -17,6 +19,7 @@ beforeEach(async () => {
   cwd = await mkdtemp(join(tmpdir(), "visyntax 기록 "));
 });
 afterEach(async () => {
+  vi.useRealTimers();
   await rm(cwd, { recursive: true, force: true });
 });
 
@@ -102,4 +105,61 @@ it("does not promote a missing interpreter or an abrupt exit to success", async 
   expect(bad.outcome.status).toBe("invalidTrace");
   expect(bad.events.at(-1)).toMatchObject({ kind: "line", line: 1 });
   expect((await record(request(example))).outcome.status).toBe("complete");
+});
+
+it("does not spawn a previously cancelled run", async () => {
+  const result = await record({ ...request(example), signal: AbortSignal.abort() });
+  expect(result.outcome.status).toBe("stopped");
+  expect(result.stdout).toBe("");
+  expect(result.events).toEqual([]);
+});
+
+it("keeps a 10 second deadline and clears the timer and abort listener on close", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const run = request("import time\ntime.sleep(0.5)");
+  const result = record(run);
+  vi.advanceTimersByTime(9999);
+  expect(vi.getTimerCount()).toBe(1);
+  vi.advanceTimersByTime(1);
+  expect((await result).outcome.status).toBe("timeout");
+  expect(vi.getTimerCount()).toBe(0);
+  expect(getEventListeners(run.signal, "abort")).toHaveLength(0);
+});
+
+it("times out a sleeping CPython process and keeps partial events", async () => {
+  const run = request("import time\nprint(23)\ntime.sleep(1.5)");
+  const result = await pythonRecorder(script, 600)(run);
+  expect(result.outcome.status).toBe("timeout");
+  expect(result.events.at(-1)).toMatchObject({ kind: "line", line: 2 });
+  expect(result.stdout).toBe("23\n");
+  expect(getEventListeners(run.signal, "abort")).toHaveLength(0);
+  expect((await record(request(example))).stdout).toBe("14\n");
+});
+
+it("stops a running program even when it ignores termination and allows a fresh run", async () => {
+  const abort = new AbortController();
+  const run = request(
+    "import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint('ready')\nopen('ready', 'w').close()\ntime.sleep(2)\nprint('late')",
+  );
+  const pending = record({ ...run, signal: abort.signal });
+  await vi.waitFor(() => expect(existsSync(join(cwd, "ready"))).toBe(true));
+  abort.abort();
+  const result = await pending;
+  expect(result.outcome.status).toBe("stopped");
+  expect(result.stdout).toBe("ready\n");
+  expect(result.events.length).toBeGreaterThan(0);
+  expect(getEventListeners(abort.signal, "abort")).toHaveLength(0);
+  expect((await record(request(example))).stdout).toBe("14\n");
+});
+
+it("terminates infinite loops and excessive output at the collection limits", async () => {
+  const loop = await record(request("n = 0\nwhile True:\n    n += 1"));
+  expect(loop.outcome.status).toBe("eventLimit");
+  expect(loop.events).toHaveLength(10000);
+  expect(loop.events.at(-1)?.line).toBeOneOf([1, 2]);
+  const flood = await record(request("print('x' * 2000000)"));
+  expect(flood.outcome.status).toBe("outputLimit");
+  expect(flood.stdout).toHaveLength(1024 * 1024);
+  expect(flood.events.at(-1)).toMatchObject({ kind: "line", line: 0 });
+  expect((await record(request(example))).stdout).toBe("14\n");
 });
