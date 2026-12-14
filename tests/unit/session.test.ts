@@ -1,0 +1,94 @@
+import { expect, it, vi } from "vitest";
+import { createSession, type LineTarget } from "../../src/host/session";
+import type { LocationMessage } from "../../src/shared/messages";
+
+const ready = { type: "ready", requestId: 1, schemaVersion: 1 };
+const location = {
+  fileName: "example.py",
+  line: 5,
+  character: 13,
+  preview: "    second = double(n + 1)",
+};
+
+function setup() {
+  const select = vi.fn();
+  const currentLine = vi.fn<() => LineTarget | undefined>(() => ({ location, select }));
+  const send = vi.fn<(update: LocationMessage) => void>();
+  const session = createSession(currentLine, send);
+  return { session, send, select, currentLine };
+}
+
+it("publishes the current line once the view is ready", () => {
+  const { session, send, currentLine } = setup();
+  session.refresh();
+  expect(currentLine).not.toHaveBeenCalled();
+  session.receive(ready);
+  expect(send).toHaveBeenCalledExactlyOnceWith({
+    type: "location",
+    schemaVersion: 1,
+    requestId: 1,
+    location: { ...location, nodeId: expect.any(String) },
+  });
+});
+
+function openView() {
+  const test = setup();
+  test.session.receive(ready);
+  const nodeId = test.send.mock.calls[0]![0].location!.nodeId;
+  const request = { ...ready, type: "selectNode", requestId: 2, nodeId };
+  return { ...test, request };
+}
+
+it("selects only the current Host target and never trusts coordinates from the view", () => {
+  const { session, request, select } = openView();
+  session.receive({ ...request, schemaVersion: 2 });
+  session.receive({ ...request, nodeId: "unknown" });
+  session.receive({ ...request, line: 0 });
+  expect(select).not.toHaveBeenCalled();
+  session.receive(request);
+  expect(select).toHaveBeenCalledOnce();
+});
+
+it("invalidates the old selection after edits and when the editor closes", () => {
+  const { session, request, select, currentLine, send } = openView();
+  const selectNew = vi.fn();
+  currentLine.mockReturnValue({ location, select: selectNew });
+  session.refresh();
+  session.receive(request);
+  expect(select).not.toHaveBeenCalled();
+  expect(selectNew).not.toHaveBeenCalled();
+  const nodeId = send.mock.calls[1]![0].location!.nodeId;
+  expect(nodeId).not.toEqual(request.nodeId);
+  currentLine.mockReturnValue(undefined);
+  session.refresh();
+  expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ location: null }));
+  session.receive({ ...request, requestId: 3, nodeId });
+  expect(selectNew).not.toHaveBeenCalled();
+});
+
+it("processes a ready request once", () => {
+  const { session, send } = openView();
+  session.receive(ready);
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it("handles a selection once and ignores delayed duplicates", () => {
+  const { session, request, select } = openView();
+  session.receive(request);
+  session.receive(request);
+  expect(select).toHaveBeenCalledOnce();
+  session.receive({ ...request, requestId: 3 });
+  session.receive(request);
+  expect(select).toHaveBeenCalledTimes(2);
+});
+
+it("allows a reloaded view to request the latest location again", () => {
+  const { session, request, select, send } = openView();
+  session.receive({ ...ready, requestId: 3 });
+  expect(send).toHaveBeenCalledTimes(2);
+  session.receive({ ...request, requestId: 4 });
+  expect(select).not.toHaveBeenCalled();
+  const nodeId = send.mock.calls[1]![0].location!.nodeId;
+  session.receive({ ...request, requestId: 5, nodeId });
+  expect(select).toHaveBeenCalledOnce();
+});
