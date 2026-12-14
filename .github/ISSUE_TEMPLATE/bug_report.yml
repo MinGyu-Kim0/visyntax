@@ -1,0 +1,49 @@
+name: 버그 재현
+description: 예상과 다르게 동작하는 문제를 재현하고 조사합니다.
+title: "bug: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        먼저 열린 이슈와 닫힌 이슈를 검색하세요. 제목은 `bug: 편집 후에도 재생이 계속되는 현상 재현`처럼 한글로 적어 주세요.
+        사용자 소스, 실제 프로그램 출력이나 비밀 값은 올리지 마세요. 직접 만든 작은 예제로 설명해 주세요.
+  - type: input
+    id: environment
+    attributes:
+      label: 재현 환경
+      description: 운영체제와 사용한 VS Code, Visyntax, Python의 버전을 적어 주세요.
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 절차
+      description: 문제를 재현하는 데 필요한 최소 입력과 조작 순서를 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대 결과
+      description: 같은 절차에서 어떻게 동작해야 하나요?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 결과
+      description: 어느 단계에서 어떤 차이가 나타났나요?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 조사 범위와 완료 기준
+      description: 영향을 받는 동작과 재현 여부를 판단할 조건을 적어 주세요.
+    validations:
+      required: true
+  - type: input
+    id: dependencies
+    attributes:
+      label: 선행 이슈와 의존성
+      description: 선행 이슈 번호와 진행 상태를 적어 주세요. 없으면 ‘없음’으로 표시하세요.
+    validations:
+      required: true
