@@ -78,3 +78,21 @@ export async function approveRun(
   start({ ...details, document, version, source, sourceId });
   return "started";
 }
+
+export function confirmationText({ fileName, executable, cwd }: RunDetails) {
+  return [
+    "대상 파일  " + displayPath(fileName),
+    "CPython  " + displayPath(executable),
+    "작업 폴더  " + displayPath(cwd),
+    "",
+    "프로그램과 가져온 모듈은 사용자 권한으로 파일을 읽거나 변경하고 네트워크에 접근할 수 있습니다. 신뢰하는 코드만 실행하세요.",
+  ].join("\n");
+}
+
+// 파일명의 줄바꿈이나 방향 제어 문자가 확인창의 다른 항목을 바꾸지 않게 한다.
+function displayPath(path: string) {
+  return path.replace(
+    /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu,
+    (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
+}

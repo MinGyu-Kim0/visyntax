@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 import type { LocationMessage } from "../shared/messages";
 import type { StructureMessage } from "../shared/structure";
 import type { RecordingMessage, RunResult } from "../shared/recording";
-import type { RunDetails } from "./approval";
+import { confirmationText, type RunDetails } from "./approval";
 import { isLocalPython, lineTarget } from "./editor";
 import { pythonAnalyzer } from "./python";
 import { pythonRecorder } from "./pythonRecorder";
@@ -88,14 +88,8 @@ function pythonExecutable() {
   return typeof configured === "string" && isAbsolute(configured) ? configured : undefined;
 }
 
-async function confirmRun({ fileName, executable, cwd }: RunDetails) {
-  const detail = [
-    "대상 파일  " + fileName,
-    "CPython  " + executable,
-    "작업 폴더  " + cwd,
-    "",
-    "프로그램과 가져온 모듈은 사용자 권한으로 파일을 읽거나 변경하고 네트워크에 접근할 수 있습니다. 신뢰하는 코드만 실행하세요.",
-  ].join("\n");
+async function confirmRun(details: RunDetails) {
+  const detail = confirmationText(details);
   const answer = await vscode.window.showWarningMessage(
     "이 Python 파일을 한 번 실행하고 기록할까요?",
     { modal: true, detail },

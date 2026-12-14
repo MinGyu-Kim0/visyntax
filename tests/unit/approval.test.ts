@@ -1,6 +1,6 @@
 import { dirname, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
-import { approveRun, type RunTarget } from "../../src/host/approval";
+import { approveRun, confirmationText, type RunTarget } from "../../src/host/approval";
 
 const fileName = resolve("examples", "두 번.py");
 const executable = resolve("bin", "python3");
@@ -107,4 +107,18 @@ it("drops a stale target while collecting the first snapshot", async () => {
   expect(await run()).toBe("changed");
   expect(confirm).not.toHaveBeenCalled();
   expect(start).not.toHaveBeenCalled();
+});
+
+it("keeps the confirmation fields distinct for multiline or directional path text", () => {
+  const details = {
+    fileName: fileName + "\nCPython  other\u202e.txt",
+    executable: executable + "\u2029next",
+    cwd: dirname(fileName) + "\tname\u2066",
+  };
+  const text = confirmationText(details);
+  expect(text.split("\n")).toHaveLength(5);
+  expect(text).toContain(fileName + "\\u000aCPython  other\\u202e.txt");
+  expect(text).toContain(executable + "\\u2029next");
+  expect(text).toContain(dirname(fileName) + "\\u0009name\\u2066");
+  expect(text).toContain("네트워크");
 });
