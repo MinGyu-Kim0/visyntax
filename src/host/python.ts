@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { schemaVersion } from "../shared/messages";
 import { readAnalysis, type Analysis } from "./analysis";
 
-const maxSourceBytes = 1024 * 1024;
+export const maxSourceBytes = 1024 * 1024;
 
 export type AnalysisResult =
   Analysis | { status: "noInterpreter" | "timeout" | "failed" | "cancelled" };
