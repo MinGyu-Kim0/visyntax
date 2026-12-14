@@ -1,9 +1,14 @@
-import { isAbsolute } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import * as vscode from "vscode";
 import type { LocationMessage } from "../shared/messages";
 import type { StructureMessage } from "../shared/structure";
+import type { RecordingMessage } from "../shared/recording";
+import type { RunDetails } from "./approval";
 import { isLocalPython, lineTarget } from "./editor";
 import { pythonAnalyzer } from "./python";
+import { pythonRecorder } from "./pythonRecorder";
+import { createRecordingSession } from "./recordingSession";
+import { savedSourceId } from "./savedSource";
 import { createSession } from "./session";
 import { createStructureSession, type SourceEditor } from "./structureSession";
 import { webviewHtml } from "./html";
@@ -35,8 +40,11 @@ function openPanel(extensionUri: vscode.Uri) {
     { enableScripts: true, enableForms: false, localResourceRoots: [assets] },
   );
   const { webview } = panel;
-  const script = vscode.Uri.joinPath(extensionUri, "dist", "analyze.py").fsPath;
-  const listeners = connectEditor(webview, editor, script);
+  const listeners = connectEditor(
+    webview,
+    editor,
+    vscode.Uri.joinPath(extensionUri, "dist").fsPath,
+  );
   panel.onDidDispose(() => listeners.dispose());
   const uri = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(assets, name)).toString();
   webview.html = webviewHtml({
@@ -72,12 +80,40 @@ function pythonExecutable() {
   return typeof configured === "string" && isAbsolute(configured) ? configured : undefined;
 }
 
+async function confirmRun({ fileName, executable, cwd }: RunDetails) {
+  const detail = [
+    "대상 파일  " + fileName,
+    "CPython  " + executable,
+    "작업 폴더  " + cwd,
+    "",
+    "프로그램과 가져온 모듈은 사용자 권한으로 파일을 읽거나 변경하고 네트워크에 접근할 수 있습니다. 신뢰하는 코드만 실행하세요.",
+  ].join("\n");
+  const answer = await vscode.window.showWarningMessage(
+    "이 Python 파일을 한 번 실행하고 기록할까요?",
+    { modal: true, detail },
+    "이번만 실행",
+  );
+  return answer === "이번만 실행";
+}
+
+function watchSaved(fileName: string, changed: () => void) {
+  const folder = vscode.Uri.file(dirname(fileName));
+  const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, "*"));
+  const verify = (uri: vscode.Uri) => {
+    if (uri.fsPath === fileName) changed();
+  };
+  watcher.onDidChange(verify);
+  watcher.onDidCreate(verify);
+  watcher.onDidDelete(verify);
+  return () => watcher.dispose();
+}
+
 function connectEditor(
   webview: vscode.Webview,
   editor: vscode.TextEditor | undefined,
-  script: string,
+  dist: string,
 ) {
-  function send(message: LocationMessage | StructureMessage) {
+  function send(message: LocationMessage | StructureMessage | RecordingMessage) {
     void webview.postMessage(message);
   }
   const structure = createStructureSession({
@@ -86,12 +122,38 @@ function connectEditor(
     async analyze(request) {
       const executable = pythonExecutable();
       if (!executable) return { status: "noInterpreter" };
-      return pythonAnalyzer({ executable, script })(request);
+      return pythonAnalyzer({ executable, script: join(dist, "analyze.py") })(request);
     },
+    send(message) {
+      send(message);
+      if (message.type === "structure") queueMicrotask(() => recording.refresh());
+    },
+  });
+  const recording = createRecordingSession({
+    current() {
+      if (
+        !editor ||
+        !isLocalPython(editor.document) ||
+        !vscode.window.visibleTextEditors.includes(editor)
+      )
+        return;
+      const analyzed = structure.execution();
+      return {
+        document: editor.document,
+        trusted: vscode.workspace.isTrusted,
+        ready: Boolean(analyzed),
+        executable: analyzed?.interpreter,
+      };
+    },
+    confirm: confirmRun,
+    saved: savedSourceId,
+    watch: watchSaved,
+    record: pythonRecorder(join(dist, "record.py")),
     send,
   });
-  const session = createSession(() => lineTarget(editor, selectRange), send, structure);
+  const session = createSession(() => lineTarget(editor, selectRange), send, structure, recording);
   return vscode.Disposable.from(
+    recording,
     structure,
     vscode.workspace.onDidGrantWorkspaceTrust(() => session.refresh()),
     vscode.workspace.onDidChangeConfiguration((event) => {
@@ -122,7 +184,12 @@ function connectEditor(
       if (document === editor?.document) session.refresh();
     }),
     vscode.workspace.onDidChangeTextDocument((event) => {
-      if (event.document === editor?.document && event.contentChanges.length) session.refresh();
+      if (event.document !== editor?.document) return;
+      if (event.contentChanges.length) session.refresh();
+      else recording.refresh();
+    }),
+    vscode.workspace.onDidSaveTextDocument((document) => {
+      if (document === editor?.document) recording.refresh();
     }),
   );
 }
