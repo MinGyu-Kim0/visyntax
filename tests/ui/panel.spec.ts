@@ -467,3 +467,92 @@ test("recording controls still stop the active process after the source editor c
   await page.getByRole("button", { name: "실행 중단" }).click();
   expect((await requests(page)).at(-1)).toMatchObject({ type: "stopRecording", runId: 2 });
 });
+
+const moduleEntry = {
+  kind: "call",
+  frame: "module",
+  name: "<module>",
+  seq: 1,
+  line: null,
+  callId: 1,
+  parentCallId: null,
+};
+const done = {
+  runId: 2,
+  fileName: "example.py",
+  stale: false,
+  outcome: { status: "complete" },
+  events: [
+    moduleEntry,
+    { kind: "line", seq: 2, line: 8, callId: 1 },
+    { kind: "return", seq: 3, line: 8, callId: 1 },
+  ],
+  stdout: "14\n",
+  stderr: "",
+};
+
+test("recording result shows separate outputs as text and ignores incomplete success", async ({
+  page,
+}) => {
+  await send(page, current);
+  const stderr = "<img src=x onerror=alert(1)>경고";
+  await send(page, { ...idle, record: { ...done, stderr } });
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  await expect(page.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  await expect(page.getByText(/마지막 관측.*3단계.*9행/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "표준 출력" }).locator("pre")).toHaveText("14\n");
+  await expect(page.getByRole("region", { name: "표준 오류" }).locator("pre")).toHaveText(stderr);
+  await expect(page.locator("main img")).toHaveCount(0);
+  await send(page, {
+    ...idle,
+    requestId: 2,
+    record: { ...done, stdout: "bogus", events: [moduleEntry] },
+  });
+  await expect(page.getByText("bogus")).toHaveCount(0);
+  await send(page, { ...idle, requestId: 3, record: { ...done, stale: true } });
+  await send(page, { ...current, requestId: 2, location: null });
+  await expect(page.getByText("오래된 기록", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "표준 출력" })).toContainText("14");
+  await expect(page.getByRole("button", { name: /이동|선택/ })).toHaveCount(0);
+  expect(await requests(page)).toHaveLength(1);
+});
+
+test("recording result distinguishes the last observed step and the origin of failure", async ({
+  page,
+}) => {
+  await send(page, current);
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  let requestId = 0;
+  for (const [status, reason] of [
+    ["timeout", "10초"],
+    ["eventLimit", "10,000개"],
+    ["outputLimit", "1 MiB"],
+    ["stopped", "사용자가 중단"],
+    ["invalidTrace", "잘못된 기록"],
+    ["failed", "프로세스"],
+    ["interrupted", "추적이 끊"],
+    ["noInterpreter", "CPython"],
+    ["exception", "ZeroDivisionError · 2행"],
+  ] as const) {
+    const outcome =
+      status === "exception" ? { status, name: "ZeroDivisionError", line: 1 } : { status };
+    await send(page, { ...idle, requestId: ++requestId, record: { ...done, outcome } });
+    await expect(page.getByRole("heading", { name: "부분 기록" })).toBeVisible();
+    await expect(page.getByText(/여기까지 관측.*3단계.*9행/)).toBeVisible();
+    await expect(page.getByRole("tabpanel")).toContainText(reason);
+    await expect(page.getByRole("button", { name: "실행 및 기록" })).toBeEnabled();
+  }
+  await send(page, {
+    ...idle,
+    requestId: ++requestId,
+    record: {
+      ...done,
+      stdout: "",
+      events: [],
+      outcome: { status: "failed" },
+    },
+  });
+  await expect(page.getByText(/관측한 단계가 없습니다/)).toBeVisible();
+  await expect(page.getByText("9행", { exact: false })).toHaveCount(0);
+  expect(await requests(page)).toHaveLength(1);
+});
