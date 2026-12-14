@@ -1,6 +1,20 @@
 # Visyntax 테스트 계획
 
-**상태** · 확장 소스와 테스트 스크립트는 아직 없다. 아래 자동화와 편집기 검증은 [로드맵](ROADMAP.md)에 따라 구현할 계획이다. 현재는 [README](../README.md)와 [제품 요구사항](PRD.md)의 Python 예제를 로컬 CPython에서 실행해 기대 출력을 대조할 수 있다.
+**상태** · M1 자동 검사는 패널과 메시지에 적용한다. Python 분석·기록과 재생 검사는 [로드맵](ROADMAP.md)의 M2 이후 계획이다.
+
+## M1 자동 검사
+
+[README의 실행 순서](../README.md#개발용-확장-실행과-검증)에 따라 의존성을 설치한다. 소스를 수정한 뒤 UI·편집기 검사를 실행하기 전에는 `pnpm build`로 두 번들을 갱신한다. 패키지 검사는 `pnpm run package`로 VSIX를 새로 만든 뒤 진행한다.
+
+| 명령 | 검증 내용 |
+| --- | --- |
+| `pnpm typecheck` | Host, Webview, 공통 메시지, 빌드 스크립트와 테스트의 타입을 검사한다. |
+| `pnpm test` | [Vitest](../tests/unit)로 양방향 스키마, 중복 요청, 오래된 선택, 문서 버전, 긴 줄과 CSP를 확인한다. |
+| `pnpm test:ui` | [Playwright](../tests/ui/panel.spec.ts)가 패키지와 같은 HTML 생성 함수와 빌드한 자산을 사용한다. VS Code 메시지 API를 대체해 요청 횟수, 키보드, 텍스트 표시, 320px, 테마와 동작 줄이기를 검사한다. 브라우저가 번들 자산 두 개만 요청하고 nonce 없는 스크립트를 차단하는지도 확인한다. |
+| `pnpm test:vscode` | [실제 VS Code](../tests/vscode/extension.spec.ts)에서 오른쪽 배치, 명령 반복, Webview 새로 고침, 패널 재열기, 선택, 편집, 문서 전환과 언어 모드 변경을 확인한다. [테스트용 Webview](../tests/vscode/probe.ts)로 다른 스키마 버전과 알 수 없는 노드를 실제 Host에 보내 선택이 바뀌지 않는지 확인한다. |
+| `pnpm test:vsix` | 새 사용자 데이터와 확장 폴더에 VSIX를 설치한다. 제한 모드에서 같은 패널 검사를 실행하고 확장 제거 후 설치 목록을 확인한다. |
+
+기본 테스트 버전은 VS Code 1.150.0이다. Linux에서 `VSCODE_TEST_VERSION=1.100.0 xvfb-run -a corepack pnpm test:vscode`처럼 버전을 지정하면 지원 하한에서도 검사할 수 있다. 테스트용 문서와 프로필은 임시 폴더에서 만들고 종료 시 지운다.
 
 ## 테스트를 고르는 기준
 

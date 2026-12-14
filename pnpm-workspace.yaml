@@ -1,0 +1,8 @@
+onlyBuiltDependencies:
+  - esbuild
+ignoredBuiltDependencies:
+  - '@vscode/vsce-sign'
+
+# vsce의 파일 필터에 GHSA-g3hv-75wg-m249와 GHSA-c859-jr93-m5j4 수정 버전을 적용한다.
+overrides:
+  '@vscode/vsce>minimatch': '11.0.13'

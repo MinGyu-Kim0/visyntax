@@ -1,6 +1,14 @@
 # Visyntax 아키텍처
 
-**상태** · [Python 단일 파일 MVP](PRD.md)를 위한 설계 제안이다. 아래 구성 요소, 메시지, 도구와 제한값은 구현 전 검증 대상이다. 현재 저장소에는 실행 가능한 확장이 없다.
+**상태** · M1은 Extension Host와 React Webview 사이의 현재 줄 공유를 구현했다. Python 어댑터와 재생 관련 항목은 [Python 단일 파일 MVP](PRD.md)의 후속 설계다.
+
+## M1 패널과 메시지
+
+- [확장 진입점](../src/host/extension.ts)은 명령을 등록하고 패널 하나를 재사용한다. 패널을 닫으면 문서·선택·메시지 리스너를 해제한다. [편집기 연결](../src/host/editor.ts)은 로컬 Python 문서의 현재 줄을 읽는다. 문서 버전이 바뀌거나 닫히면 이전 선택을 적용하지 않는다.
+- [메시지 스키마](../src/shared/messages.ts)는 양방향으로 `schemaVersion: 1`, 양의 정수 `requestId`와 종류별 필드를 검사한다. 방향별 번호는 독립적으로 증가한다. Webview는 다시 로드할 때를 위해 마지막으로 보낸 번호만 VS Code 상태에 남긴다.
+- Webview가 `ready`를 보내면 [패널 세션](../src/host/session.ts)이 `location`으로 응답한다. 이후 편집기 변경도 같은 형식으로 전달한다. 파일명, 0부터 센 행·UTF-16 열, 최대 240 UTF-16 코드 단위의 미리보기와 현재 줄의 임시 `nodeId`를 보낸다. 지원하는 문서가 없으면 위치는 `null`이다.
+- Webview의 `selectNode`에는 `nodeId`만 추가할 수 있다. Host는 현재 ID에 대응하는 편집기 범위를 직접 사용한다. 중복·역순 요청, 알 수 없는 ID와 임의 경로·범위는 거부한다. M1의 ID는 위치 갱신마다 바뀌며 M2부터 필요한 AST 노드는 아직 만들지 않는다.
+- [Webview HTML](../src/host/html.ts)은 CSP와 매번 새로 발급한 nonce를 사용한다. 로컬 자산 경로를 `dist/webview`로 제한하고 사용자 텍스트는 React로 표시한다. 탭 선택은 React 상태로 관리하며 VS Code 테마 변수와 CSS를 사용한다. 제한 모드에서도 Python 프로세스 없이 위치 확인과 선택만 제공한다.
 
 ## 구성 요소와 책임
 
@@ -12,7 +20,7 @@
 | Python 기록 프로세스 | 명시적으로 승인한 파일을 실행하며 `sys.settrace`로 주 스레드 이벤트 수집 | 실행마다 새 프로세스를 시작하고 완료·실패·취소 시 정리 |
 | React Webview | 오른쪽 패널, SVG 도형, 접근 가능한 목록, 출력 및 재생 컨트롤 | 검증된 모델을 그리며 파일 읽기나 프로세스 실행 권한은 갖지 않음 |
 
-Extension Host가 분석 결과와 실행 기록의 원본을 메모리에 보관한다. Webview는 Zustand로 탭, 선택, 재생 위치와 배속을 관리한다. Tailwind CSS와 VS Code 테마 변수를 사용하고, Motion은 단계 사이의 강조 전환에만 쓴다. 애니메이션이 꺼져도 같은 단계에서 같은 결과를 그린다.
+후속 단계에서는 Extension Host가 분석 결과와 실행 기록의 원본을 메모리에 보관한다. Webview는 Zustand로 탭, 선택, 재생 위치와 배속을 관리한다. Tailwind CSS와 VS Code 테마 변수를 사용하고, Motion은 단계 사이의 강조 전환에만 쓴다. 애니메이션이 꺼져도 같은 단계에서 같은 결과를 그린다.
 
 ## 두 처리 경로
 

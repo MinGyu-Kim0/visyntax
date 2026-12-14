@@ -1,0 +1,147 @@
+:root {
+  color-scheme: light dark;
+  --accent: var(--vscode-focusBorder, #3284c7);
+  --muted: var(--vscode-descriptionForeground, GrayText);
+  --line: var(
+    --vscode-contrastBorder,
+    var(--vscode-panel-border, color-mix(in srgb, currentColor 18%, transparent))
+  );
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--vscode-editor-background, Canvas);
+  color: var(--vscode-foreground, CanvasText);
+  font: var(--vscode-font-size, 13px)/1.55 var(--vscode-font-family, system-ui, sans-serif);
+}
+
+main {
+  padding: 18px clamp(14px, 4vw, 28px);
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2 {
+  font-size: 1em;
+  font-weight: 600;
+  margin: 0;
+}
+
+h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.15em;
+}
+
+svg {
+  width: 1.2em;
+  height: 1.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+h1 svg {
+  color: var(--vscode-textLink-foreground, LinkText);
+}
+
+[role="tablist"] {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--line);
+  margin: 12px 0 22px;
+}
+
+button {
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+}
+
+[role="tab"] {
+  padding: 7px 1px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+}
+
+[role="tab"]:hover,
+[role="tab"][aria-selected="true"] {
+  color: inherit;
+}
+
+[role="tab"][aria-selected="true"] {
+  font-weight: 600;
+  border-color: var(--vscode-panelTitle-activeBorder, var(--accent));
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+header,
+.select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+header {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+[role="status"],
+p,
+em {
+  color: var(--muted);
+}
+
+pre {
+  background: var(
+    --vscode-textCodeBlock-background,
+    color-mix(in srgb, currentColor 6%, transparent)
+  );
+  margin: 10px 0 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 3px;
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+
+pre,
+code {
+  font: var(--vscode-editor-font-size, 13px)/1.6 var(--vscode-editor-font-family, monospace);
+}
+
+.select {
+  justify-content: center;
+  padding: 5px 12px;
+  border-radius: 3px;
+  color: var(--vscode-button-foreground, white);
+  background: var(--vscode-button-background, #0864ab);
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+}
+
+.select:hover {
+  background: var(--vscode-button-hoverBackground, #075195);
+}
+
+@media (forced-colors: active) {
+  [role="tab"][aria-selected="true"] {
+    border-bottom-color: Highlight;
+  }
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}
