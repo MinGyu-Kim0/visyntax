@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
-test("VSIX contains the same Python tools as the development build", async () => {
+test("VSIX contains both Python tools byte for byte", async () => {
   const python = process.platform === "win32" ? "python" : "python3";
   for (const tool of ["analyze.py", "record.py"]) {
     const entry = "dist/" + tool;
