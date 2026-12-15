@@ -1,9 +1,11 @@
+import { languages, type LanguageId } from "../shared/languages";
 import { schemaVersion, type SelectionAction } from "../shared/messages";
 import type { Structure, StructureMessage } from "../shared/structure";
-import type { AnalysisResult, Analyzer, SourceRange } from "./analysis";
+import type { AnalysisRequest, AnalysisResult, SourceRange } from "./analysis";
 import { createNodeIndex, type EditorSelection } from "./nodeIndex";
 
 export interface SourceEditor {
+  languageId: LanguageId;
   document: { readonly version: number; getText(): string };
   selection: EditorSelection;
   select(range: SourceRange): void;
@@ -13,7 +15,7 @@ export interface SourceEditor {
 interface Options {
   current(): SourceEditor | undefined;
   isTrusted(): boolean;
-  analyze: Analyzer;
+  analyze(request: AnalysisRequest & { languageId: LanguageId }): Promise<AnalysisResult>;
   send(message: StructureMessage): void;
   schedule?(run: () => void): () => void;
 }
@@ -25,6 +27,7 @@ function afterEdits(run: () => void) {
 
 interface Snapshot {
   document: SourceEditor["document"];
+  languageId: LanguageId;
   version: number;
   requestId: number;
   abort: AbortController;
@@ -32,7 +35,11 @@ interface Snapshot {
 }
 
 function matches(snapshot: Snapshot, editor: SourceEditor | undefined): editor is SourceEditor {
-  return snapshot.document === editor?.document && snapshot.version === editor.document.version;
+  return (
+    snapshot.document === editor?.document &&
+    snapshot.languageId === editor.languageId &&
+    snapshot.version === editor.document.version
+  );
 }
 
 export function createStructureSession({
@@ -70,6 +77,7 @@ export function createStructureSession({
     let result: AnalysisResult;
     try {
       result = await analyze({
+        languageId: snapshot.languageId,
         source: snapshot.document.getText(),
         requestId: snapshot.requestId,
         signal: snapshot.abort.signal,
@@ -81,7 +89,8 @@ export function createStructureSession({
     const editor = current();
     if (!isTrusted() || !matches(snapshot, editor)) return refresh();
     if (result.status === "ready") {
-      if (result.interpreter) snapshot.interpreter = result.interpreter;
+      if (result.interpreter && languages[snapshot.languageId].recording)
+        snapshot.interpreter = result.interpreter;
       index = createNodeIndex(snapshot.requestId, result.nodes);
       publish({ status: "ready", nodes: index.nodes, ...index.focus(editor.selection) });
     } else if (result.status === "syntaxError") {
@@ -123,6 +132,7 @@ export function createStructureSession({
     invalidate();
     const snapshot = {
       document: editor.document,
+      languageId: editor.languageId,
       version: editor.document.version,
       requestId: ++requestId,
       abort: new AbortController(),
@@ -164,7 +174,8 @@ export function createStructureSession({
   }
 
   function execution() {
-    if (!active || !index || !isTrusted() || !matches(active, current())) return;
+    if (!active || !index || !languages[active.languageId].recording) return;
+    if (!isTrusted() || !matches(active, current())) return;
     return { interpreter: active.interpreter };
   }
 

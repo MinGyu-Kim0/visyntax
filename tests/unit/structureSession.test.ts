@@ -24,6 +24,7 @@ function setup() {
   const select = vi.fn();
   const source = { version: 1, getText: vi.fn(() => "f()") };
   const editor: SourceEditor = {
+    languageId: "python",
     document: source,
     selection: { start, end: start, active: start },
     select,
@@ -46,6 +47,67 @@ function connect(session: ReturnType<typeof createStructureSession>) {
   panel.receive({ type: "ready", schemaVersion: 1, requestId: 1 });
   return panel;
 }
+
+it("invalidates a snapshot on language changes even with the same document and version", async () => {
+  const { editor, analyze, session, messages, select } = setup();
+  session.refresh();
+  await vi.runAllTimersAsync();
+  const initial = messages.at(-1);
+  if (initial?.type !== "structure" || initial.structure?.status !== "ready")
+    throw new Error("Missing Python analysis");
+  const pythonNode = initial.structure.nodes[0]!.nodeId;
+  expect(session.execution()).toBeDefined();
+  editor.languageId = "javascript";
+  expect(session.execution()).toBeUndefined();
+  expect(session.select(pythonNode, "selectNode")).toBe(false);
+  let complete!: (result: AnalysisResult) => void;
+  analyze.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  );
+  session.refresh();
+  await vi.runAllTimersAsync();
+  expect(analyze).toHaveBeenLastCalledWith(expect.objectContaining({ languageId: "javascript" }));
+  editor.languageId = "typescript";
+  session.refresh();
+  expect(analyze.mock.calls[1]![0].signal.aborted).toBe(true);
+  await vi.runAllTimersAsync();
+  expect(analyze).toHaveBeenLastCalledWith(expect.objectContaining({ languageId: "typescript" }));
+  const last = messages.at(-1);
+  complete({ status: "failed" });
+  await vi.runAllTimersAsync();
+  expect(messages.at(-1)).toBe(last);
+  expect(last).toMatchObject({ structure: { status: "ready" } });
+  expect(session.execution()).toBeUndefined();
+  expect(session.select(pythonNode, "selectNode")).toBe(false);
+  expect(select).not.toHaveBeenCalled();
+  editor.languageId = "python";
+  session.refresh();
+  await vi.runAllTimersAsync();
+  expect(session.execution()).toBeDefined();
+});
+
+it.each(["javascript", "typescript"] as const)(
+  "checks trust before reading %s and never provides an execution target",
+  async (languageId) => {
+    const { editor, env, source, analyze, messages, session } = setup();
+    editor.languageId = languageId;
+    env.trusted = false;
+    session.refresh();
+    await vi.runAllTimersAsync();
+    expect(source.getText).not.toHaveBeenCalled();
+    expect(analyze).not.toHaveBeenCalled();
+    expect(messages.at(-1)).toMatchObject({ structure: { status: "untrusted" } });
+    env.trusted = true;
+    analyze.mockResolvedValueOnce({ status: "ready", nodes: [], interpreter: resolve("python") });
+    session.refresh();
+    await vi.runAllTimersAsync();
+    expect(messages.at(-1)).toMatchObject({ structure: { status: "ready" } });
+    expect(session.execution()).toBeUndefined();
+  },
+);
 
 it("binds the analyzer interpreter only to the current trusted version, outside the panel", async () => {
   const { session, messages, env, analyze, source } = setup();

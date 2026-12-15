@@ -66,6 +66,7 @@ function openPanel(extensionUri: vscode.Uri) {
 function sourceEditor(editor: vscode.TextEditor | undefined): SourceEditor | undefined {
   if (!editor || !isLocalPython(editor.document)) return;
   return {
+    languageId: "python",
     document: editor.document,
     selection: editor.selection,
     selectLine(line) {
