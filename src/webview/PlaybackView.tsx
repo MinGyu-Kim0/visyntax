@@ -106,6 +106,14 @@ export function PlaybackView({ playback }: { playback: Playback }) {
       <div className="step-summary">
         {step.line !== null && <strong>현재 {step.line + 1}행</strong>}
         <span>{describeEvent(playback)}</span>
+        {playback.code !== null && (
+          <>
+            <button onClick={playback.selectStep}>현재 단계로 이동</button>
+            <pre>
+              <code>{playback.code}</code>
+            </pre>
+          </>
+        )}
       </div>
       <CallStack top={step.frame} />
     </section>

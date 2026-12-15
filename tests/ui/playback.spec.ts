@@ -218,3 +218,58 @@ test("playback seeks from a specific observed call or return without executing a
   await expect(player.getByRole("listitem").first()).toContainText("#2");
   await expectNoExecution(page);
 });
+
+test("playback previews only the latest marked row and separates explicit selection", async ({
+  page,
+}) => {
+  const player = await openRecording(page);
+  const jump = player.getByRole("button", { name: "현재 단계로 이동" });
+  const slider = player.getByRole("slider");
+  const show = { type: "showStep", schemaVersion: 1, runId: 2 };
+  expect(await requests(page)).toHaveLength(1);
+  await slider.focus();
+  await slider.press("ArrowRight");
+  await expect
+    .poll(async () => (await requests(page)).at(-1))
+    .toEqual({ ...show, seq: 1, requestId: 2 });
+  await expect(jump).toHaveCount(0);
+  await seek(page, 5);
+  await seek(page, 6);
+  await expect
+    .poll(async () => (await requests(page)).at(-1))
+    .toEqual({ ...show, seq: 6, requestId: 4 });
+  const preview = { ...show, type: "stepPreview", seq: 6, requestId: 4, line: 4 };
+  await send(page, { ...preview, requestId: 3, preview: "지연된 응답" });
+  await send(page, { ...preview, runId: 7, preview: "다른 실행" });
+  await send(page, { ...preview, seq: 5, preview: "다른 단계" });
+  await send(page, { ...preview, line: 0, preview: "다른 행" });
+  await expect(player.locator("pre")).toHaveCount(0);
+  await send(page, { ...preview, preview: "    first = double(n) # <img src=x>" });
+  await expect(player.locator("pre")).toContainText("first = double(n) # <img src=x>");
+  await expect(player.locator("img")).toHaveCount(0);
+  await expect(slider).toBeFocused();
+  await jump.click();
+  expect((await requests(page)).at(-1)).toEqual({
+    ...show,
+    type: "selectStep",
+    requestId: 5,
+    seq: 6,
+  });
+  await player.getByRole("button", { name: "정지", exact: true }).click();
+  await expect
+    .poll(async () => (await requests(page)).at(-1))
+    .toEqual({ ...show, requestId: 6, seq: 0 });
+  await expect(player.locator("pre")).toHaveCount(0);
+  await seek(page, 6);
+  await send(page, { ...preview, preview: "늦게 도착" });
+  await expect(player.locator("pre")).toHaveCount(0);
+  await send(page, { ...preview, requestId: 7, preview: "새로 표시" });
+  await expect(player.locator("pre")).toHaveText("새로 표시");
+  await send(page, { ...idle, requestId: 2, record: { ...recorded, stale: true } });
+  await expect(player.locator("pre")).toHaveCount(0);
+  await expect(jump).toHaveCount(0);
+  await send(page, { ...preview, requestId: 7, preview: "오래된 응답" });
+  await seek(page, 5);
+  expect(await requests(page)).toHaveLength(7);
+  await expectNoExecution(page);
+});

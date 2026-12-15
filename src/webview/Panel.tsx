@@ -4,25 +4,29 @@ import type { Structure } from "../shared/structure";
 import type { RecordingMessage } from "../shared/recording";
 import { RecordingButton, RecordingNotice, RecordingView } from "./RecordingView";
 import { StructureView, type SelectNode } from "./StructureView";
-import { usePlayback } from "./usePlayback";
+import { usePlayback, type RequestStep } from "./usePlayback";
 
 interface PanelProps {
   location: LineLocation | null;
   structure: Structure | null;
   onSelect: SelectNode;
   recording: RecordingMessage | null;
+  requestStep: RequestStep;
   onControl(): void;
 }
 
 const tabs = ["구조", "실행 기록"];
 
-export function Panel({ location, structure, onSelect, recording, onControl }: PanelProps) {
+export function Panel({
+  location,
+  structure,
+  onSelect,
+  recording,
+  onControl,
+  requestStep,
+}: PanelProps) {
   const [active, setActive] = useState(0);
-  const playback = usePlayback(
-    recording?.record,
-    active === 1 && !recording?.active,
-    location?.nodeId,
-  );
+  const playback = usePlayback(recording, active === 1, location?.nodeId, requestStep);
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     let next: number;

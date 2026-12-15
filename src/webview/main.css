@@ -570,3 +570,20 @@ li[data-depth="3"] {
   color: var(--vscode-textLink-foreground, LinkText);
   font-weight: 600;
 }
+
+.step-summary button {
+  margin-inline-start: auto;
+  color: var(--vscode-textLink-foreground, LinkText);
+  padding: 1px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.step-summary pre {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-height: 1.6em;
+  background: none;
+}
