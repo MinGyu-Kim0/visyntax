@@ -11,7 +11,7 @@ function Controls({ playback, position }: { playback: Playback; position: string
   const controls = useControlFocus(() => sliderRef.current);
   const [onTimeline, setOnTimeline] = useState(false);
   return (
-    <div className="playback-controls" ref={controls}>
+    <div className="playback-controls" {...controls}>
       <div className="transport">
         <button disabled={seq === 0} onClick={() => seek(seq - 1)}>
           <svg viewBox="0 0 16 16" aria-hidden="true">

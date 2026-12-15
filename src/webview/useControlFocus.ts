@@ -1,13 +1,25 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type FocusEvent } from "react";
 
 export function useControlFocus(fallback: (group: HTMLDivElement) => HTMLElement | null) {
   const ref = useRef<HTMLDivElement>(null);
+  const focused = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const group = ref.current;
-    // 비활성화된 조작부의 초점만 이어 간다. 편집기에서 입력 중인 경우는 제외한다.
-    if (!group || !document.hasFocus()) return;
-    const focused = document.activeElement;
-    if (focused?.matches(":disabled") && group.contains(focused)) fallback(group)?.focus();
+    const control = focused.current;
+    if (!control?.matches(":disabled")) return;
+    focused.current = null;
+    // VS Code 1.100은 버튼이 비활성화되는 순간 초점을 body로 먼저 옮긴다.
+    const active = document.activeElement;
+    if (active !== control && active !== document.body) return;
+    if (document.hasFocus() && group?.contains(control)) fallback(group)?.focus();
   });
-  return ref;
+  return {
+    ref,
+    onFocus(event: FocusEvent<HTMLDivElement>) {
+      focused.current = event.target;
+    },
+    onBlur(event: FocusEvent<HTMLDivElement>) {
+      if (!event.target.matches(":disabled")) focused.current = null;
+    },
+  };
 }

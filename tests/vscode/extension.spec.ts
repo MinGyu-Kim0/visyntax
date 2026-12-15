@@ -365,6 +365,20 @@ async function checkPlayback(page: Page, file: string, screenshot: string) {
   }
 
   await record();
+  const end = Number(await slider.getAttribute("max"));
+  for (const name of ["이전", "정지", "다음", "재생"]) {
+    const fromStart = name === "이전" || name === "정지";
+    await slider.press(fromStart ? "Home" : "End");
+    await slider.press(fromStart ? "ArrowRight" : "ArrowLeft");
+    const button = player.getByRole("button", { name, exact: true });
+    await button.press("Space");
+    await expect(slider).toHaveValue(fromStart ? "0" : String(end));
+    await expect(button).toBeDisabled();
+    await expect(slider).toBeFocused();
+    // 대상에 다시 초점을 주지 않고 실제 키 입력이 이어지는지 확인한다.
+    await page.keyboard.press(fromStart ? "ArrowRight" : "ArrowLeft");
+    await expect(slider).toHaveValue(fromStart ? "1" : String(end - 1));
+  }
   for (const id of [3, 4]) {
     await calls.nth(id - 1).click();
     await expect(current).toContainText(new RegExp("현재.*#" + id + ".*double"));

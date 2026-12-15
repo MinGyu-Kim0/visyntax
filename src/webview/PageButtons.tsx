@@ -13,7 +13,7 @@ export function PageButtons({ title, playing, start, size, total, onChange }: Pa
   const group = useControlFocus((el) => el.querySelector<HTMLButtonElement>("button:enabled"));
   if (total <= size) return null;
   return (
-    <div className="pages" ref={group} role="group" aria-label={title + " 묶음"}>
+    <div className="pages" {...group} role="group" aria-label={title + " 묶음"}>
       <button disabled={start === 0} onClick={() => onChange(start - size)}>
         이전 {size}개
       </button>
