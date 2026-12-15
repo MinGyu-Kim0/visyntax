@@ -10,8 +10,18 @@ interface Props extends FlowControls {
   status: string;
 }
 
-function Nest({ flow, links }: { flow: DecoratorFlow; links: SourceLinks }) {
+function Nest({
+  flow,
+  links,
+  complete,
+}: {
+  flow: DecoratorFlow;
+  links: SourceLinks;
+  complete: boolean;
+}) {
   const { target, layers } = flow;
+  const count =
+    flow.originalCount > 0 || (complete && !flow.uncertain) ? flow.originalCount : undefined;
   const wrappers = new Map(flow.applications.map((a) => [a.layer, a.returned]));
   function tag(layer: typeof target) {
     const wrapper = wrappers.get(layer);
@@ -34,11 +44,17 @@ function Nest({ flow, links }: { flow: DecoratorFlow; links: SourceLinks }) {
     <>
       {layers.slice(3).map(tag)}
       <div className="original">
-        <SourceLink node={target} links={links} title={"원본 " + target.label}>
+        <SourceLink
+          node={target}
+          links={links}
+          title={"원본 " + target.label}
+          description={count !== undefined ? "원본 진입 " + count + "회" : undefined}
+        >
           <span>원본</span>{" "}
           <code>
             <bdi>{target.label}</bdi>
           </code>
+          {count !== undefined && <strong> · {count}회</strong>}
         </SourceLink>
       </div>
     </>
@@ -85,7 +101,14 @@ export function DecoratorView({ flows, links, status, ...controls }: Props) {
       </header>
       {flows.map((flow) => (
         <div className="decorated" key={flow.target.nodeId}>
-          <Nest flow={flow} links={links} />
+          <Nest
+            flow={flow}
+            links={links}
+            complete={!!controls.playback.timeline && controls.playback.complete}
+          />
+          {flow.uncertain && (
+            <p>래퍼 연결 확인 불가 · 실행 기록에서 관측한 함수 이름을 확인하세요.</p>
+          )}
           <Flow flow={flow} {...controls} />
         </div>
       ))}

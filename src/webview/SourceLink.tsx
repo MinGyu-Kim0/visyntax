@@ -12,10 +12,11 @@ interface LinkProps {
   links: SourceLinks;
   node: StructureNode;
   title: string;
+  description?: string | undefined;
   children: ReactNode;
 }
 
-export function SourceLink({ links, node, title, children }: LinkProps) {
+export function SourceLink({ links, node, title, description, children }: LinkProps) {
   const declaration = node.kind !== "call" && node.kind !== "decorator";
   const place =
     node.line + 1 + "행" + (node.character !== undefined ? " " + (node.character + 1) + "열" : "");
@@ -27,7 +28,9 @@ export function SourceLink({ links, node, title, children }: LinkProps) {
       aria-label={title + " · " + place}
       aria-current={selected ? "location" : undefined}
       data-current={current || undefined}
-      aria-description={current ? "현재 실행 위치" : undefined}
+      aria-description={
+        [current && "현재 실행 위치", description].filter(Boolean).join(" · ") || undefined
+      }
       onClick={() => links.select(node.nodeId, declaration ? "selectDeclaration" : "selectNode")}
     >
       <span>{children}</span>

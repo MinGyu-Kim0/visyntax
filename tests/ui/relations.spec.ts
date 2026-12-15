@@ -146,3 +146,62 @@ test("separates application and call order and opens the chosen stack without a 
     run.stdout,
   );
 });
+
+for (const [title, change, count, hasWrapper] of [
+  ["no invocation", ["print(double(3))", ""], 0, false],
+  ["skip", ["value = fn(n)", "value = 0"], 0, true],
+  ["repeat", ["value = fn(n)", "value = fn(n) + fn(n)"], 2, true],
+] as const) {
+  test("reports original entries separately from wrapper calls for " + title, async ({ page }) => {
+    const run = await showExample(page, decoratorExample.replace(change[0], change[1]));
+    const view = page.getByRole("region", { name: "데코레이터" });
+    const target = view.getByRole("button", { name: "원본 double · 25행" });
+    await expect(target).toContainText(count + "회");
+    await expect(target).toHaveAccessibleDescription(new RegExp("원본 진입 " + count + "회"));
+    const flow = view.getByRole("list", { name: "호출할 때" });
+    await expect(flow).toHaveCount(hasWrapper ? 1 : 0);
+    const original = flow.getByRole("button", { name: /원본 double/ });
+    await expect(original).toHaveCount(2 * count);
+    const calls = run.events
+      .filter((e) => e.kind === "call" && e.name === "double")
+      .map((e) => e.callId);
+    const observed = run.events.filter(
+      (e) => calls.includes(e.callId) && (e.kind === "call" || e.kind === "return"),
+    );
+    for (const [i, step] of observed.entries()) {
+      await original.nth(i).click();
+      await expect(page.getByRole("slider")).toHaveValue(String(step.seq));
+      await expect(page.locator(".step-summary")).toContainText("#" + step.callId + " double");
+      await page.getByRole("tab", { name: "구조" }).click();
+    }
+  });
+}
+
+test("does not report zero for a partial, uncertain or stale recording", async ({ page }) => {
+  const run = await showExample(page, decoratorExample);
+  const view = page.getByRole("region", { name: "데코레이터" });
+  const end = run.events.findIndex((e) => e.kind === "call" && e.name === "double");
+  await send(page, {
+    ...idle,
+    requestId: 2,
+    record: { ...run, runId: 2, events: run.events.slice(0, end), outcome: { status: "timeout" } },
+  });
+  await expect(view).toContainText("여기까지 관측");
+  await expect(view).not.toContainText("0회");
+  await expect(view.getByRole("list", { name: "호출할 때" }).getByRole("button")).toHaveText([
+    /A 진입/,
+    /B 진입/,
+  ]);
+  await send(page, { ...idle, requestId: 3, record: { ...run, runId: 3, stale: true } });
+  await expect(view).toContainText("오래된 기록");
+  await expect(view.getByRole("list")).toHaveCount(0);
+  await expect(view).not.toContainText("1회");
+  await page.reload();
+  await showExample(
+    page,
+    "def factory():\n    def tag(f): return f\n    return tag\n@factory()\ndef f(): pass\n",
+  );
+  await expect(view).toContainText("확인 불가");
+  await expect(view).not.toContainText("0회");
+  await expect(view.getByRole("list")).toHaveCount(0);
+});

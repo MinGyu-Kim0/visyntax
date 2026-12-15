@@ -59,6 +59,7 @@ export function usePlayback(
   const player = useMemo(() => createPlayer(total), [run?.runId, total]);
   const state = useSyncExternalStore(player.subscribe, player.read);
   const stale = run?.stale ?? false;
+  const complete = run?.outcome.status === "complete";
   const linkedRun = cursorId && !recording?.active && !stale ? run?.runId : undefined;
   const resolve = linkedRun ? definitions?.resolve : undefined;
   const timeline = useMemo(
@@ -86,6 +87,7 @@ export function usePlayback(
       sliderRef,
       ...state,
       stale,
+      complete,
       calls: timeline.calls,
       timeline: linkedRun ? timeline : undefined,
       step,
@@ -95,7 +97,7 @@ export function usePlayback(
         if (linkedRun) requestStep("selectStep", linkedRun, state.seq);
       },
     }),
-    [player, state, timeline, stale, step, code, requestStep, linkedRun],
+    [player, state, timeline, stale, complete, step, code, requestStep, linkedRun],
   );
 }
 
