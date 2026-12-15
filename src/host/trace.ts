@@ -31,7 +31,7 @@ export class TraceReader {
       this.events.push(event);
     } else {
       const { end } = message;
-      if (end.status === "complete" && !this.order.complete) return false;
+      if (!this.order.canEnd(end.status)) return false;
       if (end.status === "exception" && end.line !== null && end.line >= this.lineCount)
         return false;
       this.end = end;

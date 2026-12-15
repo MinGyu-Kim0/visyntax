@@ -39,6 +39,8 @@ it("checks availability, pending confirmation and in-progress status", () => {
     expect(readRecording(update)).toEqual(update);
   }
   expect(readRecording({ ...idle, record })).toEqual({ ...idle, record });
+  const pending = { ...idle, record: { ...record, outcome: { status: "pendingFinalizers" } } };
+  expect(readRecording(pending)).toEqual(pending);
 });
 
 it("allows partial calls and stale data without a path, source or approval token", () => {
@@ -76,6 +78,7 @@ it.each([
   { ...idle, record: { ...record, outcome: { status: "exception" } } },
   { ...idle, record: { ...record, events: [] } },
   { ...idle, record: { ...record, events: [root] } },
+  { ...idle, record: { ...record, outcome: { status: "pendingFinalizers" }, events: [root] } },
   { ...idle, record: { ...record, events: [root, { ...exit, seq: 3 }] } },
   { ...idle, record: { ...record, events: [root, { ...exit, callId: 2 }] } },
   { ...idle, record: { ...record, stderr: "x".repeat(1024 * 1024) } },

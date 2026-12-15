@@ -87,6 +87,17 @@ it("tracks calls after the module returns with no fabricated parent", () => {
   expect(reader.accept(end)).toBe(true);
 });
 
+it("reports pending finalizers only after the observed frames have returned", () => {
+  const reader = new TraceReader(9, 3);
+  const pending = { ...header, end: { status: "pendingFinalizers" } };
+  expect(reader.accept(pending)).toBe(false);
+  expect(reader.accept(packet(root))).toBe(true);
+  expect(reader.accept(pending)).toBe(false);
+  expect(reader.accept(packet({ ...last, seq: 2 }))).toBe(true);
+  expect(reader.accept(pending)).toBe(true);
+  expect(reader.end).toEqual(pending.end);
+});
+
 it("distinguishes a compile failure from a false empty success", () => {
   expect(new TraceReader(9, 3).accept(end)).toBe(false);
   expect(

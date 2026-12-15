@@ -548,6 +548,7 @@ test("recording result distinguishes the last observed step and the origin of fa
     ["invalidTrace", "잘못된 기록"],
     ["failed", "프로세스"],
     ["interrupted", "추적이 끊"],
+    ["pendingFinalizers", "__del__"],
     ["noInterpreter", "CPython"],
     ["exception", "ZeroDivisionError · 2행"],
   ] as const) {

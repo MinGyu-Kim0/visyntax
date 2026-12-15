@@ -20,6 +20,7 @@ export const traceEvent = v.variant("kind", [
 
 export const traceEnd = v.variant("status", [
   v.strictObject({ status: v.literal("complete") }),
+  v.strictObject({ status: v.literal("pendingFinalizers") }),
   v.strictObject({ status: v.literal("exception"), name, line }),
   v.strictObject({ status: v.literal("interrupted") }),
 ]);
@@ -32,7 +33,8 @@ export class TraceOrder {
   private calls = 0;
   private seq = 0;
 
-  get complete() {
+  canEnd(status: string) {
+    if (status !== "complete" && status !== "pendingFinalizers") return true;
     return this.calls > 0 && this.stack.length === 0;
   }
 

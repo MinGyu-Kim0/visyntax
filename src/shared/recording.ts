@@ -34,10 +34,7 @@ const recorded = v.pipe(
   v.check(({ events, outcome, stdout, stderr }) => {
     if (stdout.length + stderr.length > maxOutputBytes) return false;
     const order = new TraceOrder();
-    return (
-      events.every((event) => order.append(event)) &&
-      (outcome.status !== "complete" || order.complete)
-    );
+    return events.every((event) => order.append(event)) && order.canEnd(outcome.status);
   }),
 );
 const message = v.strictObject({
