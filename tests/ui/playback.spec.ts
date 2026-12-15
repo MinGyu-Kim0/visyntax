@@ -93,6 +93,41 @@ async function freezeTime(page: Page) {
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
 }
 
+for (const [name, start, end] of [
+  ["이전", 1, 0],
+  ["정지", 8, 0],
+  ["다음", 11, 12],
+  ["재생", 11, 12],
+] as const) {
+  test("returns keyboard focus to the timeline at the boundary for " + name, async ({ page }) => {
+    const player = await openRecording(page);
+    const slider = player.getByRole("slider");
+    await freezeTime(page);
+    await seek(page, start);
+    const button = player.getByRole("button", { name, exact: true });
+    await button.press("Space");
+    if (name === "재생") await page.clock.runFor(1000);
+    await expect(slider).toHaveValue(String(end));
+    await expect(button).toBeDisabled();
+    await expect(slider).toBeFocused();
+    await page.keyboard.press(end === 0 ? "ArrowRight" : "ArrowLeft");
+    await expect(slider).toHaveValue(end === 0 ? "1" : "11");
+    await expectNoExecution(page);
+  });
+}
+
+test("finishing playback leaves focus on a different control", async ({ page }) => {
+  const player = await openRecording(page);
+  await freezeTime(page);
+  await seek(page, 11);
+  await player.getByRole("button", { name: "재생", exact: true }).press("Enter");
+  const speed = player.getByRole("combobox", { name: "배속" });
+  await speed.focus();
+  await page.clock.runFor(1000);
+  await expect(player.getByRole("slider")).toHaveValue("12");
+  await expect(speed).toBeFocused();
+});
+
 test("playback changes cadence without skipping, pauses, stops and finishes once", async ({
   page,
 }) => {
@@ -378,6 +413,37 @@ for (const theme of ["light", "dark", "high-contrast"]) {
   );
 }
 
+test("the focused timeline identifies the current call even before a live update", async ({
+  page,
+}) => {
+  const player = await openRecording(page);
+  const slider = player.getByRole("slider", { name: "재생 단계" });
+  const status = player.getByRole("status", { name: "재생 위치 안내" });
+  await slider.focus();
+  for (const [seq, context] of [
+    [5, "1행 · double #3 · 호출 깊이 3"],
+    [6, "5행 · total #2 · 호출 깊이 2"],
+    [8, "1행 · double #4 · 호출 깊이 3"],
+    [9, "6행 · total #2 · 호출 깊이 2"],
+  ] as const) {
+    await seek(page, seq);
+    const expected = "12단계 중 " + seq + "단계 · " + context;
+    await expect(slider).toHaveAttribute("aria-valuetext", expected);
+    await expect(status).toHaveText(expected);
+    await expect(status).toHaveAttribute("aria-live", "off");
+  }
+  await send(page, { ...idle, requestId: 2, record: { ...recorded, stale: true } });
+  await slider.press("ArrowLeft");
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    "오래된 기록 · 12단계 중 8단계 · 1행 · double #4 · 호출 깊이 3",
+  );
+  await player.getByRole("button", { name: "이전", exact: true }).press("Enter");
+  await expect(status).toHaveAttribute("aria-live", "polite");
+  await expect(status).toHaveText("오래된 기록 · 12단계 중 7단계 · 6행 · total #2 · 호출 깊이 2");
+  await expectNoExecution(page);
+});
+
 test("playback announces the current frame and depth on pause without reading each tick", async ({
   page,
 }) => {
@@ -393,10 +459,15 @@ test("playback announces the current frame and depth on pause without reading ea
   await player.getByRole("button", { name: "재생", exact: true }).click();
   await page.clock.runFor(2000);
   await expect(status).toBeEmpty();
+  await expect(slider).toHaveAttribute("aria-valuetext", "자동 재생 중");
   await page.clock.runFor(2000);
   await expect(status).toBeEmpty();
   await player.getByRole("button", { name: "일시정지" }).click();
   await expect(status).toContainText(/9단계.*6행.*total.*깊이 2/);
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    "12단계 중 9단계 · 6행 · total #2 · 호출 깊이 2",
+  );
   await slider.press("End");
   await expect(status).toContainText(/12단계.*깊이 0/);
   await slider.press("Home");
@@ -432,10 +503,14 @@ test("playback bounds the visible stack while keeping current and root frames at
   await expand.press("Enter");
   await expect(expand).toHaveAttribute("aria-expanded", "true");
   const middle = stack.getByRole("list", { name: "대기 호출" });
+  await expect(stack.getByRole("group", { name: "대기 호출 묶음" })).toContainText("1–10 / 9,995");
   await expect(middle.getByRole("listitem")).toHaveCount(10);
   await expect(middle.getByRole("listitem").first()).toContainText("#9996");
   await stack.getByRole("button", { name: "다음 10개" }).click();
   await expect(middle.getByRole("listitem").first()).toContainText("#9986");
+  await stack.getByRole("button", { name: "이전 10개" }).press("Enter");
+  await expect(stack.getByRole("button", { name: "다음 10개" })).toBeFocused();
+  await expect(middle.getByRole("listitem").first()).toContainText("#9996");
   await expand.click();
   await expect(middle).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -471,19 +546,32 @@ test("playback follows the chosen step across pages without interrupting keyboar
   await freezeTime(page);
   await slider.press("End");
   await expect(selected).toContainText(/#61.*121단계/);
+  await expect(page.getByRole("group", { name: "관측한 호출 묶음" })).toContainText("51–61 / 61");
+  const previous = page.getByRole("button", { name: "이전 50개" });
+  const next = page.getByRole("button", { name: "다음 50개" });
+  await previous.press("Enter");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(previous).toBeFocused();
+  await expect(selected).toContainText(/#61.*121단계/);
   await all.check();
   await expect(selected).toContainText("121단계");
-  await page.getByRole("button", { name: "이전 50개" }).click();
+  await previous.click();
   const rows = page.getByRole("list", { name: "관측한 단계" }).getByRole("button");
   await expect(rows.first()).toContainText("51단계");
   await expect(slider).toHaveValue("121");
   await rows.last().click();
   await expect(slider).toHaveValue("100");
+  const range = page.getByRole("group", { name: "관측한 단계 묶음" }).getByRole("status");
+  await expect(range).toHaveAttribute("aria-live", "polite");
   await player.getByRole("button", { name: "재생", exact: true }).click();
   await page.clock.runFor(1000);
   await expect(selected).toContainText("101단계");
+  await expect(range).toHaveText("101–121 / 121");
+  await expect(range).toHaveAttribute("aria-live", "off");
   await expect(rows.first()).toHaveAttribute("aria-current", "step");
   await rows.first().focus();
+  await expect(range).toHaveAttribute("aria-live", "polite");
   await page.keyboard.press("ArrowDown");
   await page.clock.runFor(3000);
   await expect(rows.nth(1)).toBeFocused();

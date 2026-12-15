@@ -1,13 +1,17 @@
+import { useState } from "react";
 import { CallStack } from "./CallStack";
 import { speeds } from "./player";
 import { callName, describeEvent } from "./traceLabels";
+import { useControlFocus } from "./useControlFocus";
 import type { Playback } from "./usePlayback";
 
-function Controls({ playback }: { playback: Playback }) {
-  const { player, seq, playing, speed } = playback;
+function Controls({ playback, position }: { playback: Playback; position: string }) {
+  const { player, seq, playing, speed, stale, sliderRef } = playback;
   const { total, seek } = player;
+  const controls = useControlFocus(() => sliderRef.current);
+  const [onTimeline, setOnTimeline] = useState(false);
   return (
-    <div className="playback-controls">
+    <div className="playback-controls" {...controls}>
       <div className="transport">
         <button disabled={seq === 0} onClick={() => seek(seq - 1)}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -17,7 +21,7 @@ function Controls({ playback }: { playback: Playback }) {
         </button>
         <button
           className="select"
-          disabled={playback.stale || seq === total}
+          disabled={stale || seq === total}
           onClick={playing ? player.pause : player.play}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -41,7 +45,7 @@ function Controls({ playback }: { playback: Playback }) {
       <label className="speed">
         배속
         <select
-          disabled={playback.stale}
+          disabled={stale}
           value={speed}
           onChange={(event) => {
             const next = speeds.find((value) => value === Number(event.currentTarget.value));
@@ -57,24 +61,35 @@ function Controls({ playback }: { playback: Playback }) {
       </label>
       <input
         className="timeline"
-        ref={playback.sliderRef}
+        ref={sliderRef}
         type="range"
         aria-label="재생 단계"
-        aria-valuetext={`${total}단계 중 ${seq}단계`}
+        aria-valuetext={playing ? "자동 재생 중" : position}
         min={0}
         max={total}
         value={seq}
+        onFocus={() => setOnTimeline(true)}
+        onBlur={() => setOnTimeline(false)}
         onChange={(event) => seek(event.currentTarget.valueAsNumber)}
       />
       <span className="step-count">
         {seq} / {total}단계
       </span>
+      <div
+        className="visually-hidden"
+        role="status"
+        aria-label="재생 위치 안내"
+        aria-live={onTimeline ? "off" : "polite"}
+        aria-atomic="true"
+      >
+        {!playing && position}
+      </div>
     </div>
   );
 }
 
 export function PlaybackView({ playback }: { playback: Playback }) {
-  const { step, seq, playing, stale } = playback;
+  const { step, seq, stale } = playback;
   const { frame, line } = step;
   const lineLabel = line === null ? null : line + 1 + "행";
   const announcement = [
@@ -88,16 +103,7 @@ export function PlaybackView({ playback }: { playback: Playback }) {
     .join(" · ");
   return (
     <section className="playback" aria-label="기록 재생">
-      <Controls playback={playback} />
-      <div
-        className="visually-hidden"
-        role="status"
-        aria-label="재생 위치 안내"
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        {!playing && announcement}
-      </div>
+      <Controls playback={playback} position={announcement} />
       <div className="step-summary">
         {lineLabel && (
           <strong>

@@ -6,7 +6,7 @@ Visyntax는 프로그래밍을 처음 배우는 사람이 **자신이 작성한 
 
 An interactive VS Code extension that visualizes code structure, relationships, and execution flow to make programming easier to understand.
 
-> **현재 구현 · M5** — 직접 쓴 Python 코드에서 함수를 감싸는 순서와 부모·자식 메서드의 관계를 살펴보세요. 한 번 실행한 기록으로 실제 호출과 복귀를 앞뒤로 따라갈 수 있습니다. 프로그램은 **실행 및 기록**을 누르고 직접 승인할 때만 실행됩니다.
+> **현재 구현 · M6** — 직접 쓴 Python 코드에서 두 번 부른 함수가 각각 어디로 돌아오는지, 데코레이터와 부모·자식 메서드가 어떤 순서로 실행되는지 키보드로 따라가 보세요. 프로그램은 **실행 및 기록**을 누르고 직접 승인할 때만 실행됩니다.
 
 ## 현재 줄 확인하기
 
@@ -25,6 +25,8 @@ An interactive VS Code extension that visualizes code structure, relationships, 
 2. 편집기 6행의 `double(n + 1)` 안으로 커서를 옮깁니다. 패널에서 **선택**이 붙은 항목을 누르면 호출식 13자만 선택됩니다. 5행의 `double(n)`은 별도 항목입니다.
 3. 호출 아래에서 **정의로 이동**을 누르면 1행이 선택됩니다. **함수 double** 항목을 누르면 본문까지 선택됩니다. 한 파일 안에서 이름으로 찾은 정의는 후보로 표시하며, 여러 개면 행 번호로 구분합니다.
 4. 키보드로는 Tab으로 목록에 들어가고 위아래 방향키나 Home·End로 이동합니다. Enter로 항목을 선택하세요. 선택한 호출에 후보가 있으면 Tab으로 이동 버튼에 접근할 수 있습니다.
+
+Linux에서 편집기가 왼쪽, Visyntax가 오른쪽 두 번째 그룹에 있으면 기본 단축키 Ctrl+2로 패널에 돌아올 수 있습니다. 예를 들어 목록에서 6행의 호출을 Enter로 선택한 뒤 Ctrl+2, Tab, Enter를 차례로 누르면 첫 줄의 선언으로 이동합니다.
 
 괄호를 빠뜨리면 구조 대신 오류 위치와 수정 방법이 나타납니다. **오류 위치로 이동**을 눌러 고치면 저장하기 전에도 구조가 복원됩니다. 한 파일의 분석 한도는 UTF-8 기준 1 MiB, 구조 항목 2,000개, 분석 프로세스 3초입니다. 여러 파일을 따라가거나 `obj.method()`처럼 실행 중에 대상이 결정되는 호출의 정의를 확정하지 않습니다.
 
@@ -54,6 +56,10 @@ An interactive VS Code extension that visualizes code structure, relationships, 
 | 원하는 단계 | 타임라인을 끌거나 방향키로 한 단계씩 이동합니다. Home과 End는 처음과 끝으로 갑니다. **모든 단계**를 켜면 목록에서 반환과 예외도 고를 수 있습니다. |
 | 실행 순서 | **재생**을 누르고 배속을 0.5×, 1×, 2× 중에서 고릅니다. **일시정지**는 위치를 유지하고 **정지**는 0단계로 돌아갑니다. |
 | 코드와 호출의 관계 | 자동 강조는 편집기의 선택을 유지합니다. **현재 단계로 이동**을 누르면 해당 줄 전체가 선택됩니다. **구조** 탭에서는 연결할 수 있는 정의에 **현재**가 붙습니다. |
+
+**키보드로 계속 탐색하기** · 처음이나 끝에 도달해 방금 사용한 재생 버튼이 비활성화되면 초점이 타임라인으로 옮겨집니다. 바로 방향키를 눌러 반대쪽으로 한 단계 이동해 보세요. 긴 목록의 첫 묶음이나 마지막 묶음에서는 반대 방향의 이동 버튼으로 초점이 이어집니다.
+
+화면 읽기 도구를 사용하면 타임라인에서 멈춘 위치의 단계, 행, 함수, 호출 번호와 깊이를 확인할 수 있습니다. 예를 들어 두 번째 `double`에 들어가면 `double #4 · 호출 깊이 3`, 돌아오면 `total #2 · 호출 깊이 2`로 바뀝니다.
 
 실행 도중이나 완료 후 파일을 편집하거나 다른 파일로 전환하면 **오래된 기록**으로 표시됩니다. 이전 단계와 출력은 패널에서 계속 읽을 수 있습니다. 자동 재생과 편집기 연결을 다시 사용하려면 파일을 저장하고 새 실행을 승인하세요.
 
@@ -120,7 +126,24 @@ Ubuntu 24.04에서 Node.js 24.23.0과 [`package.json`](package.json)의 pnpm 버
 | 현재 프로필에 설치 | `code --install-extension ./visyntax.vsix` |
 | 현재 프로필에서 제거 | `code --uninstall-extension MinGyu-Kim0.visyntax` |
 
-자동 검사인 `test:vsix`는 별도 임시 프로필에서 설치부터 제거까지 수행합니다.
+`corepack pnpm test:vsix`는 별도 임시 프로필에서 설치부터 제거까지 자동으로 검사합니다. 패키지의 Python 파일 두 개와 Host, Webview의 JavaScript·CSS 파일을 빌드 결과와 대조합니다.
+
+Ubuntu에서 평소 쓰는 설정과 확장을 유지한 채 직접 확인하려면 저장소 루트에서 다음 명령을 실행하세요. 빈 폴더에 사용자 데이터와 확장을 따로 둡니다.
+
+```sh
+profile=$(mktemp -d)
+code --user-data-dir "$profile/data" --extensions-dir "$profile/extensions" --install-extension ./visyntax.vsix
+code --user-data-dir "$profile/data" --extensions-dir "$profile/extensions" --list-extensions --show-versions
+```
+
+목록에 `mingyu-kim0.visyntax@0.1.0`이 보이면 같은 터미널에서 `code --user-data-dir "$profile/data" --extensions-dir "$profile/extensions"`로 새 창을 엽니다. [아래 예제](#python-mvp에서-살펴볼-실행-순서)를 저장하고 두 호출과 복귀를 확인하세요. 창을 닫은 뒤 같은 터미널에서 제거하고 목록에서 사라졌는지 확인합니다.
+
+```sh
+code --user-data-dir "$profile/data" --extensions-dir "$profile/extensions" --uninstall-extension MinGyu-Kim0.visyntax
+code --user-data-dir "$profile/data" --extensions-dir "$profile/extensions" --list-extensions
+```
+
+로컬 설치는 Ubuntu 24.04 x64, VS Code 1.100.0과 1.150.0, CPython 3.12.3에서 확인했습니다. 다른 운영체제에서는 [중단 처리](docs/ARCHITECTURE.md#실행-및-기록)와 설치 동작을 확인하지 않았습니다.
 
 ## Python MVP에서 살펴볼 실행 순서
 
@@ -147,7 +170,8 @@ print(total(3))
 - 한 파일에서 이름으로 쓴 단순 함수 데코레이터와 단일 상속을 중심으로 설명합니다. 복잡한 팩터리, 다중 상속의 메서드 탐색 순서, 두 변수가 같은 객체를 가리키는지까지 판정하지 않습니다.
 - 저장한 파일의 주 스레드에서 동기식 코드만 관측합니다. 파일 본문이 끝난 뒤 실행되는 `atexit` 함수도 호출 목록에 표시됩니다. 자식 프로세스의 호출은 추적하지 않습니다.
 - 인터프리터가 종료될 때 실행하는 `__del__`은 기록이 끝난 뒤에 출력을 남길 수 있습니다. 이런 객체가 남아 있는 것을 확인하면 **부분 기록**으로 표시합니다. 정리 순서를 보려면 함수나 `with` 문에서 명시적으로 정리하세요.
-- 표준 입력은 닫혀 있으며 `-I -S`로 시작하므로 평소 터미널에서 쓰는 환경 변수 기반 모듈 경로나 설치 패키지가 보이지 않을 수 있습니다. Linux에서는 프로그램이 끝나면 같은 프로세스 그룹에 남은 자식도 중단합니다.
+- 표준 입력은 닫혀 있으며 `-I -S`로 시작하므로 평소 터미널에서 쓰는 환경 변수 기반 모듈 경로나 설치 패키지가 보이지 않을 수 있습니다.
+- Linux에서는 프로그램이 끝나면 같은 프로세스 그룹에 남은 자식도 중단합니다. 다른 그룹이나 세션으로 분리된 프로세스는 계속 실행될 수 있습니다. Windows의 중단 대상은 직접 시작한 프로세스입니다.
 
 ## 문서 안내
 

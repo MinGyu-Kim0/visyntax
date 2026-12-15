@@ -150,15 +150,38 @@ print(total(3))
 open(__file__ + ".ran", "w").close()
 `;
 
+async function clickPanelLink(panel: Locator, editor: Locator, link: Locator) {
+  await panel.click();
+  await expect(editor).toHaveCount(0);
+  // VS Code 1.100과 1.150은 250ms마다 Webview 초점 변화를 확인한다.
+  // 전환 중 보낸 알림이 편집기의 선택 정보를 가리지 않도록 초점이 한 주기 유지된 뒤 한 번만 누른다.
+  const focusLink = async () => {
+    await link.focus();
+    return link.evaluate(async (button) => {
+      const start = performance.now();
+      while (document.hasFocus() && document.activeElement === button) {
+        if (performance.now() - start >= 250) return true;
+        await new Promise<number>(requestAnimationFrame);
+      }
+      return false;
+    });
+  };
+  await expect.poll(focusLink).toBe(true);
+  await expect(link).toBeFocused();
+  await link.click();
+  await expect(editor).toBeVisible();
+}
+
 async function checkStructure(page: Page, file: string, screenshot: string) {
-  const { view, fileTab } = await openPanel(page);
+  const { view, panel, fileTab } = await openPanel(page);
   const status = page.locator('[id="status.editor.selection"]');
   const definition = view.getByRole("button", { name: "함수 double · 1행" });
+  const total = view.getByRole("button", { name: "함수 total · 4행" });
   const first = view.getByRole("button", { name: "호출 double(n) · 5행" });
   const second = view.getByRole("button", { name: "호출 double(n + 1) · 6행" });
   await expect(definition).toBeVisible();
-  await expect(view.getByRole("button", { name: "함수 total · 4행" })).toBeVisible();
-  await first.click();
+  await expect(total).toBeVisible();
+  await clickPanelLink(panel, page.locator(".monaco-editor.focused"), first);
   await expect(status).toContainText("Ln 5, Col 22 (9 selected)");
   await expect(first).toHaveAttribute("aria-current", "location");
   await page.keyboard.press("ArrowLeft");
@@ -173,6 +196,29 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await jump.click();
   await expect(status).toContainText("Ln 1, Col 15 (14 selected)");
   await expect(definition).toHaveAttribute("aria-current", "location");
+
+  await view.getByRole("tab", { name: "구조" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(view.getByRole("button", { name: "편집기에서 1행 선택" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(definition).toBeFocused();
+  for (const node of [total, first, second]) {
+    await page.keyboard.press("ArrowDown");
+    await expect(node).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  await expect(status).toContainText("Ln 6, Col 27 (13 selected)");
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await expect(page.locator(".monaco-editor.focused")).toBeVisible();
+  // 옆 편집기 그룹으로 돌아간 뒤 Tab을 누르면 선택한 호출의 정의 후보로 이어진다.
+  await page.keyboard.press("ControlOrMeta+2");
+  await expect.poll(() => second.evaluate(() => document.hasFocus())).toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(jump).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(status).toContainText("Ln 1, Col 15 (14 selected)");
+  await expect(definition).toHaveAttribute("aria-current", "location");
+
   await definition.click();
   await expect(status).toContainText("Ln 2, Col 17 (31 selected)");
   await page.keyboard.press("ArrowLeft");
@@ -196,6 +242,14 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await expect(view.getByRole("button", { name: "실행 및 기록" })).toBeEnabled();
   await expect(added).toBeVisible();
   await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
+
+  await approveRun(page, view.getByRole("button", { name: "실행 및 기록" }));
+  await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  const calls = view.getByRole("list", { name: "관측한 호출" });
+  await expect(calls.getByRole("button", { name: /double/ })).toHaveCount(3);
+  const output = view.getByRole("region", { name: "표준 출력" }).locator("pre");
+  expect(await output.textContent()).toBe("14\n");
+  expect(await readFile(file + ".ran", "utf8")).toBe("");
 }
 
 const unicodeExample =
@@ -304,6 +358,56 @@ async function checkRecording(page: Page, file: string, screenshot: string) {
   expect(await readFile(marker, "utf8")).toBe("run\nrun\nrun\n");
 }
 
+const divideExample = 'print("before")\nprint(14 // 0)\n';
+
+async function checkRecovery(page: Page, file: string) {
+  const { view, fileTab } = await openPanel(page);
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const partial = view.getByRole("heading", { name: "부분 기록" });
+  const stale = view.getByText("오래된 기록", { exact: true });
+  const output = view.getByRole("region", { name: "표준 출력" });
+  const error = view.getByRole("region", { name: "표준 오류" });
+  async function editAndRecord(source: string) {
+    await fileTab.click();
+    await expect(page.locator(".monaco-editor.focused")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(source);
+    await expect(stale).toBeVisible();
+    await expect(run).toBeDisabled();
+    await saveEdit(page, fileTab, file, source);
+    await expect(run).toBeEnabled();
+    await expect(stale).toBeVisible();
+    await approveRun(page, run);
+    await expect(stale).toHaveCount(0);
+  }
+  async function expectRecovery(expected: string) {
+    await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+    await expect(partial).toHaveCount(0);
+    expect(await output.locator("pre").textContent()).toBe(expected);
+    await expect(error).toContainText("출력 없음");
+  }
+
+  await approveRun(page, run);
+  await expect(partial).toBeVisible();
+  await expect(view.getByText("ZeroDivisionError · 2행", { exact: true })).toBeVisible();
+  await expect(view.getByText(/표준 오류를 확인하고 코드를 수정/)).toBeVisible();
+  await expect(view.getByText(/여기까지 관측.*2행/)).toBeVisible();
+  expect(await output.locator("pre").textContent()).toBe("before\n");
+  await expect(error).toContainText("ZeroDivisionError");
+  await editAndRecord(divideExample.replace("// 0", "// 1"));
+  await expectRecovery("before\n14\n");
+
+  await editAndRecord("while True:\n    pass\n");
+  await expect(partial).toBeVisible();
+  await expect(view.getByText(/이벤트 10,000개.*반복 횟수를 줄여/)).toBeVisible();
+  await expect(view.getByText(/여기까지 관측.*10,000단계/)).toBeVisible();
+  const slider = view.getByRole("slider", { name: "재생 단계" });
+  await slider.press("End");
+  await expect(slider).toHaveValue("10000");
+  await editAndRecord("for n in range(2):\n    print(n)\n");
+  await expectRecovery("0\n1\n");
+}
+
 async function checkReplacement(page: Page, file: string) {
   const { view } = await openPanel(page);
   const run = view.getByRole("button", { name: "실행 및 기록" });
@@ -365,6 +469,20 @@ async function checkPlayback(page: Page, file: string, screenshot: string) {
   }
 
   await record();
+  const end = Number(await slider.getAttribute("max"));
+  for (const name of ["이전", "정지", "다음", "재생"]) {
+    const fromStart = name === "이전" || name === "정지";
+    await slider.press(fromStart ? "Home" : "End");
+    await slider.press(fromStart ? "ArrowRight" : "ArrowLeft");
+    const button = player.getByRole("button", { name, exact: true });
+    await button.press("Space");
+    await expect(slider).toHaveValue(fromStart ? "0" : String(end));
+    await expect(button).toBeDisabled();
+    await expect(slider).toBeFocused();
+    // 대상에 다시 초점을 주지 않고 실제 키 입력이 이어지는지 확인한다.
+    await page.keyboard.press(fromStart ? "ArrowRight" : "ArrowLeft");
+    await expect(slider).toHaveValue(fromStart ? "1" : String(end - 1));
+  }
   for (const id of [3, 4]) {
     await calls.nth(id - 1).click();
     await expect(current).toContainText(new RegExp("현재.*#" + id + ".*double"));
@@ -444,11 +562,7 @@ async function checkLinks(
   await expect(diagram).toBeVisible();
   for (const [title, selection] of selections) {
     const link = diagram.getByRole("button", { name: title, exact: true });
-    // 패널 활성화와 코드 선택이 겹치면 VS Code 1.100에서 선택 상태 표시가 사라질 수 있다.
-    await panel.click();
-    await expect(editor).toHaveCount(0);
-    await link.click();
-    await expect(editor).toBeVisible();
+    await clickPanelLink(panel, editor, link);
     await expect(status).toContainText(selection);
     await expect(link).toHaveAttribute("aria-current", "location");
   }
@@ -640,6 +754,10 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  recovery: {
+    title: "recovers from an uncaught exception and an infinite loop after new approval",
+    source: divideExample,
+  },
   classes: {
     title: "compares methods and follows both calls before and after removing super",
     source: classExample + runMarker,
@@ -694,6 +812,7 @@ for (const [mode, scenario] of [
   ["development", "interpreter"],
   ["development", "unicode"],
   ["development", "recording"],
+  ["development", "recovery"],
   ["development", "playback"],
   ["development", "decorators"],
   ["development", "classes"],
@@ -703,6 +822,7 @@ for (const [mode, scenario] of [
   ["VSIX", "line"],
   ["VSIX", "structure"],
   ["VSIX", "recording"],
+  ["VSIX", "recovery"],
   ["VSIX", "playback"],
   ["VSIX", "decorators"],
   ["VSIX", "classes"],
@@ -725,6 +845,8 @@ for (const [mode, scenario] of [
           "workbench.startupEditor": "none",
           "window.dialogStyle": "custom",
           "editor.autoClosingBrackets": "never",
+          // 여러 줄을 통째로 교체할 때 예제에 들어 있는 들여쓰기를 그대로 쓴다.
+          "editor.autoIndent": scenario === "recovery" ? "none" : undefined,
           "telemetry.telemetryLevel": "off",
           "update.mode": "none",
           "chat.disableAIFeatures": true,
@@ -773,6 +895,7 @@ for (const [mode, scenario] of [
           await checkClasses(page, file, testInfo.outputPath("classes.png"));
         else if (scenario === "playback")
           await checkPlayback(page, file, testInfo.outputPath("playback.png"));
+        else if (scenario === "recovery") await checkRecovery(page, file);
         else if (scenario === "recording")
           await checkRecording(page, file, testInfo.outputPath("recording.png"));
         else if (scenario === "structure")
