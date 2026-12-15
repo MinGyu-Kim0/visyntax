@@ -20,15 +20,14 @@ function Nest({
   count: number | undefined;
 }) {
   const { target, layers } = flow;
-  const wrappers = new Map(flow.applications.map((a) => [a.layer, a.returned]));
   function tag(layer: typeof target) {
-    const wrapper = wrappers.get(layer);
+    const wrapper = flow.wrapperDefinitions.get(layer);
     return (
       <SourceLink key={layer.nodeId} node={layer} links={links} title={layer.label}>
         <code>
           <bdi>{layer.label}</bdi>
         </code>
-        {wrapper && wrapper !== target && (
+        {wrapper && (
           <span className="wrapper">
             {" "}
             · <bdi>{wrapper.label}</bdi>

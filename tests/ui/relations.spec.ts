@@ -584,3 +584,16 @@ test("wraps long names without hiding later decorators or losing the original", 
   await expect(group.getByRole("button", { name: /진입/ })).toHaveAttribute("aria-current", "step");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test("only names the decorator that created a wrapper even when another returns it", async ({
+  page,
+}) => {
+  await showExample(
+    page,
+    "def same(fn): return fn\ndef traced(fn):\n    def wrapped(): return fn()\n    return wrapped\n@same\n@traced\ndef work(): return 4\n",
+  );
+  const diagram = page.getByRole("group", { name: "work · 7행" });
+  await expect(diagram.getByRole("button", { name: "@traced · 6행" })).toContainText("wrapped");
+  await expect(diagram.getByRole("button", { name: "@same · 5행" })).not.toContainText("wrapped");
+  await expect(diagram.getByRole("button", { name: "원본 work · 7행" })).toContainText("0회");
+});

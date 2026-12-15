@@ -17,6 +17,7 @@ export interface DecoratorFlow {
   uncertain: boolean;
   steps: FlowStep[];
   originalCount: number;
+  wrapperDefinitions: Map<StructureNode, StructureNode | null>;
   wrapperLayers: Map<number, StructureNode>;
 }
 
@@ -41,6 +42,7 @@ function findSites(index: DefinitionIndex) {
       uncertain: !!untracked,
       steps: [],
       originalCount: 0,
+      wrapperDefinitions: new Map(),
       wrapperLayers: new Map(),
     };
     flows.push(flow);
@@ -90,17 +92,38 @@ function definedInside(index: DefinitionIndex, node: StructureNode, call: Observ
   return !!call.definition && index.parents.get(node)?.nodeId === call.definition.nodeId;
 }
 
+function forwardsResult(previous: Application | undefined, current: Application) {
+  // 바깥 데코레이터가 직전 결과를 그대로 돌려주면 래퍼가 하나 더 생기지 않는다.
+  return (
+    previous &&
+    previous.call.parentCallId === current.call.parentCallId &&
+    previous.layer.line > current.layer.line &&
+    previous.returned === current.returned
+  );
+}
+
 function indexWrappers(index: DefinitionIndex, flows: DecoratorFlow[], timeline: Timeline) {
   const wrappers = new Map<string, Wrapper | null>();
   const applied = new Set<number>();
   for (const flow of flows) {
-    for (const { returned, call, layer } of flow.applications) {
+    for (const [i, application] of flow.applications.entries()) {
+      const { returned, call, layer } = application;
       applied.add(call.callId);
-      if (!returned || returned === flow.target) continue;
+      if (
+        !returned ||
+        returned === flow.target ||
+        forwardsResult(flow.applications[i - 1], application)
+      )
+        continue;
       if (!definedInside(index, returned, call)) {
         flow.uncertain = true;
         continue;
       }
+      const priorResult = flow.wrapperDefinitions.get(layer);
+      flow.wrapperDefinitions.set(
+        layer,
+        priorResult === undefined || priorResult === returned ? returned : null,
+      );
       // 같은 래퍼 코드가 여러 원본을 감쌀 수 있다. 코드 위치만으로 특정 원본에 배정하지 않는다.
       const prior = wrappers.get(returned.nodeId);
       if (prior === undefined) {

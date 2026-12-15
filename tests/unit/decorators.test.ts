@@ -177,3 +177,20 @@ it.each([
     expect(flows[0]!.uncertain).toBe(true);
   },
 );
+
+it("keeps the inner wrapper when an outer decorator returns it unchanged", async () => {
+  const { flows, run } = await example(`def same(fn): return fn
+def traced(fn):
+    def wrapped(): return fn()
+    return wrapped
+@same
+@traced
+def work(): return 4
+print(work())
+`);
+  expect(run.stdout).toBe("4\n");
+  const flow = flows[0]!;
+  expect(flow.applications.map((a) => a.call.name)).toEqual(["traced", "same"]);
+  expect(flow.uncertain).toBe(false);
+  expect(Array.from(flow.wrapperLayers.values()).map((layer) => layer.label)).toEqual(["@traced"]);
+});
