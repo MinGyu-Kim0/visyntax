@@ -33,6 +33,7 @@ class AnalysisTests(unittest.TestCase):
         response = json.loads(process.stdout)
         self.assertEqual(response["schemaVersion"], 1)
         self.assertEqual(response["requestId"], 42)
+        self.assertEqual(response.get("interpreter"), sys.executable)
         return response["result"]
 
     def test_collects_definitions_and_calls_without_running_the_file(self):

@@ -1,6 +1,6 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { pythonAnalyzer } from "../../src/host/python";
 
@@ -17,6 +17,7 @@ it("analyzes an unsaved string using isolated CPython without running its statem
   const result = await analyzer(request);
   expect(result.status).toBe("ready");
   if (result.status !== "ready") throw new Error("analysis failed");
+  expect(isAbsolute(result.interpreter ?? "")).toBe(true);
   expect(result.nodes[1]).toMatchObject({
     label: "double(3)",
     range: { start: { line: 1, character: 13 }, end: { line: 1, character: 22 } },

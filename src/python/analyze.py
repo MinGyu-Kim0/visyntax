@@ -193,6 +193,7 @@ if __name__ == "__main__":
         {
             "schemaVersion": 1,
             "requestId": request["requestId"],
+            **({"interpreter": sys.executable} if sys.implementation.name == "cpython" else {}),
             "result": analyze(request["source"]),
         },
         sys.stdout,

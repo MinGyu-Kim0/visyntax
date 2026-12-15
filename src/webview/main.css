@@ -286,3 +286,149 @@ li[data-depth="3"] {
     outline-color: Highlight;
   }
 }
+
+.file-header h1 {
+  min-width: 0;
+  flex: 1 1 9em;
+}
+.run {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+.run svg {
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
+  stroke: none;
+}
+.run:disabled {
+  color: var(--vscode-disabledForeground, GrayText);
+  background: transparent;
+  border-color: var(--line);
+  cursor: default;
+}
+.run-info:not(:empty) {
+  margin-top: 10px;
+}
+
+.result {
+  font-variant-numeric: tabular-nums;
+}
+
+.result-status {
+  color: inherit;
+  border-inline-start: 3px solid var(--vscode-editorWarning-foreground, #bc7715);
+  padding-inline-start: 11px;
+  margin-bottom: 18px;
+}
+
+.result-status[data-complete="true"] {
+  border-color: var(--vscode-testing-iconPassed, #27986c);
+}
+
+.result-status header {
+  margin-bottom: 4px;
+}
+
+.result-status header span,
+.program-output span {
+  color: var(--muted);
+  font-size: 0.92em;
+}
+.result-status p {
+  color: inherit;
+  margin: 6px 0 0;
+}
+
+.stale {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-bottom: 16px;
+  padding: 10px;
+  background: var(--vscode-editor-background, Canvas);
+  border: 1px solid var(--vscode-editorWarning-foreground, #bc7715);
+  border-radius: 4px;
+}
+.result h3 {
+  margin: 0;
+  font-size: 1em;
+  font-weight: 600;
+}
+.program-output {
+  margin-block: 12px;
+}
+.program-output pre {
+  margin: 6px 0;
+  max-height: 12em;
+  overflow: auto;
+}
+.program-output:has(span) {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.trace {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 14px;
+}
+.trace label,
+.pages {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+.trace input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.trace ol {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+}
+.trace li {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 9px 0;
+  align-items: baseline;
+}
+.trace li + li {
+  border-top: 1px solid var(--line);
+}
+.trace .call-id {
+  font-weight: 600;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--vscode-textLink-foreground, LinkText);
+}
+.trace small {
+  display: block;
+  font-size: 0.92em;
+  color: var(--muted);
+}
+.trace .position {
+  text-align: right;
+}
+.pages {
+  margin-top: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 0.92em;
+  cursor: default;
+}
+.pages button {
+  color: var(--vscode-textLink-foreground, LinkText);
+  border: 1px solid var(--line);
+  padding: 4px;
+  border-radius: 3px;
+}
+.pages button:disabled {
+  cursor: default;
+  color: var(--vscode-disabledForeground, GrayText);
+}

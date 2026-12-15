@@ -1,21 +1,26 @@
 import { _electron, expect, test, type Locator, type Page } from "@playwright/test";
 import { download, runVSCodeCommand } from "@vscode/test-electron";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { extensionWithProbe } from "./probe";
 
 async function runCommand(page: Page, name = "Visyntax: Open Visualization") {
-  await page.keyboard.press("F1");
   const command = page.locator(".quick-input-widget input");
-  await command.fill(">" + name);
-  await page
-    .locator(".quick-input-list .monaco-list-row")
-    .filter({
-      hasText: name,
-    })
-    .click({ timeout: 8000 });
+  const row = page.locator(".quick-input-list .monaco-list-row").filter({ hasText: name });
+  // 새 프로필에서 확장 명령이 늦게 등록되면 팔레트 검색만 다시 열고 선택은 한 번만 한다.
+  await expect(async () => {
+    if (await command.isVisible()) {
+      await page.keyboard.press("Escape");
+      await expect(command).toBeHidden({ timeout: 1000 });
+    }
+    await page.keyboard.press("F1");
+    await expect(command).toHaveValue(">", { timeout: 2000 });
+    await command.fill(">" + name);
+    await expect(row).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 18000 });
+  await row.click();
 }
 
 async function changeLanguage(page: Page, name: string) {
@@ -94,6 +99,7 @@ async function checkPanel(page: Page, file: string, screenshot: string, restrict
   const { view, fileTab, status } = await reopenPanel(page);
   if (restricted) await expect(view.getByText(/제한 모드에서는 현재 줄만/)).toBeVisible();
   else await expect(view.getByText("이 파일에 정의나 호출식이 없습니다.")).toBeVisible();
+  if (restricted) await expect(view.getByRole("button", { name: "실행 및 기록" })).toBeDisabled();
   const select = view.getByRole("button", { name: "편집기에서 2행 선택" });
   const body = view.locator("body");
   await body.evaluate((body) => {
@@ -171,6 +177,7 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("double(");
   await expect(view.getByText(/문법 오류 · 11행/)).toBeVisible();
+  await expect(view.getByRole("button", { name: "실행 및 기록" })).toBeDisabled();
   await expect(view.getByText(/괄호의 짝/)).toBeVisible();
   await expect(first).toHaveCount(0);
   await view.getByRole("button", { name: "오류 위치로 이동" }).click();
@@ -180,7 +187,9 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   const added = view.getByRole("button", { name: "호출 double(4) · 11행" });
   await expect(added).toBeVisible();
   expect(await readFile(file, "utf8")).toBe(example);
+  await expect(view.getByRole("button", { name: "실행 및 기록" })).toBeDisabled();
   await saveEdit(page, fileTab, file, example + "double(4)");
+  await expect(view.getByRole("button", { name: "실행 및 기록" })).toBeEnabled();
   await expect(added).toBeVisible();
   await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
 }
@@ -212,6 +221,133 @@ async function checkUnicodeRanges(page: Page, file: string) {
 
 const python = process.platform === "win32" ? "python" : "python3";
 
+function interpreterPath() {
+  return execFileSync(python, ["-I", "-S", "-c", "import sys; print(sys.executable)"], {
+    encoding: "utf8",
+  }).trim();
+}
+
+const recordingExample =
+  example.slice(0, example.indexOf("open(")) +
+  'with open(__file__ + ".ran", "a") as log:\n    log.write("run\\n")\n';
+
+async function checkRecording(page: Page, file: string, screenshot: string) {
+  const { view, fileTab } = await openPanel(page);
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const dialog = page.locator(".monaco-dialog-box");
+  const marker = file + ".ran";
+  const executable = interpreterPath();
+  async function approve() {
+    await run.click();
+    await dialog.getByText("이번만 실행", { exact: true }).click();
+  }
+  await expect(run).toBeEnabled();
+  await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
+  await run.click();
+  await expect(dialog).toBeVisible();
+  for (const text of [file, executable, "작업 폴더  " + dirname(file), "파일", "네트워크"]) {
+    await expect(dialog).toContainText(text);
+  }
+  await page.keyboard.press("Escape");
+  await expect(view.getByText(/실행을 취소/)).toBeVisible();
+  await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
+  await approve();
+  await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  expect(await readFile(marker, "utf8")).toBe("run\n");
+  const output = view.getByRole("region", { name: "표준 출력" }).locator("pre");
+  expect(await output.textContent()).toBe("14\n");
+  const calls = view.getByRole("list", { name: "관측한 호출" }).getByRole("listitem");
+  await expect(calls.nth(2)).toContainText(/#3.*double.*부모 #2 total · 직전 5행/);
+  await expect(calls.nth(3)).toContainText(/#4.*double.*부모 #2 total · 직전 6행/);
+  await page.screenshot({ path: screenshot });
+
+  const waitLine = "time.sleep(8)";
+  const delay = "import time\n" + waitLine;
+  await fileTab.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText(delay);
+  const stale = view.getByText("오래된 기록", { exact: true });
+  await expect(stale).toBeVisible();
+  await expect(run).toBeDisabled();
+  await saveEdit(page, fileTab, file, recordingExample + delay);
+  await expect(run).toBeEnabled();
+  expect(await output.textContent()).toBe("14\n");
+  expect(await readFile(marker, "utf8")).toBe("run\n");
+
+  await approve();
+  await expect.poll(() => readFile(marker, "utf8")).toBe("run\nrun\n");
+  await view.getByRole("button", { name: "실행 중단" }).click();
+  await expect(view.getByRole("heading", { name: "부분 기록" })).toBeVisible();
+  await expect(view.getByText(/사용자가 중단/)).toBeVisible();
+  await expect(view.getByText(/여기까지 관측.*13행/)).toBeVisible();
+  await expect(stale).toHaveCount(0);
+  expect(await output.textContent()).toBe("14\n");
+
+  await fileTab.click();
+  await expect(page.locator(".monaco-editor.focused")).toBeVisible();
+  const status = page.locator('[id="status.editor.selection"]');
+  await page.keyboard.press("ControlOrMeta+End");
+  await expect(status).toContainText("Ln 13, Col " + (waitLine.length + 1));
+  await page.keyboard.press("Shift+Home");
+  await expect(status).toContainText(waitLine.length + " selected");
+  await page.keyboard.press("Shift+ArrowUp");
+  await expect(status).toContainText(delay.length + " selected");
+  await page.keyboard.press("Backspace");
+  await saveEdit(page, fileTab, file, recordingExample);
+  await approve();
+  await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  await expect(stale).toHaveCount(0);
+  expect(await readFile(marker, "utf8")).toBe("run\nrun\nrun\n");
+}
+
+async function checkReplacement(page: Page, file: string) {
+  const { view } = await openPanel(page);
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const confirm = page.locator(".monaco-dialog-box").getByText("이번만 실행", { exact: true });
+  async function replace() {
+    await writeFile(file + ".new", recordingExample);
+    await rename(file + ".new", file);
+  }
+  await run.click();
+  await expect(confirm).toBeVisible();
+  await replace();
+  await confirm.click();
+  await expect(view.getByText(/저장본이 바뀌었습니다/)).toBeVisible();
+  await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
+  await run.click();
+  await confirm.click();
+  await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  await replace();
+  await expect(view.getByText("오래된 기록", { exact: true })).toBeVisible();
+  expect(await readFile(file + ".ran", "utf8")).toBe("run\n");
+}
+
+const cleanupExample = [
+  // 파이프가 닫혔을 때의 쓰기 오류가 프로세스 종료 누락을 가리지 않도록 한다.
+  "import signal, sys, time",
+  "sys.settrace(None)",
+  "signal.signal(signal.SIGTERM, signal.SIG_IGN)",
+  'with open(__file__ + ".ran", "a") as log: log.write("ready\\n")',
+  "time.sleep(1.8)",
+  'with open(__file__ + ".ran", "a") as log: log.write("late\\n")',
+].join("\n");
+
+async function checkShutdown(page: Page, file: string) {
+  for (const times of [1, 2]) {
+    const { view, panel } = await openPanel(page);
+    await view.getByRole("button", { name: "실행 및 기록" }).click();
+    await page.locator(".monaco-dialog-box").getByText("이번만 실행", { exact: true }).click();
+    await expect
+      .poll(() => readFile(file + ".ran", "utf8").catch(() => ""))
+      .toBe("ready\n".repeat(times));
+    if (times === 1) {
+      await panel.click();
+      await page.keyboard.press("ControlOrMeta+w");
+      await expect(panel).toHaveCount(0);
+    }
+  }
+}
+
 async function checkInterpreter(page: Page, profile: string) {
   const { view } = await openPanel(page);
   const notice = view.getByText(/visyntax\.pythonPath/);
@@ -219,11 +355,7 @@ async function checkInterpreter(page: Page, profile: string) {
   await expect(view.getByText("first = 1")).toBeVisible();
   const path = join(profile, "User", "settings.json");
   const settings = JSON.parse(await readFile(path, "utf8"));
-  settings["visyntax.pythonPath"] = execFileSync(
-    python,
-    ["-I", "-S", "-c", "import sys; print(sys.executable)"],
-    { encoding: "utf8" },
-  ).trim();
+  settings["visyntax.pythonPath"] = interpreterPath();
   await writeFile(path, JSON.stringify(settings));
   const empty = view.getByText("이 파일에 정의나 호출식이 없습니다.");
   await expect(empty).toBeVisible();
@@ -237,6 +369,18 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  cleanup: {
+    title: "terminates recording on panel and extension shutdown",
+    source: cleanupExample,
+  },
+  replacement: {
+    title: "discards approval on disk replacement even if the new file has identical text",
+    source: recordingExample,
+  },
+  recording: {
+    title: "executes once after confirming, cancels, stops and retries after an edit",
+    source: recordingExample,
+  },
   line: {
     title: "opens one panel, selects the line once after reopening and tracks edits",
     source: lineExample,
@@ -262,8 +406,12 @@ for (const [mode, scenario] of [
   ["development", "structure"],
   ["development", "interpreter"],
   ["development", "unicode"],
+  ["development", "recording"],
+  ["development", "replacement"],
+  ["development", "cleanup"],
   ["VSIX", "line"],
   ["VSIX", "structure"],
+  ["VSIX", "recording"],
 ] as const) {
   const restricted = mode === "VSIX" && scenario === "line";
   const { title, source } = scenarios[scenario];
@@ -281,6 +429,7 @@ for (const [mode, scenario] of [
         JSON.stringify({
           "visyntax.pythonPath": scenario === "interpreter" ? python : "",
           "workbench.startupEditor": "none",
+          "window.dialogStyle": "custom",
           "editor.autoClosingBrackets": "never",
           "telemetry.telemetryLevel": "off",
           "update.mode": "none",
@@ -321,6 +470,10 @@ for (const [mode, scenario] of [
         if (scenario === "probe") await checkInvalidMessages(page);
         else if (scenario === "interpreter") await checkInterpreter(page, profile);
         else if (scenario === "unicode") await checkUnicodeRanges(page, file);
+        else if (scenario === "replacement") await checkReplacement(page, file);
+        else if (scenario === "cleanup") await checkShutdown(page, file);
+        else if (scenario === "recording")
+          await checkRecording(page, file, testInfo.outputPath("recording.png"));
         else if (scenario === "structure")
           await checkStructure(page, file, testInfo.outputPath("structure.png"));
         else await checkPanel(page, file, testInfo.outputPath("panel.png"), restricted);
@@ -329,6 +482,10 @@ for (const [mode, scenario] of [
         throw error;
       } finally {
         await app.close();
+      }
+      if (scenario === "cleanup") {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        expect(await readFile(file + ".ran", "utf8")).toBe("ready\nready\n");
       }
       if (mode === "VSIX") {
         await runVSCodeCommand([...dirs, "--uninstall-extension", "MinGyu-Kim0.visyntax"], {

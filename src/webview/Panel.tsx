@@ -1,17 +1,21 @@
 import { useState, type KeyboardEvent } from "react";
 import type { LineLocation } from "../shared/messages";
 import type { Structure } from "../shared/structure";
+import type { RecordingMessage } from "../shared/recording";
+import { RecordingButton, RecordingNotice, RecordingView } from "./RecordingView";
 import { StructureView, type SelectNode } from "./StructureView";
 
 interface PanelProps {
   location: LineLocation | null;
   structure: Structure | null;
   onSelect: SelectNode;
+  recording: RecordingMessage | null;
+  onControl(): void;
 }
 
 const tabs = ["구조", "실행 기록"];
 
-export function Panel({ location, structure, onSelect }: PanelProps) {
+export function Panel({ location, structure, onSelect, recording, onControl }: PanelProps) {
   const [active, setActive] = useState(0);
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
@@ -37,7 +41,7 @@ export function Panel({ location, structure, onSelect }: PanelProps) {
     event.currentTarget.querySelector<HTMLButtonElement>(`#tab-${next}`)?.focus();
   }
 
-  if (!location) {
+  if (!location && !recording?.record && !recording?.active) {
     return (
       <main>
         <h1>Python 파일을 열어 주세요</h1>
@@ -46,15 +50,26 @@ export function Panel({ location, structure, onSelect }: PanelProps) {
     );
   }
 
-  const { nodeId, fileName, line, character, preview } = location;
   return (
     <main>
-      <h1>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M14 2H5v20h14V7Zm0 0v5h5M10 11l-2.5 3 2.5 3m4-6 2.5 3-2.5 3" />
-        </svg>
-        <bdi>{fileName}</bdi>
-      </h1>
+      <header className="file-header">
+        <h1>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14 2H5v20h14V7Zm0 0v5h5M10 11l-2.5 3 2.5 3m4-6 2.5 3-2.5 3" />
+          </svg>
+          <bdi>{location?.fileName ?? "Python 파일을 열어 주세요"}</bdi>
+        </h1>
+        {recording && (
+          <RecordingButton
+            state={recording}
+            onClick={() => {
+              setActive(1);
+              onControl();
+            }}
+          />
+        )}
+      </header>
+      {recording && <RecordingNotice state={recording} />}
       <div role="tablist" aria-label="보기" onKeyDown={navigate}>
         {tabs.map((title, index) => (
           <button
@@ -71,20 +86,26 @@ export function Panel({ location, structure, onSelect }: PanelProps) {
         ))}
       </div>
       <section role="tabpanel" id="view-0" aria-labelledby="tab-0" hidden={active !== 0}>
-        <header>
-          <h2>현재 위치</h2>
-          <span role="status">
-            {line + 1}행 · {character + 1}열
-          </span>
-        </header>
-        <pre>{preview.trim() ? <code>{preview}</code> : <em>빈 줄</em>}</pre>
-        <button className="select" onClick={() => onSelect(nodeId)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 12H4m7-7-7 7 7 7" />
-          </svg>
-          편집기에서 {line + 1}행 선택
-        </button>
-        {structure && <StructureView structure={structure} onSelect={onSelect} />}
+        {location ? (
+          <>
+            <header>
+              <h2>현재 위치</h2>
+              <span role="status">
+                {location.line + 1}행 · {location.character + 1}열
+              </span>
+            </header>
+            <pre>{location.preview.trim() ? <code>{location.preview}</code> : <em>빈 줄</em>}</pre>
+            <button className="select" onClick={() => onSelect(location.nodeId)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 12H4m7-7-7 7 7 7" />
+              </svg>
+              편집기에서 {location.line + 1}행 선택
+            </button>
+            {structure && <StructureView structure={structure} onSelect={onSelect} />}
+          </>
+        ) : (
+          <p>구조를 보려면 로컬 Python 파일을 여세요.</p>
+        )}
       </section>
       <section
         role="tabpanel"
@@ -93,11 +114,7 @@ export function Panel({ location, structure, onSelect }: PanelProps) {
         hidden={active !== 1}
         tabIndex={0}
       >
-        <h2>실행 기록 없음</h2>
-        <p>
-          현재 버전에서는 코드 구조와 위치를 확인할 수 있습니다. Python 프로그램은 실행되지
-          않습니다.
-        </p>
+        <RecordingView state={recording} />
       </section>
     </main>
   );

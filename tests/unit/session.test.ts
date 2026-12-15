@@ -93,3 +93,24 @@ it("allows a reloaded view to request the latest location again", () => {
   session.receive({ ...request, requestId: 5, nodeId });
   expect(select).toHaveBeenCalledOnce();
 });
+
+it("requires a connected panel and rejects delayed, duplicate and malformed run requests", () => {
+  const recording = { refresh: vi.fn(), start: vi.fn(), stop: vi.fn() };
+  const panel = createSession(() => undefined, vi.fn(), undefined, recording);
+  const start = { ...ready, type: "startRecording", requestId: 2, revision: 1 };
+  const stop = { ...ready, type: "stopRecording", requestId: 4, runId: 2 };
+  panel.receive(start);
+  expect(recording.start).not.toHaveBeenCalled();
+  panel.receive(ready);
+  expect(recording.refresh).toHaveBeenCalledExactlyOnceWith(true);
+  panel.refresh();
+  expect(recording.refresh).toHaveBeenLastCalledWith(false);
+  panel.receive({ ...start, path: "other.py" });
+  panel.receive(start);
+  panel.receive(start);
+  panel.receive(stop);
+  panel.receive({ ...start, requestId: 3 });
+  panel.receive(stop);
+  expect(recording.start).toHaveBeenCalledExactlyOnceWith(2, 1);
+  expect(recording.stop).toHaveBeenCalledExactlyOnceWith(2);
+});

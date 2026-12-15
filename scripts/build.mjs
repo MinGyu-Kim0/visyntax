@@ -12,7 +12,9 @@ await bundleHost({
   logLevel: "info",
 });
 
-await copyFile("src/python/analyze.py", "dist/analyze.py");
+for (const tool of ["analyze.py", "record.py"]) {
+  await copyFile("src/python/" + tool, "dist/" + tool);
+}
 
 await bundleWebview({
   publicDir: false,

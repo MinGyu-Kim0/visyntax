@@ -38,6 +38,9 @@ jobs:
       - name: TypeScript 타입 검사
         run: pnpm typecheck
 
+      - name: Python 분석기와 실행 기록기 단위 검사
+        run: pnpm test:python
+
       - name: Vitest 단위 테스트
         run: pnpm test
 

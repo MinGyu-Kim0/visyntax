@@ -10,6 +10,7 @@ export async function extensionWithProbe(profile: string) {
     "package.json",
     "dist/extension.cjs",
     "dist/analyze.py",
+    "dist/record.py",
     "dist/webview/webview.css",
   ]) {
     await copyFile(file, join(root, file));
