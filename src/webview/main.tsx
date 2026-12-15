@@ -11,6 +11,7 @@ import { readStructure, type Structure } from "../shared/structure";
 import { readRecording, type RecordingMessage } from "../shared/recording";
 import { Panel } from "./Panel";
 import "./main.css";
+import "./relations.css";
 
 declare function acquireVsCodeApi(): {
   getState(): number | undefined;

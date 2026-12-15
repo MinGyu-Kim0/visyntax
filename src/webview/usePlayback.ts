@@ -87,6 +87,7 @@ export function usePlayback(
       ...state,
       stale,
       calls: timeline.calls,
+      timeline: linkedRun ? timeline : undefined,
       step,
       code,
       selectStep() {

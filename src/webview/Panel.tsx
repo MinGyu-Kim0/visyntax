@@ -1,5 +1,7 @@
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { indexDefinitions } from "../shared/definitions";
+import { decoratorFlows } from "../shared/decorators";
+import { DecoratorView } from "./DecoratorView";
 import type { LineLocation } from "../shared/messages";
 import type { Structure } from "../shared/structure";
 import type { RecordingMessage } from "../shared/recording";
@@ -18,6 +20,14 @@ interface PanelProps {
 
 const tabs = ["구조", "실행 기록"];
 
+function recordStatus(recording: RecordingMessage | null) {
+  const record = recording?.record;
+  if (recording?.active) return "기록 중";
+  if (!record) return "기록 없음";
+  if (record.stale) return "오래된 기록";
+  return record.outcome.status === "complete" ? "기록 완료" : "여기까지 관측";
+}
+
 export function Panel({
   location,
   structure,
@@ -30,6 +40,10 @@ export function Panel({
   const nodes = structure?.status === "ready" ? structure.nodes : undefined;
   const definitions = useMemo(() => nodes && indexDefinitions(nodes), [nodes]);
   const playback = usePlayback(recording, active === 1, location?.nodeId, requestStep, definitions);
+  const decorators = useMemo(
+    () => (definitions ? decoratorFlows(definitions, playback.timeline) : []),
+    [definitions, playback.timeline],
+  );
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     let next: number;
@@ -114,6 +128,17 @@ export function Panel({
               </svg>
               편집기에서 {location.line + 1}행 선택
             </button>
+            {structure?.status === "ready" && (
+              <DecoratorView
+                flows={decorators}
+                links={{
+                  select: onSelect,
+                  activeId: structure.activeId,
+                  currentId: playback.step.frame?.call.definition?.nodeId,
+                }}
+                status={recordStatus(recording)}
+              />
+            )}
             {structure && (
               <StructureView
                 structure={structure}

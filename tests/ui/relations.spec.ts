@@ -1,13 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { classExample, decoratorExample } from "../examples";
 import { observe } from "../observations";
-import { current, idle, loadPanel, send } from "./webview";
+import { current, idle, loadPanel, requests, send } from "./webview";
 
 test.beforeEach(loadPanel);
 
-async function showExample(page: Page, source: string) {
-  const { nodes, run } = await observe(source);
-  expect(run.outcome.status).toBe("complete");
+async function showSource(page: Page, nodes: Awaited<ReturnType<typeof observe>>["nodes"]) {
   await send(page, current);
   await send(page, {
     schemaVersion: 1,
@@ -20,9 +18,56 @@ async function showExample(page: Page, source: string) {
       definitionIds: [],
     },
   });
+}
+
+async function showExample(page: Page, source: string) {
+  const { nodes, run } = await observe(source);
+  expect(run.outcome.status).toBe("complete");
+  await showSource(page, nodes);
   await send(page, { ...idle, record: run });
   return run;
 }
+
+test("nests decorators in source order and selects the exact tag or declaration", async ({
+  page,
+}) => {
+  const { nodes } = await observe(decoratorExample);
+  await showSource(page, nodes);
+  const view = page.getByRole("region", { name: "데코레이터" });
+  await expect(view).toContainText("기록 없음");
+  await expect(view).not.toContainText("0회");
+  const outer = view.getByRole("button", { name: "@A · 23행" });
+  const inner = view.getByRole("button", { name: "@B · 24행" });
+  const fn = view.getByRole("button", { name: "원본 double · 25행" });
+  await expect(outer).toBeVisible();
+  const rects = await Promise.all([outer, inner, fn].map((b) => b.boundingBox()));
+  expect(rects[0]!.x).toBeLessThan(rects[1]!.x);
+  expect(rects[1]!.x).toBeLessThan(rects[2]!.x);
+  await outer.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(inner).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
+  await expect(fn).toBeFocused();
+  await page.keyboard.press("Enter");
+  const id = (label: string) => nodes.find((n) => n.label === label)!.nodeId;
+  const sent: { type: string; nodeId?: string }[] = await requests(page);
+  expect(sent.slice(1).map((r) => [r.type, r.nodeId])).toEqual([
+    ["selectNode", id("@A")],
+    ["selectNode", id("@B")],
+    ["selectDeclaration", id("double")],
+  ]);
+  await send(page, {
+    type: "highlight",
+    schemaVersion: 1,
+    requestId: 2,
+    activeId: id("@B"),
+    definitionIds: [],
+  });
+  await expect(inner).toHaveAttribute("aria-current", "location");
+  await expect(fn).toBeFocused();
+});
 
 test("matches a decorated function at its first decorator instead of guessing by name", async ({
   page,

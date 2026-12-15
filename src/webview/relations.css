@@ -1,0 +1,97 @@
+.relations {
+  --tint: color-mix(in srgb, var(--accent) 7%, transparent);
+  --edge: color-mix(in srgb, var(--accent) 55%, var(--line));
+  margin-top: 22px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.relations header > span,
+.source-link small {
+  font-size: 0.92em;
+  color: var(--muted);
+}
+
+.decorated {
+  margin-top: 10px;
+}
+
+.layer,
+.original {
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: var(--tint);
+}
+
+.layer {
+  padding: 4px 8px 8px;
+}
+.layer > .layer,
+.original {
+  margin-top: 3px;
+}
+.original {
+  background: var(--vscode-editor-background, Canvas);
+  padding: 2px;
+}
+
+.source-link {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  text-align: start;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 5px;
+  min-width: 0;
+}
+
+.source-link > span {
+  min-width: 0;
+}
+
+.source-link code {
+  color: var(--vscode-textLink-foreground, LinkText);
+  font-weight: 600;
+}
+
+.source-link small {
+  flex: none;
+  text-align: end;
+}
+
+.source-link strong {
+  color: var(--vscode-textLink-foreground, LinkText);
+  margin-right: 5px;
+}
+
+.source-link:hover {
+  background: var(--vscode-list-hoverBackground, var(--tint));
+}
+.source-link[aria-current] {
+  border-color: var(--accent);
+}
+.source-link[data-current] {
+  border-inline-start: 3px solid var(--accent);
+  background: var(--tint);
+}
+
+@media (max-width: 380px) {
+  .source-link strong {
+    display: block;
+    margin-right: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .relations {
+    --edge: CanvasText;
+  }
+  .source-link[aria-current],
+  .source-link[data-current] {
+    border-color: Highlight;
+  }
+}
