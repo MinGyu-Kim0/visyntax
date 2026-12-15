@@ -84,13 +84,25 @@ def exception_info(error, trace, name):
     }
 
 
-def report_exception(error, request):
+def prepare_exception_hook(error, request):
     # 저장본이 교체돼도 오류 출력에는 실행 시점의 원문을 사용한다.
     name = request["fileName"]
     source = request["source"]
     linecache.cache[name] = (len(source), None, source.splitlines(True), name)
     trace = error.__traceback__.tb_next
-    traceback.print_exception(type(error), error, trace)
+    hook = sys.excepthook
+
+    # CPython이 예외 처리 블록을 벗어나 훅을 호출할 때 기록기 프레임을 제외한다.
+    def report(kind, value, _trace):
+        sys.excepthook = hook
+        value.__traceback__ = trace
+        sys.last_traceback = trace
+        if hook is sys.__excepthook__:
+            traceback.print_exception(kind, value, trace)
+        else:
+            hook(kind, value, trace)
+
+    sys.excepthook = report
     return exception_info(error, trace, name)
 
 
@@ -142,8 +154,8 @@ def run(request, send, close):
             failure = exception_info(error, error.__traceback__.tb_next, name)
         raise
     except BaseException as error:
-        failure = report_exception(error, request)
-        raise SystemExit(1)
+        failure = prepare_exception_hook(error, request)
+        raise
     finally:
         previous_hook = sys.unraisablehook
         sys.unraisablehook = report_exit_exception

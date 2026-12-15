@@ -145,6 +145,31 @@ print('continued')
         self.assertEqual([e["callId"] for e in self.events if e["kind"] == "exception"], [2, 1])
         self.assertEqual(self.events[-1]["kind"], "return")
 
+    def test_custom_exception_hook_sees_only_user_frames_and_runs_before_exit(self):
+        self.record("""import sys, atexit
+def report(kind, error, trace):
+    assert sys.excepthook is report
+    assert sys.exc_info()[0] is None
+    assert error.__traceback__ is trace
+    assert trace.tb_frame.f_code.co_filename == __file__
+    assert trace.tb_next.tb_next is None
+    print(kind.__name__, trace.tb_lineno, trace.tb_next.tb_lineno)
+def cleanup():
+    print('exit')
+atexit.register(cleanup)
+sys.excepthook = report
+def divide():
+    return 1 / 0
+divide()
+""", code=1)
+        self.assertEqual(self.stdout, "ZeroDivisionError 15 14\nexit\n")
+        self.assertEqual(self.stderr, "")
+        self.assertEqual(self.end, {"status": "exception", "name": "ZeroDivisionError", "line": 13})
+        self.assertEqual(
+            [(call["name"], call["parentCallId"]) for call in self.calls],
+            [("<module>", None), ("divide", 1), ("report", None), ("cleanup", None)],
+        )
+
     def test_compile_error_before_first_event_has_no_fabricated_frame(self):
         self.record("return 7", code=1)
         self.assertEqual(self.end, {"status": "exception", "name": "SyntaxError", "line": 0})

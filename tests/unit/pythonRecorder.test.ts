@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { getEventListeners } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -77,6 +77,28 @@ it("keeps exit callback calls and output in the same completed recording", async
     ["goodbye", null],
   ]);
   expect(result.events.at(-1)).toMatchObject({ kind: "return", callId: 2 });
+});
+
+it("runs a custom exception hook once without losing the original error", async () => {
+  const run = request(
+    [
+      "import sys",
+      "def report(kind, error, trace):",
+      "    print(kind.__name__)",
+      "    with open('report', 'a') as log: log.write(str(trace.tb_lineno))",
+      "sys.excepthook = report",
+      "raise ValueError('example')",
+    ].join("\n"),
+  );
+  const result = await record(run);
+  expect(result.outcome).toEqual({ status: "exception", name: "ValueError", line: 5 });
+  expect(result.stdout).toBe("ValueError\n");
+  expect(result.stderr).toBe("");
+  expect(await readFile(join(cwd, "report"), "utf8")).toBe("6");
+  expect(result.events.filter((e) => e.kind === "call").map((e) => e.name)).toEqual([
+    "<module>",
+    "report",
+  ]);
 });
 
 it("reports an unhandled exit callback error even when CPython exits with zero", async () => {
