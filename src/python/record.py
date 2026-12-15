@@ -90,17 +90,26 @@ def prepare_exception_hook(error, request):
     source = request["source"]
     linecache.cache[name] = (len(source), None, source.splitlines(True), name)
     trace = error.__traceback__.tb_next
-    hook = sys.excepthook
+    missing = object()
+    hook = getattr(sys, "excepthook", missing)
 
     # CPython이 예외 처리 블록을 벗어나 훅을 호출할 때 기록기 프레임을 제외한다.
     def report(kind, value, _trace):
-        sys.excepthook = hook
         value.__traceback__ = trace
         sys.last_traceback = trace
-        if hook is sys.__excepthook__:
-            traceback.print_exception(kind, value, trace)
+        if hook is missing:
+            del sys.excepthook
+            print("sys.excepthook is missing", file=sys.stderr)
         else:
+            sys.excepthook = hook
+        if hook is missing or hook is sys.__excepthook__:
+            traceback.print_exception(kind, value, trace)
+            return
+        try:
             hook(kind, value, trace)
+        except BaseException as hook_error:
+            hook_error.__traceback__ = hook_error.__traceback__.tb_next
+            raise
 
     sys.excepthook = report
     return exception_info(error, trace, name)

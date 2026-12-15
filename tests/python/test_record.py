@@ -170,6 +170,20 @@ divide()
             [("<module>", None), ("divide", 1), ("report", None), ("cleanup", None)],
         )
 
+    def test_broken_or_missing_exception_hook_preserves_the_original_error(self):
+        for setup, message in [
+            ("sys.excepthook = lambda *_: 1 / 0", "ZeroDivisionError"),
+            ("sys.excepthook = None", "TypeError"),
+            ("del sys.excepthook", "sys.excepthook is missing"),
+        ]:
+            with self.subTest(setup=setup):
+                self.record(f"import sys\n{setup}\nraise ValueError('original')", code=1)
+                self.assertEqual(self.end, {"status": "exception", "name": "ValueError", "line": 2})
+                self.assertIn(message, self.stderr)
+                self.assertIn("ValueError: original", self.stderr)
+                self.assertNotIn("record.py", self.stderr)
+                self.assertNotIn("disk copy", self.stderr)
+
     def test_compile_error_before_first_event_has_no_fabricated_frame(self):
         self.record("return 7", code=1)
         self.assertEqual(self.end, {"status": "exception", "name": "SyntaxError", "line": 0})
