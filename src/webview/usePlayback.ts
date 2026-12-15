@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { createTimeline } from "../shared/playback";
 import type { RecordedRun } from "../shared/recording";
 import { createPlayer } from "./player";
@@ -9,6 +9,7 @@ export function usePlayback(
   cursorId: string | undefined,
 ) {
   const total = run?.events.length ?? 0;
+  const sliderRef = useRef<HTMLInputElement>(null);
   const player = useMemo(() => createPlayer(total), [run?.runId, total]);
   const timeline = useMemo(() => createTimeline(run?.events ?? []), [run?.events]);
   const state = useSyncExternalStore(player.subscribe, player.read);
@@ -27,7 +28,14 @@ export function usePlayback(
     };
   }, [player]);
   return useMemo(
-    () => ({ player, ...state, stale, calls: timeline.calls, step: timeline.steps[state.seq]! }),
+    () => ({
+      player,
+      sliderRef,
+      ...state,
+      stale,
+      calls: timeline.calls,
+      step: timeline.steps[state.seq]!,
+    }),
     [player, state, timeline, stale],
   );
 }

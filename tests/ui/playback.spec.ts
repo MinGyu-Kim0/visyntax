@@ -187,3 +187,34 @@ test("playback pauses on editor navigation and stays local when the source goes 
   await expect(play).toBeEnabled();
   await expectNoExecution(page);
 });
+
+test("playback seeks from a specific observed call or return without executing again", async ({
+  page,
+}) => {
+  const player = await openRecording(page);
+  const calls = page.getByRole("list", { name: "관측한 호출" }).getByRole("button");
+  await expect(calls).toHaveCount(4);
+  await freezeTime(page);
+  await player.getByRole("button", { name: "재생", exact: true }).click();
+  await calls.nth(2).click();
+  const slider = player.getByRole("slider");
+  await expect(slider).toHaveValue("5");
+  await expect(slider).toBeFocused();
+  await expect(calls.nth(2)).toHaveAttribute("aria-current", "step");
+  await page.clock.runFor(3000);
+  await expect(slider).toHaveValue("5");
+  await calls.nth(2).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(calls.nth(3)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(slider).toHaveValue("8");
+  await expect(player.getByRole("listitem").first()).toContainText("#4");
+  await page.getByRole("checkbox", { name: "모든 단계" }).check();
+  const steps = page.getByRole("list", { name: "관측한 단계" }).getByRole("button");
+  await expect(steps.nth(7)).toHaveAttribute("aria-current", "step");
+  await steps.nth(8).click();
+  await expect(slider).toHaveValue("9");
+  await expect(player).toContainText("현재 6행");
+  await expect(player.getByRole("listitem").first()).toContainText("#2");
+  await expectNoExecution(page);
+});

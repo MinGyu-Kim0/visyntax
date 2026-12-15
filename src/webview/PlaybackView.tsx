@@ -82,6 +82,7 @@ function Controls({ playback }: { playback: Playback }) {
       </div>
       <label className="timeline">
         <input
+          ref={playback.sliderRef}
           type="range"
           aria-label="재생 단계"
           min={0}

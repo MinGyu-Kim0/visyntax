@@ -158,7 +158,7 @@ const RecordingResult = memo(function RecordingResult({ run, playback }: ResultP
       {last && <PlaybackView playback={playback} />}
       <Output title="표준 출력" text={run.stdout} />
       <Output title="표준 오류" text={run.stderr} />
-      {last && <TraceList events={run.events} calls={playback.calls} />}
+      {last && <TraceList events={run.events} playback={playback} />}
     </div>
   );
 });

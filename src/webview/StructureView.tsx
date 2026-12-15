@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef, type KeyboardEvent } from "react";
+import { memo, useEffect, useRef } from "react";
+import { moveListFocus } from "./moveListFocus";
 import type { SelectionAction } from "../shared/messages";
 import type { Structure } from "../shared/structure";
 
@@ -87,28 +88,6 @@ function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] 
     list.current?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: "nearest" });
   }, [activeId]);
 
-  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let next: number;
-    switch (event.key) {
-      case "ArrowDown":
-        next = Math.min(nodes.length - 1, index + 1);
-        break;
-      case "ArrowUp":
-        next = Math.max(0, index - 1);
-        break;
-      case "Home":
-        next = 0;
-        break;
-      case "End":
-        next = nodes.length - 1;
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
-    list.current?.children[next]?.querySelector("button")?.focus();
-  }
-
   return (
     <ul className="nodes" ref={list}>
       {nodes.map(({ kind, label, nodeId, line, character, depth }, index) => {
@@ -124,7 +103,7 @@ function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] 
               aria-current={active ? "location" : undefined}
               tabIndex={active || (activeId === null && index === 0) ? 0 : -1}
               onClick={() => onSelect(nodeId)}
-              onKeyDown={(event) => navigate(event, index)}
+              onKeyDown={(event) => moveListFocus(list.current, event, index)}
             >
               <span className="kind" data-kind={kind}>
                 {kinds[kind]}

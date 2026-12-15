@@ -1,5 +1,6 @@
-import { useState } from "react";
-import type { ObservedCall } from "../shared/playback";
+import { useRef, useState } from "react";
+import { moveListFocus } from "./moveListFocus";
+import type { Playback } from "./usePlayback";
 import type { TraceEvent } from "../shared/trace";
 import { callName, detail } from "./traceLabels";
 
@@ -7,16 +8,23 @@ const pageSize = 50;
 
 interface TraceListProps {
   events: TraceEvent[];
-  calls: ObservedCall[];
+  playback: Playback;
 }
 
-export function TraceList({ events, calls }: TraceListProps) {
+export function TraceList({ events, playback }: TraceListProps) {
   const [all, setAll] = useState(false);
   const [start, setStart] = useState(0);
+  const list = useRef<HTMLOListElement>(null);
+  const { calls, seq, player, sliderRef } = playback;
   // 메시지 검증에서 호출 ID가 1부터 진입 순서대로 부여됐는지 확인했다.
   const items = all ? events : calls;
   const page = items.slice(start, start + pageSize);
   const title = all ? "관측한 단계" : "관측한 호출";
+  const focusIndex = Math.max(
+    0,
+    page.findIndex((item) => item.seq === seq),
+  );
+
   return (
     <section className="trace">
       <header>
@@ -49,23 +57,36 @@ export function TraceList({ events, calls }: TraceListProps) {
           </button>
         </div>
       )}
-      <ol aria-label={title} start={start + 1}>
-        {page.map((event) => (
+      <ol ref={list} aria-label={title} start={start + 1}>
+        {page.map((event, index) => (
           <li key={event.seq}>
-            <span className="call-id">#{event.callId}</span>
-            <div>
-              <code>{callName(calls[event.callId - 1]!)}</code>
-              <small>{detail(event, calls)}</small>
-            </div>
-            <div className="position">
-              {event.line !== null && (
-                <span>
-                  {event.kind === "call" && "진입 "}
-                  {event.line + 1}행
-                </span>
-              )}
-              <small>{event.seq}단계</small>
-            </div>
+            <button
+              className="trace-step"
+              aria-current={event.seq === seq ? "step" : undefined}
+              tabIndex={index === focusIndex ? 0 : -1}
+              onKeyDown={(e) => moveListFocus(list.current, e, index)}
+              onClick={() => {
+                player.seek(event.seq);
+                sliderRef.current?.focus();
+              }}
+            >
+              <span className="call-id">#{event.callId}</span>
+              <span>
+                <code>
+                  <bdi>{callName(calls[event.callId - 1]!)}</bdi>
+                </code>
+                <small>{detail(event, calls)}</small>
+              </span>
+              <span className="position">
+                {event.line !== null && (
+                  <span>
+                    {event.kind === "call" && "진입 "}
+                    {event.line + 1}행
+                  </span>
+                )}
+                <small>{event.seq}단계</small>
+              </span>
+            </button>
           </li>
         ))}
       </ol>

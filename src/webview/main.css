@@ -390,12 +390,22 @@ li[data-depth="3"] {
   padding: 0;
   margin: 6px 0;
 }
-.trace li {
+.trace-step {
   display: grid;
+  width: 100%;
+  text-align: left;
   grid-template-columns: 3.5em minmax(0, 1fr) auto;
   gap: 8px;
-  padding: 9px 0;
+  padding: 9px 6px;
   align-items: baseline;
+  border-inline-start: 3px solid transparent;
+}
+.trace-step:hover {
+  background: var(--vscode-list-hoverBackground, color-mix(in srgb, currentColor 5%, transparent));
+}
+.trace-step[aria-current] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .trace li + li {
   border-top: 1px solid var(--line);
