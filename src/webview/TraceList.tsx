@@ -1,105 +1,79 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { moveListFocus } from "./moveListFocus";
+import { PageButtons } from "./PageButtons";
+import type { Playback } from "./usePlayback";
 import type { TraceEvent } from "../shared/trace";
+import { callName, detail } from "./traceLabels";
 
 const pageSize = 50;
-type Call = Extract<TraceEvent, { kind: "call" }>;
-type Entry = Call & { parentLine: number | null };
 
-function entries(events: TraceEvent[]) {
-  const calls: Entry[] = [];
-  const lines = new Map<number, number | null>();
-  for (const event of events) {
-    if (event.kind === "line") lines.set(event.callId, event.line);
-    if (event.kind === "return") lines.delete(event.callId);
-    if (event.kind !== "call") continue;
-    const parentLine = event.parentCallId === null ? null : (lines.get(event.parentCallId) ?? null);
-    calls.push({ ...event, parentLine });
-  }
-  return calls;
+interface TraceListProps {
+  events: TraceEvent[];
+  playback: Playback;
 }
 
-function name(call: Call) {
-  if (call.frame === "module") return "파일 최상위";
-  if (call.frame === "class") return call.name + " 클래스 본문";
-  return call.name;
-}
-
-function detail(event: TraceEvent, calls: Entry[]) {
-  switch (event.kind) {
-    case "call": {
-      if (event.parentCallId === null)
-        return event.frame === "module" ? "파일 시작" : "파일 본문 종료 후 호출";
-      const { parentLine } = calls[event.callId - 1]!;
-      const parent = name(calls[event.parentCallId - 1]!);
-      const position = parentLine === null ? "" : " · 직전 " + (parentLine + 1) + "행";
-      return "부모 #" + event.parentCallId + " " + parent + position;
-    }
-    case "exception":
-      return "예외 · " + event.name;
-    case "line":
-      return "줄 실행 전";
-    case "return":
-      return "프레임 종료";
-  }
-}
-
-export function TraceList({ events }: { events: TraceEvent[] }) {
+export function TraceList({ events, playback }: TraceListProps) {
   const [all, setAll] = useState(false);
   const [start, setStart] = useState(0);
+  const list = useRef<HTMLOListElement>(null);
+  const { calls, seq, player, sliderRef } = playback;
   // 메시지 검증에서 호출 ID가 1부터 진입 순서대로 부여됐는지 확인했다.
-  const calls = useMemo(() => entries(events), [events]);
   const items = all ? events : calls;
+  const position = all ? seq : (playback.step.frame?.call.callId ?? 0);
+  const currentIndex = position - 1;
+  // 수동으로 넘긴 묶음은 다음 단계 이동이나 목록 전환까지 유지한다.
+  useLayoutEffect(() => {
+    setStart(Math.floor(Math.max(0, currentIndex) / pageSize) * pageSize);
+  }, [currentIndex, seq, all]);
   const page = items.slice(start, start + pageSize);
   const title = all ? "관측한 단계" : "관측한 호출";
+  const currentInPage = currentIndex - start;
+  const focusIndex = currentInPage >= 0 && currentInPage < page.length ? currentInPage : 0;
+
   return (
-    <section className="trace">
+    <section className="trace" onFocus={player.pause}>
       <header>
         <h3>{title}</h3>
         <label>
           <input
             type="checkbox"
             checked={all}
-            onChange={(event) => {
-              setStart(0);
-              setAll(event.currentTarget.checked);
-            }}
+            onChange={(event) => setAll(event.currentTarget.checked)}
           />
           모든 단계
         </label>
       </header>
-      {items.length > pageSize && (
-        <div className="pages">
-          <button disabled={!start} onClick={() => setStart(start - pageSize)}>
-            이전 {pageSize}개
-          </button>
-          <span role="status">
-            {start + 1}–{start + page.length} / {items.length.toLocaleString("ko-KR")}
-          </span>
-          <button
-            disabled={start + pageSize >= items.length}
-            onClick={() => setStart(start + pageSize)}
-          >
-            다음 {pageSize}개
-          </button>
-        </div>
-      )}
-      <ol aria-label={title} start={start + 1}>
-        {page.map((event) => (
+      <PageButtons start={start} size={pageSize} total={items.length} onChange={setStart} />
+      <ol ref={list} aria-label={title} start={start + 1}>
+        {page.map((event, index) => (
           <li key={event.seq}>
-            <span className="call-id">#{event.callId}</span>
-            <div>
-              <code>{name(calls[event.callId - 1]!)}</code>
-              <small>{detail(event, calls)}</small>
-            </div>
-            <div className="position">
-              {event.line !== null && (
-                <span>
-                  {event.kind === "call" && "진입 "}
-                  {event.line + 1}행
-                </span>
-              )}
-              <small>{event.seq}단계</small>
-            </div>
+            <button
+              className="trace-step"
+              aria-current={event.seq === seq ? "step" : index === currentInPage || undefined}
+              tabIndex={index === focusIndex ? 0 : -1}
+              onKeyDown={(e) => moveListFocus(list.current, e, index)}
+              onClick={() => {
+                player.seek(event.seq);
+                sliderRef.current?.focus();
+              }}
+            >
+              <span className="call-id">#{event.callId}</span>
+              <span>
+                <code>
+                  <bdi>{callName(calls[event.callId - 1]!)}</bdi>
+                </code>
+                <small>{detail(event, calls)}</small>
+              </span>
+              <span className="position">
+                {event.line !== null && (
+                  <span>
+                    {event.kind === "call" && "진입 "}
+                    {event.line + 1}행
+                  </span>
+                )}
+                <small>{event.seq}단계</small>
+              </span>
+            </button>
           </li>
         ))}
       </ol>

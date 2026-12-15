@@ -4,19 +4,29 @@ import type { Structure } from "../shared/structure";
 import type { RecordingMessage } from "../shared/recording";
 import { RecordingButton, RecordingNotice, RecordingView } from "./RecordingView";
 import { StructureView, type SelectNode } from "./StructureView";
+import { usePlayback, type RequestStep } from "./usePlayback";
 
 interface PanelProps {
   location: LineLocation | null;
   structure: Structure | null;
   onSelect: SelectNode;
   recording: RecordingMessage | null;
+  requestStep: RequestStep;
   onControl(): void;
 }
 
 const tabs = ["구조", "실행 기록"];
 
-export function Panel({ location, structure, onSelect, recording, onControl }: PanelProps) {
+export function Panel({
+  location,
+  structure,
+  onSelect,
+  recording,
+  onControl,
+  requestStep,
+}: PanelProps) {
   const [active, setActive] = useState(0);
+  const playback = usePlayback(recording, active === 1, location?.nodeId, requestStep);
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     let next: number;
@@ -101,7 +111,17 @@ export function Panel({ location, structure, onSelect, recording, onControl }: P
               </svg>
               편집기에서 {location.line + 1}행 선택
             </button>
-            {structure && <StructureView structure={structure} onSelect={onSelect} />}
+            {structure && (
+              <StructureView
+                structure={structure}
+                onSelect={onSelect}
+                currentCall={
+                  active === 0 && !playback.stale && !recording?.active
+                    ? (playback.step.frame?.call ?? null)
+                    : null
+                }
+              />
+            )}
           </>
         ) : (
           <p>구조를 보려면 로컬 Python 파일을 여세요.</p>
@@ -114,7 +134,7 @@ export function Panel({ location, structure, onSelect, recording, onControl }: P
         hidden={active !== 1}
         tabIndex={0}
       >
-        <RecordingView state={recording} />
+        <RecordingView state={recording} playback={playback} />
       </section>
     </main>
   );

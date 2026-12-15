@@ -1,5 +1,7 @@
-import { memo, useEffect, useRef, type KeyboardEvent } from "react";
+import { memo, useEffect, useRef } from "react";
+import { moveListFocus } from "./moveListFocus";
 import type { SelectionAction } from "../shared/messages";
+import type { ObservedCall } from "../shared/playback";
 import type { Structure } from "../shared/structure";
 
 export type SelectNode = (nodeId: string, action?: SelectionAction) => void;
@@ -7,6 +9,7 @@ export type SelectNode = (nodeId: string, action?: SelectionAction) => void;
 interface Props {
   structure: Structure;
   onSelect: SelectNode;
+  currentCall: ObservedCall | null;
 }
 
 const kinds = {
@@ -40,7 +43,11 @@ const notices = {
     "구조를 분석하지 못했습니다. Python 설정과 소스 문자를 확인한 뒤 패널을 다시 열어 주세요.",
 };
 
-export const StructureView = memo(function StructureView({ structure, onSelect }: Props) {
+export const StructureView = memo(function StructureView({
+  structure,
+  onSelect,
+  currentCall,
+}: Props) {
   if (structure.status === "syntaxError") {
     return (
       <section className="structure">
@@ -60,16 +67,25 @@ export const StructureView = memo(function StructureView({ structure, onSelect }
         {notices[structure.status]}
       </p>
     );
+  const call = currentCall?.frame === "module" ? null : currentCall;
+  const currentId = call ? definitionAtEntry(structure, call) : undefined;
   return (
     <section className="structure" aria-label="코드 구조">
       <header>
         <h2>코드 구조</h2>
         <span>{structure.nodes.length}개</span>
       </header>
+      {call && !currentId && (
+        <p>
+          #{call.callId} <bdi>{call.name}</bdi> · 정의 위치 확인 불가
+          <br />
+          이름과 진입 행만으로는 정의를 하나로 좁힐 수 없습니다.
+        </p>
+      )}
       {structure.nodes.length === 0 ? (
         <p>이 파일에 정의나 호출식이 없습니다.</p>
       ) : (
-        <Nodes model={structure} onSelect={onSelect} />
+        <Nodes model={structure} onSelect={onSelect} currentId={currentId} callId={call?.callId} />
       )}
     </section>
   );
@@ -78,7 +94,24 @@ export const StructureView = memo(function StructureView({ structure, onSelect }
 type Ready = Extract<Structure, { status: "ready" }>;
 const maxIndent = 3;
 
-function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] }) {
+function definitionAtEntry({ nodes }: Ready, call: ObservedCall) {
+  const matches = nodes.filter((node) => {
+    if (node.line !== call.line || node.label !== call.name) return false;
+    return call.frame === "class"
+      ? node.kind === "class"
+      : node.kind === "function" || node.kind === "method";
+  });
+  return matches.length === 1 ? matches[0]!.nodeId : undefined;
+}
+
+interface NodeProps {
+  model: Ready;
+  onSelect: SelectNode;
+  currentId: string | undefined;
+  callId: number | undefined;
+}
+
+function Nodes({ model, onSelect, currentId, callId }: NodeProps) {
   const { nodes, activeId, definitionIds } = model;
   const definitions = new Set(definitionIds);
   const candidates = nodes.filter((node) => definitions.has(node.nodeId));
@@ -87,32 +120,14 @@ function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] 
     list.current?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: "nearest" });
   }, [activeId]);
 
-  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let next: number;
-    switch (event.key) {
-      case "ArrowDown":
-        next = Math.min(nodes.length - 1, index + 1);
-        break;
-      case "ArrowUp":
-        next = Math.max(0, index - 1);
-        break;
-      case "Home":
-        next = 0;
-        break;
-      case "End":
-        next = nodes.length - 1;
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
-    list.current?.children[next]?.querySelector("button")?.focus();
-  }
-
   return (
     <ul className="nodes" ref={list}>
       {nodes.map(({ kind, label, nodeId, line, character, depth }, index) => {
         const active = activeId === nodeId;
+        const current = currentId === nodeId;
+        const description = [current && "현재 호출 #" + callId, depth && "중첩 깊이 " + depth]
+          .filter(Boolean)
+          .join(" · ");
         const location =
           character === undefined ? `${line + 1}행` : `${line + 1}행 ${character + 1}열`;
         return (
@@ -120,11 +135,12 @@ function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] 
             <button
               className="node"
               aria-label={`${kinds[kind]} ${label} · ${location}`}
-              aria-description={depth ? `중첩 깊이 ${depth}` : undefined}
+              aria-description={description || undefined}
+              data-executing={current || undefined}
               aria-current={active ? "location" : undefined}
               tabIndex={active || (activeId === null && index === 0) ? 0 : -1}
               onClick={() => onSelect(nodeId)}
-              onKeyDown={(event) => navigate(event, index)}
+              onKeyDown={(event) => moveListFocus(list.current, event, index)}
             >
               <span className="kind" data-kind={kind}>
                 {kinds[kind]}
@@ -134,6 +150,7 @@ function Nodes({ model, onSelect }: { model: Ready; onSelect: Props["onSelect"] 
                 <bdi>{label}</bdi>
               </code>
               <span className="line">
+                {current && <strong>현재</strong>}
                 {active && <strong>선택</strong>}
                 {location}
               </span>

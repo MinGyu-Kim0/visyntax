@@ -4,6 +4,7 @@ import {
   schemaVersion,
   type LineLocation,
   type SelectionAction,
+  type StepRequest,
   type WebviewRequest,
 } from "../shared/messages";
 import { readStructure, type Structure } from "../shared/structure";
@@ -34,6 +35,13 @@ let location: LineLocation | null = null;
 let structure: Structure | null = null;
 let recording: RecordingMessage | null = null;
 
+function requestStep(type: StepRequest["type"], runId: number, seq: number) {
+  if (recording?.active || recording?.record?.runId !== runId || recording.record.stale) return;
+  const requestId = nextRequestId();
+  vscode.postMessage({ type, schemaVersion, requestId, runId, seq });
+  return requestId;
+}
+
 function control() {
   if (!recording) return;
   const { active, blocked, requestId: revision } = recording;
@@ -57,6 +65,7 @@ function control() {
 let latestRevision = 0;
 let structureRevision = 0;
 window.addEventListener("message", ({ data }) => {
+  if (data?.type === "stepPreview") return;
   const message = readLocation(data);
   if (data?.type === "recording") {
     const update = readRecording(data);
@@ -88,6 +97,7 @@ window.addEventListener("message", ({ data }) => {
       structure={structure}
       onSelect={selectNode}
       recording={recording}
+      requestStep={requestStep}
       onControl={control}
     />,
   );

@@ -2,6 +2,7 @@ import * as v from "valibot";
 
 export const schemaVersion = 1;
 export const positiveId = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
+export const offset = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 export const envelope = {
   schemaVersion: v.literal(schemaVersion),
   requestId: positiveId,
@@ -13,9 +14,12 @@ const request = v.variant("type", [
   v.strictObject({ ...envelope, type: v.literal("selectDefinition"), nodeId }),
   v.strictObject({ ...envelope, type: v.literal("startRecording"), revision: positiveId }),
   v.strictObject({ ...envelope, type: v.literal("stopRecording"), runId: positiveId }),
+  v.strictObject({ ...envelope, type: v.literal("showStep"), runId: positiveId, seq: offset }),
+  v.strictObject({ ...envelope, type: v.literal("selectStep"), runId: positiveId, seq: positiveId }),
 ]);
 
 export type WebviewRequest = v.InferOutput<typeof request>;
+export type StepRequest = Extract<WebviewRequest, { seq: number }>;
 export type SelectionAction = Extract<WebviewRequest, { nodeId: string }>["type"];
 
 export function readRequest(input: unknown): WebviewRequest | undefined {
@@ -24,13 +28,28 @@ export function readRequest(input: unknown): WebviewRequest | undefined {
 }
 
 export const previewLimit = 240;
-export const offset = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+const preview = v.pipe(v.string(), v.maxLength(previewLimit));
+const stepPreview = v.strictObject({
+  ...envelope,
+  type: v.literal("stepPreview"),
+  runId: positiveId,
+  seq: positiveId,
+  line: offset,
+  preview,
+});
+export type StepPreview = v.InferOutput<typeof stepPreview>;
+
+export function readStepPreview(input: unknown): StepPreview | undefined {
+  const result = v.safeParse(stepPreview, input);
+  return result.success ? result.output : undefined;
+}
+
 const location = v.strictObject({
   nodeId,
   fileName: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
   line: offset,
   character: offset,
-  preview: v.pipe(v.string(), v.maxLength(previewLimit)),
+  preview,
 });
 const update = v.strictObject({
   ...envelope,
