@@ -42,3 +42,19 @@ first = LoudGreeter()
 second = LoudGreeter()
 print(first.hello(), second.hello())
 `;
+
+export function scriptExample(language: "javascript" | "typescript") {
+  const parameter = language === "typescript" ? "n: number" : "n";
+  return `function double(${parameter}) {
+  return n * 2;
+}
+
+const total = (${parameter}) => {
+  const first = double(n);
+  const second = double(n + 1);
+  return first + second;
+};
+
+console.log(total(3));
+`;
+}

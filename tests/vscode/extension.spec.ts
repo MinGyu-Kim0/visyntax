@@ -2,10 +2,10 @@ import { _electron, expect, test, type Locator, type Page } from "@playwright/te
 import { download, runVSCodeCommand } from "@vscode/test-electron";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { extensionWithProbe } from "./probe";
-import { classExample, decoratorExample } from "../examples";
+import { classExample, decoratorExample, scriptExample } from "../examples";
 
 async function runCommand(page: Page, name = "Visyntax: Open Visualization") {
   const command = page.locator(".quick-input-widget input");
@@ -40,9 +40,9 @@ async function changeLanguage(page: Page, name: string) {
   await expect(page.locator('[id="status.editor.mode"]')).toContainText(name);
 }
 
-async function openPanel(page: Page) {
+async function openPanel(page: Page, fileName = "example.py") {
   page.setDefaultTimeout(7000);
-  const fileTab = page.locator('.tab[aria-label*="example.py"]');
+  const fileTab = page.locator(`.tab[aria-label*="${fileName}"]`);
   await expect(fileTab).toBeVisible({ timeout: 15000 });
   await expect(page.locator(".monaco-editor.focused")).toBeVisible();
   await runCommand(page);
@@ -170,6 +170,62 @@ async function clickPanelLink(panel: Locator, editor: Locator, link: Locator) {
   await expect(link).toBeFocused();
   await link.click();
   await expect(editor).toBeVisible();
+}
+
+const scriptMarker = 'require("node:fs").writeFileSync(__filename + ".ran", "ran");\n';
+
+async function checkScript(
+  page: Page,
+  file: string,
+  language: "javascript" | "typescript",
+  screenshot: string,
+) {
+  const { view, panel, fileTab } = await openPanel(page, basename(file));
+  const editor = page.locator(".monaco-editor.focused");
+  const status = page.locator('[id="status.editor.selection"]');
+  const languageName = language === "javascript" ? "JavaScript" : "TypeScript";
+  const source = scriptExample(language) + scriptMarker;
+  const click = (button: Locator) => clickPanelLink(panel, editor, button);
+  const button = (name: string | RegExp) => view.getByRole("button", { name, exact: true });
+  await expect(view.getByText(languageName + " · 구조만 지원")).toBeVisible();
+  const definition = button("함수 double · 1행");
+  const first = button("호출 double(n) · 6행");
+  const second = button("호출 double(n + 1) · 7행");
+  await expect(definition).toHaveCount(1);
+  await expect(button("함수 total · 5행")).toBeVisible();
+  await expect(button("실행 및 기록")).toHaveCount(0);
+  await expect(view.getByRole("tab", { name: "실행 기록" })).toHaveCount(0);
+  await click(first);
+  await expect(status).toContainText("Ln 6, Col 26 (9 selected)");
+  await expect(first).toHaveAttribute("aria-current", "location");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await click(second);
+  await expect(status).toContainText("Ln 7, Col 31 (13 selected)");
+  const jump = button(/정의로 이동.*double.*1행/);
+  await expect(jump).toBeVisible();
+  await page.screenshot({ path: screenshot });
+  await click(jump);
+  const length = source.indexOf("\n");
+  await expect(status).toContainText(`Ln 1, Col ${length + 1} (${length} selected)`);
+  await expect(definition).toHaveAttribute("aria-current", "location");
+
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("double(");
+  await expect(view.getByText("문법 오류 · 13행 8열")).toBeVisible();
+  await expect(first).toHaveCount(0);
+  await click(button("오류 위치로 이동"));
+  await expect(status).toHaveText("Ln 13, Col 8");
+  await page.keyboard.insertText("4);");
+  const added = button("호출 double(4) · 13행");
+  await expect(added).toBeVisible();
+  await expect(button("실행 및 기록")).toHaveCount(0);
+  expect(await readFile(file, "utf8")).toBe(source);
+  await saveEdit(page, fileTab, file, source + "double(4);");
+  await expect(added).toBeVisible();
+  await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
 }
 
 async function checkStructure(page: Page, file: string, screenshot: string) {
@@ -754,6 +810,14 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  javascript: {
+    title: "links JavaScript calls and recovers after unsaved edits without execution",
+    source: scriptExample("javascript") + scriptMarker,
+  },
+  typescript: {
+    title: "links TypeScript calls and recovers after unsaved edits without execution",
+    source: scriptExample("typescript") + scriptMarker,
+  },
   recovery: {
     title: "recovers from an uncaught exception and an infinite loop after new approval",
     source: divideExample,
@@ -809,6 +873,8 @@ for (const [mode, scenario] of [
   ["development", "line"],
   ["development", "probe"],
   ["development", "structure"],
+  ["development", "javascript"],
+  ["development", "typescript"],
   ["development", "interpreter"],
   ["development", "unicode"],
   ["development", "recording"],
@@ -821,6 +887,8 @@ for (const [mode, scenario] of [
   ["development", "cleanup"],
   ["VSIX", "line"],
   ["VSIX", "structure"],
+  ["VSIX", "javascript"],
+  ["VSIX", "typescript"],
   ["VSIX", "recording"],
   ["VSIX", "recovery"],
   ["VSIX", "playback"],
@@ -834,7 +902,8 @@ for (const [mode, scenario] of [
     const executablePath = await download({ version });
     // Unix 도메인 소켓 이름에 들어가는 프로필 경로는 짧게 둔다.
     const profile = await mkdtemp(join(tmpdir(), "visyntax-"));
-    const file = join(profile, "example.py");
+    const suffix = scenario === "javascript" ? "js" : scenario === "typescript" ? "ts" : "py";
+    const file = join(profile, "example." + suffix);
     const dirs = [`--user-data-dir=${profile}`, `--extensions-dir=${join(profile, "extensions")}`];
     try {
       await mkdir(join(profile, "User"));
@@ -898,6 +967,8 @@ for (const [mode, scenario] of [
         else if (scenario === "recovery") await checkRecovery(page, file);
         else if (scenario === "recording")
           await checkRecording(page, file, testInfo.outputPath("recording.png"));
+        else if (scenario === "javascript" || scenario === "typescript")
+          await checkScript(page, file, scenario, testInfo.outputPath(scenario + ".png"));
         else if (scenario === "structure")
           await checkStructure(page, file, testInfo.outputPath("structure.png"));
         else await checkPanel(page, file, testInfo.outputPath("panel.png"), restricted);

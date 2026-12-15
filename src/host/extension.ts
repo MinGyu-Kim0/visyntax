@@ -4,11 +4,12 @@ import type { LocationMessage, StepPreview } from "../shared/messages";
 import type { StructureMessage } from "../shared/structure";
 import type { RecordingMessage, RunResult } from "../shared/recording";
 import { confirmationText, type RunDetails } from "./approval";
-import { createPlaybackEditor, isLocalPython, lineTarget } from "./editor";
+import { createPlaybackEditor, isLocalPython, lineTarget, localLanguage } from "./editor";
 import { pythonAnalyzer } from "./python";
 import { pythonRecorder } from "./pythonRecorder";
 import { createRecordingSession } from "./recordingSession";
 import { savedSourceId } from "./savedSource";
+import { scriptAnalyzer } from "./scriptAnalyzer";
 import { createSession } from "./session";
 import { createStructureSession, type SourceEditor } from "./structureSession";
 import { webviewHtml } from "./html";
@@ -64,9 +65,11 @@ function openPanel(extensionUri: vscode.Uri) {
 }
 
 function sourceEditor(editor: vscode.TextEditor | undefined): SourceEditor | undefined {
-  if (!editor || !isLocalPython(editor.document)) return;
+  if (!editor) return;
+  const languageId = localLanguage(editor.document);
+  if (!languageId) return;
   return {
-    languageId: "python",
+    languageId,
     document: editor.document,
     selection: editor.selection,
     selectLine(line) {
@@ -123,6 +126,10 @@ function connectEditor(
     current: () => sourceEditor(editor),
     isTrusted: () => vscode.workspace.isTrusted,
     async analyze(request) {
+      if (request.languageId !== "python") {
+        const script = join(dist, "javascript.cjs");
+        return scriptAnalyzer({ script, language: request.languageId })(request);
+      }
       const executable = pythonExecutable();
       if (!executable) return { status: "noInterpreter" };
       return pythonAnalyzer({ executable, script: join(dist, "analyze.py") })(request);
@@ -189,10 +196,10 @@ function connectEditor(
     structure,
     vscode.workspace.onDidGrantWorkspaceTrust(() => session.refresh()),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration("visyntax.pythonPath")) {
-        structure.invalidate();
-        session.refresh();
-      }
+      if (!event.affectsConfiguration("visyntax.pythonPath")) return;
+      if (!editor || !isLocalPython(editor.document)) return;
+      structure.invalidate();
+      session.refresh();
     }),
     webview.onDidReceiveMessage(session.receive),
     vscode.window.onDidChangeActiveTextEditor((active) => {
@@ -234,8 +241,6 @@ async function selectRange(editor: vscode.TextEditor, range: vscode.Range) {
       selection: range,
     });
   } catch {
-    void vscode.window.showWarningMessage(
-      "코드를 선택할 수 없습니다. Python 파일을 다시 열어 주세요.",
-    );
+    void vscode.window.showWarningMessage("코드를 선택할 수 없습니다. 해당 파일을 다시 열어 주세요.");
   }
 }
