@@ -1,5 +1,7 @@
 import { memo } from "react";
 import { TraceList } from "./TraceList";
+import { PlaybackView } from "./PlaybackView";
+import type { Playback } from "./usePlayback";
 import type { RecordingMessage, RecordedRun } from "../shared/recording";
 
 const blocks = {
@@ -56,9 +58,15 @@ export function RecordingNotice({ state }: { state: RecordingMessage }) {
   );
 }
 
-export function RecordingView({ state }: { state: RecordingMessage | null }) {
+interface RecordingProps {
+  state: RecordingMessage | null;
+  playback: Playback;
+}
+
+export function RecordingView({ state, playback }: RecordingProps) {
   if (state?.active) return <p>실행이 끝나면 이곳에 관측한 단계와 출력이 표시됩니다.</p>;
-  if (state?.record) return <RecordingResult key={state.record.runId} run={state.record} />;
+  if (state?.record)
+    return <RecordingResult key={state.record.runId} run={state.record} playback={playback} />;
   return (
     <>
       <h2>실행 기록 없음</h2>
@@ -101,7 +109,7 @@ function failure(outcome: RecordedRun["outcome"]) {
   return <p>{recovery[outcome.status]}</p>;
 }
 
-function Output({ title, text }: { title: string; text: string }) {
+const Output = memo(function Output({ title, text }: { title: string; text: string }) {
   return (
     <section className="program-output" aria-label={title}>
       <h3>{title}</h3>
@@ -114,9 +122,14 @@ function Output({ title, text }: { title: string; text: string }) {
       )}
     </section>
   );
+});
+
+interface ResultProps {
+  run: RecordedRun;
+  playback: Playback;
 }
 
-const RecordingResult = memo(function RecordingResult({ run }: { run: RecordedRun }) {
+const RecordingResult = memo(function RecordingResult({ run, playback }: ResultProps) {
   const last = run.events.at(-1);
   const complete = run.outcome.status === "complete";
   return (
@@ -142,9 +155,10 @@ const RecordingResult = memo(function RecordingResult({ run }: { run: RecordedRu
         )}
         {failure(run.outcome)}
       </div>
+      {last && <PlaybackView playback={playback} />}
       <Output title="표준 출력" text={run.stdout} />
       <Output title="표준 오류" text={run.stderr} />
-      {last && <TraceList events={run.events} />}
+      {last && <TraceList events={run.events} calls={playback.calls} />}
     </div>
   );
 });

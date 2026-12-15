@@ -432,3 +432,93 @@ li[data-depth="3"] {
   cursor: default;
   color: var(--vscode-disabledForeground, GrayText);
 }
+
+.playback {
+  border-block: 1px solid var(--line);
+  padding-block: 14px;
+  margin-block: 14px;
+}
+
+.transport,
+.timeline,
+.step-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.transport {
+  flex-wrap: wrap;
+}
+
+.transport button {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.transport button:hover:enabled {
+  background: var(--vscode-list-hoverBackground, color-mix(in srgb, currentColor 6%, transparent));
+}
+
+.transport button:disabled {
+  color: var(--vscode-disabledForeground, GrayText);
+  cursor: default;
+}
+
+.timeline {
+  margin-block: 12px;
+}
+
+.timeline input {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  margin: 0;
+  accent-color: var(--vscode-button-background, var(--accent));
+}
+
+.step-summary {
+  border-inline-start: 3px solid var(--accent);
+  padding: 8px 10px;
+  background: var(--vscode-textCodeBlock-background, color-mix(in srgb, currentColor 5%, transparent));
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.step-summary strong {
+  color: var(--vscode-textLink-foreground, LinkText);
+}
+
+.stack {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+
+.stack li {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 8px;
+  border-left: 3px solid var(--line);
+}
+
+.stack span,
+.stack small,
+.playback header span {
+  font-size: 0.92em;
+  color: var(--muted);
+}
+
+.stack li:first-child {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.stack li:first-child span:first-child {
+  color: var(--vscode-textLink-foreground, LinkText);
+  font-weight: 600;
+}

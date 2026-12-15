@@ -4,6 +4,7 @@ import type { Structure } from "../shared/structure";
 import type { RecordingMessage } from "../shared/recording";
 import { RecordingButton, RecordingNotice, RecordingView } from "./RecordingView";
 import { StructureView, type SelectNode } from "./StructureView";
+import { usePlayback } from "./usePlayback";
 
 interface PanelProps {
   location: LineLocation | null;
@@ -17,6 +18,7 @@ const tabs = ["구조", "실행 기록"];
 
 export function Panel({ location, structure, onSelect, recording, onControl }: PanelProps) {
   const [active, setActive] = useState(0);
+  const playback = usePlayback(recording?.record);
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     let next: number;
@@ -114,7 +116,7 @@ export function Panel({ location, structure, onSelect, recording, onControl }: P
         hidden={active !== 1}
         tabIndex={0}
       >
-        <RecordingView state={recording} />
+        <RecordingView state={recording} playback={playback} />
       </section>
     </main>
   );
