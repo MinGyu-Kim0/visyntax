@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { languages } from "../shared/languages";
 import {
   readLocation,
   schemaVersion,
@@ -36,7 +37,12 @@ let location: LineLocation | null = null;
 let structure: Structure | null = null;
 let recording: RecordingMessage | null = null;
 
+function canRecord() {
+  return location !== null && languages[location.languageId].recording;
+}
+
 function requestStep(type: StepRequest["type"], runId: number, seq: number) {
+  if (!canRecord()) return;
   if (recording?.active || recording?.record?.runId !== runId || recording.record.stale) return;
   const requestId = nextRequestId();
   vscode.postMessage({ type, schemaVersion, requestId, runId, seq });
@@ -53,7 +59,7 @@ function control() {
       requestId: nextRequestId(),
       runId: active.runId,
     });
-  } else if (!active && !blocked) {
+  } else if (!active && !blocked && canRecord()) {
     vscode.postMessage({
       type: "startRecording",
       schemaVersion,
@@ -92,8 +98,10 @@ window.addEventListener("message", ({ data }) => {
     }
     structureRevision = update.requestId;
   }
+  // 다른 언어로 바뀌면 재생 위치와 선택한 탭을 초기화한다. 파일을 닫아도 기록은 볼 수 있다.
   root.render(
     <Panel
+      key={location?.languageId ?? "python"}
       location={location}
       structure={structure}
       onSelect={selectNode}

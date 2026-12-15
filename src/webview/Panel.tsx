@@ -45,7 +45,13 @@ export function Panel({
   const [active, setActive] = useState(0);
   const nodes = structure?.status === "ready" ? structure.nodes : undefined;
   const definitions = useMemo(() => nodes && indexDefinitions(nodes), [nodes]);
-  const playback = usePlayback(recording, active === 1, location?.nodeId, requestStep, definitions);
+  const playback = usePlayback(
+    structureOnly ? null : recording,
+    active === 1,
+    location?.nodeId,
+    requestStep,
+    definitions,
+  );
   const decorators = useMemo(
     () => (definitions ? decoratorFlows(definitions, playback.timeline) : []),
     [definitions, playback.timeline],
