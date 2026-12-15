@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { languages } from "../shared/languages";
 import { indexDefinitions } from "../shared/definitions";
 import { classRelations } from "../shared/classes";
 import { ClassView } from "./ClassView";
@@ -38,6 +39,9 @@ export function Panel({
   onControl,
   requestStep,
 }: PanelProps) {
+  const language = location && languages[location.languageId];
+  const structureOnly = language?.recording === false;
+  const runControl = !structureOnly || recording?.active ? recording : null;
   const [active, setActive] = useState(0);
   const nodes = structure?.status === "ready" ? structure.nodes : undefined;
   const definitions = useMemo(() => nodes && indexDefinitions(nodes), [nodes]);
@@ -50,7 +54,11 @@ export function Panel({
     () => definitions && classRelations(definitions, playback.timeline),
     [definitions, playback.timeline],
   );
-  const controls = { playback, seek, status: recordStatus(recording) };
+  const controls = {
+    playback,
+    seek,
+    status: structureOnly ? "코드에서 찾은 후보" : recordStatus(recording),
+  };
   const links = {
     select: onSelect,
     activeId: structure?.status === "ready" ? structure.activeId : null,
@@ -113,8 +121,8 @@ export function Panel({
   if (!location && !recording?.record && !recording?.active) {
     return (
       <main>
-        <h1>Python 파일을 열어 주세요</h1>
-        <p>로컬 .py 파일을 열고 편집기의 언어 모드가 Python인지 확인하세요.</p>
+        <h1>코드 파일을 열어 주세요</h1>
+        <p>로컬 파일을 열고 언어 모드가 Python, JavaScript 또는 TypeScript인지 확인하세요.</p>
       </main>
     );
   }
@@ -126,40 +134,47 @@ export function Panel({
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M14 2H5v20h14V7Zm0 0v5h5M10 11l-2.5 3 2.5 3m4-6 2.5 3-2.5 3" />
           </svg>
-          <bdi>{location?.fileName ?? "Python 파일을 열어 주세요"}</bdi>
+          <bdi>{location?.fileName ?? "코드 파일을 열어 주세요"}</bdi>
         </h1>
-        {recording && (
+        {runControl && (
           <RecordingButton
-            state={recording}
+            state={runControl}
             onClick={() => {
-              setActive(1);
+              if (!structureOnly) setActive(1);
               onControl();
             }}
           />
         )}
       </header>
-      {recording && <RecordingNotice state={recording} />}
-      <div role="tablist" aria-label="보기" onKeyDown={navigate}>
-        {tabs.map((title, index) => (
-          <button
-            key={title}
-            id={`tab-${index}`}
-            role="tab"
-            aria-controls={`view-${index}`}
-            aria-selected={active === index}
-            tabIndex={active === index ? 0 : -1}
-            onClick={() => setActive(index)}
-          >
-            {title}
-          </button>
-        ))}
-      </div>
+      {runControl && <RecordingNotice state={runControl} />}
+      {structureOnly ? (
+        <div className="support" role="status">
+          {language.name} · 구조만 지원
+        </div>
+      ) : (
+        <div role="tablist" aria-label="보기" onKeyDown={navigate}>
+          {tabs.map((title, index) => (
+            <button
+              key={title}
+              id={`tab-${index}`}
+              role="tab"
+              aria-controls={`view-${index}`}
+              aria-selected={active === index}
+              tabIndex={active === index ? 0 : -1}
+              onClick={() => setActive(index)}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+      )}
       <section
         ref={structurePane}
-        role="tabpanel"
+        role={structureOnly ? "region" : "tabpanel"}
         id="view-0"
-        aria-labelledby="tab-0"
-        hidden={active !== 0}
+        aria-label={structureOnly ? "구조" : undefined}
+        aria-labelledby={structureOnly ? undefined : "tab-0"}
+        hidden={!structureOnly && active !== 0}
       >
         {location ? (
           <>
@@ -180,6 +195,7 @@ export function Panel({
             {relations && <ClassView relations={relations} links={links} {...controls} />}
             {structure && (
               <StructureView
+                languageId={location.languageId}
                 structure={structure}
                 onSelect={onSelect}
                 currentCall={
@@ -191,21 +207,23 @@ export function Panel({
             )}
           </>
         ) : (
-          <p>구조를 보려면 로컬 Python 파일을 여세요.</p>
+          <p>구조를 보려면 로컬 Python, JavaScript 또는 TypeScript 파일을 여세요.</p>
         )}
       </section>
-      <section
-        role="tabpanel"
-        id="view-1"
-        aria-labelledby="tab-1"
-        hidden={active !== 1}
-        tabIndex={0}
-      >
-        <RecordingView state={recording} playback={playback}>
-          <DecoratorView flows={decorators} {...controls} />
-          {relations && <ClassView relations={relations} {...controls} />}
-        </RecordingView>
-      </section>
+      {!structureOnly && (
+        <section
+          role="tabpanel"
+          id="view-1"
+          aria-labelledby="tab-1"
+          hidden={active !== 1}
+          tabIndex={0}
+        >
+          <RecordingView state={recording} playback={playback}>
+            <DecoratorView flows={decorators} {...controls} />
+            {relations && <ClassView relations={relations} {...controls} />}
+          </RecordingView>
+        </section>
+      )}
     </main>
   );
 }

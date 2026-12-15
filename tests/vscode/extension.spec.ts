@@ -126,16 +126,16 @@ async function checkPanel(page: Page, file: string, screenshot: string, restrict
   await expect(view.getByText("first = 1 + 2")).toBeVisible();
   await saveEdit(page, fileTab, file, "first = 1 + 2\nsecond = first + 1\n");
   await changeLanguage(page, "Plain Text");
-  await expect(view.getByText("Python 파일을 열어 주세요")).toBeVisible();
+  await expect(view.getByText("코드 파일을 열어 주세요")).toBeVisible();
   await changeLanguage(page, "Python");
   await expect(view.getByText("first = 1 + 2")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+n");
-  await expect(view.getByText("Python 파일을 열어 주세요")).toBeVisible();
+  await expect(view.getByText("코드 파일을 열어 주세요")).toBeVisible();
   await expect(view.getByRole("button", { name: /선택/ })).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+w");
   await expect(view.getByText("first = 1 + 2")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+w");
-  await expect(view.getByText("Python 파일을 열어 주세요")).toBeVisible();
+  await expect(view.getByText("코드 파일을 열어 주세요")).toBeVisible();
 }
 
 const example = `def double(n):
