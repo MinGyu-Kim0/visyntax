@@ -427,6 +427,35 @@ async function checkPlayback(page: Page, file: string, screenshot: string) {
   expect(await readFile(marker, "utf8")).toBe("run\nrun\n");
 }
 
+const slowExample = recordingExample + "import time\ntime.sleep(8)\n";
+
+async function checkEditDuringRun(page: Page, file: string) {
+  const { view, fileTab } = await openPanel(page);
+  await approveRun(page, view.getByRole("button", { name: "실행 및 기록" }));
+  const marker = file + ".ran";
+  // 프로그램이 실제로 진행 중일 때만 편집한다.
+  await expect(async () => expect(await readFile(marker, "utf8")).toBe("run\n")).toPass({
+    timeout: 5000,
+  });
+  await fileTab.click();
+  await expect(page.locator(".monaco-editor.focused")).toBeVisible();
+  const prefix = "# 실행 중 수정\n";
+  await page.keyboard.insertText(prefix);
+  await expect(view.getByText(/실행한 파일이 바뀌었습니다/)).toBeVisible();
+  await saveEdit(page, fileTab, file, prefix + slowExample);
+  await view.getByRole("button", { name: "실행 중단" }).click();
+  await expect(view.getByRole("heading", { name: "부분 기록" })).toBeVisible();
+  await expect(view.getByText("오래된 기록", { exact: true })).toBeVisible();
+  const player = view.getByRole("region", { name: "기록 재생" });
+  await expect(player.getByRole("button", { name: "재생", exact: true })).toBeDisabled();
+  await player.getByRole("slider").press("End");
+  await expect(player).toContainText("현재 13행");
+  await expect(player.getByRole("button", { name: "현재 단계로 이동" })).toHaveCount(0);
+  await expect(player.locator("pre")).toHaveCount(0);
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  expect(await readFile(marker, "utf8")).toBe("run\n");
+}
+
 const cleanupExample = [
   // 파이프가 닫혔을 때의 쓰기 오류가 프로세스 종료 누락을 가리지 않도록 한다.
   "import signal, sys, time",
@@ -474,6 +503,10 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  editDuringRun: {
+    title: "keeps a partial recording disconnected after an edit and save during execution",
+    source: slowExample,
+  },
   playback: {
     title: "replays both calls without moving focus and clears marks on edit and switch",
     source: recordingExample,
@@ -517,6 +550,7 @@ for (const [mode, scenario] of [
   ["development", "unicode"],
   ["development", "recording"],
   ["development", "playback"],
+  ["development", "editDuringRun"],
   ["development", "replacement"],
   ["development", "cleanup"],
   ["VSIX", "line"],
@@ -583,6 +617,7 @@ for (const [mode, scenario] of [
         else if (scenario === "unicode") await checkUnicodeRanges(page, file);
         else if (scenario === "replacement") await checkReplacement(page, file);
         else if (scenario === "cleanup") await checkShutdown(page, file);
+        else if (scenario === "editDuringRun") await checkEditDuringRun(page, file);
         else if (scenario === "playback")
           await checkPlayback(page, file, testInfo.outputPath("playback.png"));
         else if (scenario === "recording")
