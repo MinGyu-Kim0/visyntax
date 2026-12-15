@@ -93,6 +93,41 @@ async function freezeTime(page: Page) {
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
 }
 
+for (const [name, start, end] of [
+  ["이전", 1, 0],
+  ["정지", 8, 0],
+  ["다음", 11, 12],
+  ["재생", 11, 12],
+] as const) {
+  test("returns keyboard focus to the timeline at the boundary for " + name, async ({ page }) => {
+    const player = await openRecording(page);
+    const slider = player.getByRole("slider");
+    await freezeTime(page);
+    await seek(page, start);
+    const button = player.getByRole("button", { name, exact: true });
+    await button.press("Space");
+    if (name === "재생") await page.clock.runFor(1000);
+    await expect(slider).toHaveValue(String(end));
+    await expect(button).toBeDisabled();
+    await expect(slider).toBeFocused();
+    await page.keyboard.press(end === 0 ? "ArrowRight" : "ArrowLeft");
+    await expect(slider).toHaveValue(end === 0 ? "1" : "11");
+    await expectNoExecution(page);
+  });
+}
+
+test("finishing playback leaves focus on a different control", async ({ page }) => {
+  const player = await openRecording(page);
+  await freezeTime(page);
+  await seek(page, 11);
+  await player.getByRole("button", { name: "재생", exact: true }).press("Enter");
+  const speed = player.getByRole("combobox", { name: "배속" });
+  await speed.focus();
+  await page.clock.runFor(1000);
+  await expect(player.getByRole("slider")).toHaveValue("12");
+  await expect(speed).toBeFocused();
+});
+
 test("playback changes cadence without skipping, pauses, stops and finishes once", async ({
   page,
 }) => {

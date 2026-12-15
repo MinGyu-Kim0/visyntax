@@ -1,13 +1,23 @@
+import { useLayoutEffect, useRef } from "react";
 import { CallStack } from "./CallStack";
 import { speeds } from "./player";
 import { callName, describeEvent } from "./traceLabels";
 import type { Playback } from "./usePlayback";
 
 function Controls({ playback }: { playback: Playback }) {
-  const { player, seq, playing, speed } = playback;
+  const { player, seq, playing, speed, stale, sliderRef } = playback;
   const { total, seek } = player;
+  const controls = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // 버튼이 비활성화되기 직전의 초점을 이어 가되, 편집기에서 입력 중이면 그대로 둔다.
+    if (!document.hasFocus()) return;
+    const focused = document.activeElement;
+    if (focused?.matches(":disabled") && controls.current?.contains(focused)) {
+      sliderRef.current?.focus();
+    }
+  }, [seq, playing, stale, sliderRef]);
   return (
-    <div className="playback-controls">
+    <div className="playback-controls" ref={controls}>
       <div className="transport">
         <button disabled={seq === 0} onClick={() => seek(seq - 1)}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -17,7 +27,7 @@ function Controls({ playback }: { playback: Playback }) {
         </button>
         <button
           className="select"
-          disabled={playback.stale || seq === total}
+          disabled={stale || seq === total}
           onClick={playing ? player.pause : player.play}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -41,7 +51,7 @@ function Controls({ playback }: { playback: Playback }) {
       <label className="speed">
         배속
         <select
-          disabled={playback.stale}
+          disabled={stale}
           value={speed}
           onChange={(event) => {
             const next = speeds.find((value) => value === Number(event.currentTarget.value));
@@ -57,7 +67,7 @@ function Controls({ playback }: { playback: Playback }) {
       </label>
       <input
         className="timeline"
-        ref={playback.sliderRef}
+        ref={sliderRef}
         type="range"
         aria-label="재생 단계"
         aria-valuetext={`${total}단계 중 ${seq}단계`}
