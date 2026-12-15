@@ -139,6 +139,18 @@ it.runIf(process.platform !== "win32")(
   },
 );
 
+it("keeps shutdown output without claiming that an unobserved destructor was traced", async () => {
+  const source = "class C:\n    def __del__(self): print('cleanup')\nc = C()\n";
+  const pending = await record(request(source));
+  expect(pending.stdout).toBe("cleanup\n");
+  expect(pending.outcome.status).toBe("pendingFinalizers");
+  expect(pending.events.at(-1)).toMatchObject({ kind: "return", callId: 1 });
+  const released = await record(request(source + "del c"));
+  expect(released.stdout).toBe("cleanup\n");
+  expect(released.outcome.status).toBe("complete");
+  expect(released.events.filter((e) => e.kind === "call" && e.name === "__del__")).toHaveLength(1);
+});
+
 it("keeps JSON on stdout and stderr out of the trace pipe", async () => {
   const json = '{"schemaVersion":1,"requestId":10,"end":{"status":"complete"}}';
   const result = await record(

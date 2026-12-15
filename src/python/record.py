@@ -1,13 +1,14 @@
 """승인된 단일 파일의 실행 기록을 수집한다."""
 
 import atexit
+import gc
 import inspect
 import json
 import linecache
 import os
 import sys
 import traceback
-from types import CodeType, ModuleType
+from types import CodeType, FunctionType, ModuleType
 
 
 SUSPENDABLE = inspect.CO_GENERATOR | inspect.CO_COROUTINE | inspect.CO_ASYNC_GENERATOR
@@ -45,6 +46,26 @@ class Recorder:
         parent = self.stack[-1] if self.stack else None
         self.stack.append(self.call_id)
         return {"frame": frame_kind(code), "name": code.co_name[:120], "parentCallId": parent}
+
+    def has_pending_finalizers(self):
+        if not any(
+            "__del__" in code.co_names or "__del__" in code.co_consts
+            for code in self.codes.values()
+        ):
+            return False
+        # 객체를 강제로 정리하거나 사용자 속성 접근자를 실행하지 않고 유형만 확인한다.
+        checked = set()
+        for obj in gc.get_objects():
+            cls = type(obj)
+            if id(cls) in checked or gc.is_finalized(obj):
+                continue
+            checked.add(id(cls))
+            method = inspect.getattr_static(cls, "__del__", None)
+            if type(method) is staticmethod or type(method) is classmethod:
+                method = method.__func__
+            if type(method) is FunctionType and id(method.__code__) in self.codes:
+                return True
+        return False
 
     def trace(self, frame, kind, arg):
         if id(frame.f_code) not in self.codes:
@@ -128,8 +149,14 @@ def run(request, send, close):
         sys.settrace(None)
         if sys.unraisablehook is report_exit_exception:
             sys.unraisablehook = previous_hook
-        complete = recorder is not None and not recorder.stack and trace == recorder.trace
-        send(end=failure or {"status": "complete" if complete else "interrupted"})
+        if failure is not None:
+            send(end=failure)
+        elif recorder is None or recorder.stack or trace != recorder.trace:
+            send(end={"status": "interrupted"})
+        elif recorder.has_pending_finalizers():
+            send(end={"status": "pendingFinalizers"})
+        else:
+            send(end={"status": "complete"})
 
     def report_exit_exception(info):
         nonlocal failure

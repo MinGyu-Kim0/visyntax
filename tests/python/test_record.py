@@ -270,6 +270,29 @@ def handled():
         self.assertEqual(self.end, {"status": "complete"})
         self.assertEqual(self.stderr, "")
 
+    def test_finalizers_still_pending_at_shutdown_make_the_recording_partial(self):
+        source = """class C:
+    def __del__(self):
+        print('cleanup')
+class Child(C):
+    pass
+"""
+        self.record(source + "items = [Child()]")
+        self.assertEqual(self.end, {"status": "pendingFinalizers"})
+        self.assertNotIn("__del__", [e["name"] for e in self.calls])
+        self.record(source + "c = C()\ndel c")
+        self.assertEqual(self.end, {"status": "complete"})
+        self.assertEqual(self.stdout, "cleanup\n")
+        self.assertEqual([e["name"] for e in self.calls].count("__del__"), 1)
+        self.record(source)
+        self.assertEqual(self.end, {"status": "complete"})
+        for decorator, params in [("staticmethod", ""), ("classmethod", "cls")]:
+            with self.subTest(decorator=decorator):
+                self.record(f"class C:\n    @{decorator}\n    def __del__({params}): pass\nc = C()")
+                self.assertEqual(self.end, {"status": "pendingFinalizers"})
+        self.record(source + "c = C()\n1 / 0", code=1)
+        self.assertEqual(self.end, {"status": "exception", "name": "ZeroDivisionError", "line": 6})
+
     def test_disrupted_trace_is_never_reported_complete(self):
         self.record("import sys\nsys.settrace(None)\nprint(42)")
         self.assertEqual(self.stdout, "42\n")
