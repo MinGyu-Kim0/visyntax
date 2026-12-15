@@ -151,13 +151,16 @@ open(__file__ + ".ran", "w").close()
 `;
 
 async function checkStructure(page: Page, file: string, screenshot: string) {
-  const { view, fileTab } = await openPanel(page);
+  const { view, panel, fileTab } = await openPanel(page);
   const status = page.locator('[id="status.editor.selection"]');
   const definition = view.getByRole("button", { name: "함수 double · 1행" });
+  const total = view.getByRole("button", { name: "함수 total · 4행" });
   const first = view.getByRole("button", { name: "호출 double(n) · 5행" });
   const second = view.getByRole("button", { name: "호출 double(n + 1) · 6행" });
   await expect(definition).toBeVisible();
-  await expect(view.getByRole("button", { name: "함수 total · 4행" })).toBeVisible();
+  await expect(total).toBeVisible();
+  await panel.click();
+  await expect(page.locator(".monaco-editor.focused")).toHaveCount(0);
   await first.click();
   await expect(status).toContainText("Ln 5, Col 22 (9 selected)");
   await expect(first).toHaveAttribute("aria-current", "location");
@@ -173,6 +176,29 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await jump.click();
   await expect(status).toContainText("Ln 1, Col 15 (14 selected)");
   await expect(definition).toHaveAttribute("aria-current", "location");
+
+  await view.getByRole("tab", { name: "구조" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(view.getByRole("button", { name: "편집기에서 1행 선택" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(definition).toBeFocused();
+  for (const node of [total, first, second]) {
+    await page.keyboard.press("ArrowDown");
+    await expect(node).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  await expect(status).toContainText("Ln 6, Col 27 (13 selected)");
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await expect(page.locator(".monaco-editor.focused")).toBeVisible();
+  // 옆 편집기 그룹으로 돌아간 뒤 Tab을 누르면 선택한 호출의 정의 후보로 이어진다.
+  await page.keyboard.press("ControlOrMeta+2");
+  await expect.poll(() => second.evaluate(() => document.hasFocus())).toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(jump).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(status).toContainText("Ln 1, Col 15 (14 selected)");
+  await expect(definition).toHaveAttribute("aria-current", "location");
+
   await definition.click();
   await expect(status).toContainText("Ln 2, Col 17 (31 selected)");
   await page.keyboard.press("ArrowLeft");
