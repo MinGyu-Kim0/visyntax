@@ -42,7 +42,7 @@ function Controls({ playback }: { playback: Playback }) {
         </button>
         <button
           className="select"
-          disabled={seq === total}
+          disabled={playback.stale || seq === total}
           onClick={playing ? player.pause : player.play}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -65,6 +65,7 @@ function Controls({ playback }: { playback: Playback }) {
         <label>
           배속
           <select
+            disabled={playback.stale}
             value={speed}
             onChange={(event) => {
               const next = speeds.find((value) => value === Number(event.currentTarget.value));

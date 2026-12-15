@@ -18,7 +18,11 @@ const tabs = ["구조", "실행 기록"];
 
 export function Panel({ location, structure, onSelect, recording, onControl }: PanelProps) {
   const [active, setActive] = useState(0);
-  const playback = usePlayback(recording?.record);
+  const playback = usePlayback(
+    recording?.record,
+    active === 1 && !recording?.active,
+    location?.nodeId,
+  );
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     let next: number;

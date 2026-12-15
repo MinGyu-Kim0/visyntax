@@ -149,3 +149,41 @@ test("playback changes cadence without skipping, pauses, stops and finishes once
   await expect(slider).toHaveValue("0");
   await expectNoExecution(page);
 });
+
+test("playback pauses on editor navigation and stays local when the source goes stale", async ({
+  page,
+}) => {
+  const player = await openRecording(page);
+  await freezeTime(page);
+  const slider = player.getByRole("slider");
+  const play = player.getByRole("button", { name: "재생", exact: true });
+  await seek(page, 5);
+  await play.click();
+  await send(page, {
+    ...current,
+    requestId: 2,
+    location: { ...current.location, nodeId: "line-2", line: 4 },
+  });
+  await expect(play).toBeEnabled();
+  await page.clock.runFor(3000);
+  await expect(slider).toHaveValue("5");
+  await play.click();
+  await page.getByRole("tab", { name: "구조" }).click();
+  await page.clock.runFor(3000);
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  await expect(slider).toHaveValue("5");
+  await play.click();
+  await send(page, { ...idle, requestId: 2, record: { ...recorded, stale: true } });
+  await expect(page.getByText("오래된 기록", { exact: true })).toBeVisible();
+  await expect(play).toBeDisabled();
+  await page.clock.runFor(3000);
+  await expect(slider).toHaveValue("5");
+  const before = await requests(page);
+  await seek(page, 8);
+  await expect(player.getByRole("listitem").first()).toContainText("#4");
+  expect(await requests(page)).toEqual(before);
+  await send(page, { ...idle, requestId: 3, record: { ...recorded, runId: 9 } });
+  await expect(slider).toHaveValue("0");
+  await expect(play).toBeEnabled();
+  await expectNoExecution(page);
+});

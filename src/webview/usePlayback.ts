@@ -1,17 +1,34 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { createTimeline } from "../shared/playback";
 import type { RecordedRun } from "../shared/recording";
 import { createPlayer } from "./player";
 
-export function usePlayback(run: RecordedRun | null | undefined) {
+export function usePlayback(
+  run: RecordedRun | null | undefined,
+  visible: boolean,
+  cursorId: string | undefined,
+) {
   const total = run?.events.length ?? 0;
   const player = useMemo(() => createPlayer(total), [run?.runId, total]);
   const timeline = useMemo(() => createTimeline(run?.events ?? []), [run?.events]);
   const state = useSyncExternalStore(player.subscribe, player.read);
-  useEffect(() => () => player.pause(), [player]);
+  const stale = run?.stale ?? false;
+  useLayoutEffect(() => {
+    player.pause();
+  }, [player, visible, cursorId, stale]);
+  useEffect(() => {
+    const pauseIfHidden = () => {
+      if (document.hidden) player.pause();
+    };
+    document.addEventListener("visibilitychange", pauseIfHidden);
+    return () => {
+      document.removeEventListener("visibilitychange", pauseIfHidden);
+      player.pause();
+    };
+  }, [player]);
   return useMemo(
-    () => ({ player, ...state, calls: timeline.calls, step: timeline.steps[state.seq]! }),
-    [player, state, timeline],
+    () => ({ player, ...state, stale, calls: timeline.calls, step: timeline.steps[state.seq]! }),
+    [player, state, timeline, stale],
   );
 }
 
