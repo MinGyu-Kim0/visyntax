@@ -8,7 +8,10 @@ import { extensionWithProbe } from "./probe";
 
 async function runCommand(page: Page, name = "Visyntax: Open Visualization") {
   const command = page.locator(".quick-input-widget input");
-  const row = page.locator(".quick-input-list .monaco-list-row").filter({ hasText: name });
+  // 옵션 이름에 단축키가 붙으면 쉼표로 구분된다. Save All 등은 선택하지 않는다.
+  const row = page.locator(".quick-input-list").getByRole("option", {
+    name: new RegExp(`^${name}(?:,|$)`),
+  });
   // 새 프로필에서 확장 명령이 늦게 등록되면 팔레트 검색만 다시 열고 선택은 한 번만 한다.
   await expect(async () => {
     if (await command.isVisible()) {
@@ -90,7 +93,7 @@ async function reopenPanel(page: Page) {
 async function saveEdit(page: Page, fileTab: Locator, file: string, expected: string) {
   await expect(fileTab).toHaveClass(/dirty/);
   await expect(page.locator(".monaco-editor.focused")).toBeVisible();
-  await page.keyboard.press("ControlOrMeta+s");
+  await runCommand(page, "File: Save");
   await expect(fileTab).not.toHaveClass(/dirty/);
   await expect.poll(() => readFile(file, "utf8")).toBe(expected);
 }
