@@ -239,3 +239,61 @@ test("seeks between repeated original calls and returns inside the recording", a
     false,
   );
 });
+
+test("links class definitions and constructor candidates to distinct source ranges", async ({
+  page,
+}) => {
+  const { nodes } = await observe(classExample);
+  await showSource(page, nodes);
+  const view = page.getByRole("region", { name: "클래스 관계" });
+  await expect(view).toContainText("이름으로 찾은 후보");
+  await expect(view).toContainText("Greeter 상속");
+  const parent = view.getByRole("button", { name: "Greeter 선언 · 1행", exact: true });
+  const method = view.getByRole("button", { name: "LoudGreeter.hello · 6행" });
+  const call = view.getByRole("button", { name: "super().hello() · 7행" });
+  await expect(call).toContainText("상위 구현 호출 구문");
+  const instances = view.getByRole("region", { name: "인스턴스 생성 위치" }).getByRole("button");
+  await expect(instances).toHaveText([
+    /first.*예상 타입 LoudGreeter.*9행/,
+    /second.*예상 타입 LoudGreeter.*10행/,
+  ]);
+  await expect(view.getByRole("list", { name: "메서드 호출 순서" })).toHaveCount(0);
+  for (const link of [parent, method, call, instances.first(), instances.last()]) {
+    await link.focus();
+    await page.keyboard.press("Enter");
+  }
+  const sent: { type: string; nodeId?: string }[] = await requests(page);
+  expect(
+    sent.slice(1).map((m) => [m.type, nodes.find((n) => n.nodeId === m.nodeId)?.line]),
+  ).toEqual([
+    ["selectDeclaration", 0],
+    ["selectDeclaration", 5],
+    ["selectNode", 6],
+    ["selectNode", 8],
+    ["selectNode", 9],
+  ]);
+  await send(page, {
+    type: "highlight",
+    schemaVersion: 1,
+    requestId: 2,
+    activeId: sent.at(-1)!.nodeId,
+    definitionIds: [],
+  });
+  await expect(instances.last()).toHaveAttribute("aria-current", "location");
+  await expect(instances.first()).not.toHaveAttribute("aria-current");
+});
+
+test("does not infer the parent or expected type from a repeated class name", async ({ page }) => {
+  await showExample(
+    page,
+    "class Base: pass\nclass Base: pass\nclass Child(Base):\n    def go(self): pass\nx = Base(); Base()\n",
+  );
+  const view = page.getByRole("region", { name: "클래스 관계" });
+  await expect(view).toContainText("상속 대상 확인 불가");
+  const instances = view.getByRole("region", { name: "인스턴스 생성 위치" }).getByRole("button");
+  await expect(instances).toHaveText([
+    /x.*예상 타입 확인 불가.*5행 5열/,
+    /예상 타입 확인 불가.*5행 13열/,
+  ]);
+  await expect(view.getByRole("button", { name: /재정의/ })).toHaveCount(0);
+});

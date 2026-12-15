@@ -1,5 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { indexDefinitions } from "../shared/definitions";
+import { classRelations } from "../shared/classes";
+import { ClassView } from "./ClassView";
 import { decoratorFlows } from "../shared/decorators";
 import { DecoratorView } from "./DecoratorView";
 import type { LineLocation } from "../shared/messages";
@@ -45,6 +47,12 @@ export function Panel({
     [definitions, playback.timeline],
   );
   const decoratorProps = { flows: decorators, playback, seek, status: recordStatus(recording) };
+  const relations = useMemo(() => definitions && classRelations(definitions), [definitions]);
+  const links = {
+    select: onSelect,
+    activeId: structure?.status === "ready" ? structure.activeId : null,
+    currentId: playback.step.frame?.call.definition?.nodeId,
+  };
   const focusTimeline = useRef(false);
   useLayoutEffect(() => {
     if (active === 1 && focusTimeline.current) {
@@ -146,16 +154,8 @@ export function Panel({
               </svg>
               편집기에서 {location.line + 1}행 선택
             </button>
-            {structure?.status === "ready" && (
-              <DecoratorView
-                {...decoratorProps}
-                links={{
-                  select: onSelect,
-                  activeId: structure.activeId,
-                  currentId: playback.step.frame?.call.definition?.nodeId,
-                }}
-              />
-            )}
+            <DecoratorView {...decoratorProps} links={links} />
+            {relations && <ClassView relations={relations} links={links} />}
             {structure && (
               <StructureView
                 structure={structure}
