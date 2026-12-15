@@ -615,3 +615,22 @@ test("keeps calls made during decoration in the definition section", async ({ pa
   ]);
   await expect(during.last()).toHaveAttribute("aria-current", "step");
 });
+
+test("retains both raw frames without assigning stacked copies to one layer", async ({ page }) => {
+  await showExample(
+    page,
+    "def deco(fn):\n    def wrapped(): return fn()\n    return wrapped\n@deco\n@deco\ndef work(): pass\nwork()\n",
+  );
+  const group = page.getByRole("group", { name: "work · 6행" });
+  await expect(group).toContainText("래퍼 연결 확인 불가");
+  const layers = group.getByRole("button", { name: /^@deco/ });
+  await expect(layers).toHaveCount(2);
+  await expect(layers.first()).not.toContainText("wrapped");
+  await expect(layers.last()).not.toContainText("wrapped");
+  await expect(group.getByRole("button", { name: "원본 work · 6행" })).toContainText("1회");
+  const steps = group.getByRole("list", { name: "호출할 때" }).getByRole("button");
+  await expect(steps).toHaveText([/원본 work 진입/, /원본 work 종료/]);
+  await steps.first().click();
+  const frames = page.getByRole("list", { name: "호출 스택" }).locator("code");
+  await expect(frames).toHaveText(["work", "wrapped", "wrapped", "파일 최상위"]);
+});

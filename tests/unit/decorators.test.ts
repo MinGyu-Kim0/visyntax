@@ -213,3 +213,28 @@ work()
     [3, "return"],
   ]);
 });
+
+it("does not merge distinct closures when the same decorator is stacked twice", async () => {
+  const { flows, timeline, run } = await example(`def deco(fn):
+    def wrapped(): return fn() + 1
+    return wrapped
+@deco
+@deco
+def work(): return 1
+print(work())
+`);
+  expect(run.stdout).toBe("3\n");
+  const flow = flows[0]!;
+  expect(flow.applications.map((a) => a.layer.line)).toEqual([4, 3]);
+  const wrappers = timeline.calls.filter((call) => call.name === "wrapped");
+  expect(wrappers).toHaveLength(2);
+  expect(wrappers[1]!.parentCallId).toBe(wrappers[0]!.callId);
+  expect(wrappers[0]!.definition).toEqual(wrappers[1]!.definition);
+  expect(flow.uncertain).toBe(true);
+  expect(flow.wrapperLayers.size).toBe(0);
+  expect(flow.originalCount).toBe(1);
+  expect(flow.steps.map((step) => [step.call.name, step.kind])).toEqual([
+    ["work", "call"],
+    ["work", "return"],
+  ]);
+});

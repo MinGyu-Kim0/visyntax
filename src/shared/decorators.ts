@@ -94,14 +94,18 @@ function definedInside(index: DefinitionIndex, node: StructureNode, call: Observ
   return !!call.definition && index.parents.get(node)?.nodeId === call.definition.nodeId;
 }
 
-function forwardsResult(previous: Application | undefined, current: Application) {
-  // 바깥 데코레이터가 직전 결과를 그대로 돌려주면 래퍼가 하나 더 생기지 않는다.
+function repeatsInnerCode(previous: Application | undefined, current: Application) {
   return (
     previous &&
     previous.call.parentCallId === current.call.parentCallId &&
     previous.layer.line > current.layer.line &&
     previous.returned === current.returned
   );
+}
+
+function markAmbiguous(flow: DecoratorFlow, layer: StructureNode) {
+  flow.uncertain = true;
+  flow.wrapperDefinitions.set(layer, null);
 }
 
 function indexWrappers(index: DefinitionIndex, flows: DecoratorFlow[], timeline: Timeline) {
@@ -111,14 +115,10 @@ function indexWrappers(index: DefinitionIndex, flows: DecoratorFlow[], timeline:
     for (const [i, application] of flow.applications.entries()) {
       const { returned, call, layer } = application;
       applied.set(call.callId, flow);
-      if (
-        !returned ||
-        returned === flow.target ||
-        forwardsResult(flow.applications[i - 1], application)
-      )
-        continue;
+      if (!returned || returned === flow.target) continue;
+      // 내부 정의는 코드가 같아도 적용할 때마다 별도 클로저를 만들 수 있다.
       if (!definedInside(index, returned, call)) {
-        flow.uncertain = true;
+        if (!repeatsInnerCode(flow.applications[i - 1], application)) markAmbiguous(flow, layer);
         continue;
       }
       const priorResult = flow.wrapperDefinitions.get(layer);
@@ -126,13 +126,13 @@ function indexWrappers(index: DefinitionIndex, flows: DecoratorFlow[], timeline:
         layer,
         priorResult === undefined || priorResult === returned ? returned : null,
       );
-      // 같은 래퍼 코드가 여러 원본을 감쌀 수 있다. 코드 위치만으로 특정 원본에 배정하지 않는다.
+      // 같은 래퍼 코드가 다른 원본이나 다른 층에 속하면 호출을 배정하지 않는다.
       const prior = wrappers.get(returned.nodeId);
       if (prior === undefined) {
         wrappers.set(returned.nodeId, { layer, flow, since: timeline.exits.get(call.callId)!.seq });
       } else if (prior?.layer !== layer) {
-        if (prior) prior.flow.uncertain = true;
-        flow.uncertain = true;
+        if (prior) markAmbiguous(prior.flow, prior.layer);
+        markAmbiguous(flow, layer);
         wrappers.set(returned.nodeId, null);
       }
     }
@@ -144,7 +144,7 @@ function indexWrappers(index: DefinitionIndex, flows: DecoratorFlow[], timeline:
     if (!returned) continue;
     const wrapper = wrappers.get(returned.nodeId);
     if (!wrapper || !definedInside(index, returned, timeline.calls[id - 1]!)) continue;
-    wrapper.flow.uncertain = true;
+    markAmbiguous(wrapper.flow, wrapper.layer);
     wrappers.delete(returned.nodeId);
   }
   return { wrappers, applied };
