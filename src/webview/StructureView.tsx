@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useRef } from "react";
 import { moveListFocus } from "./moveListFocus";
 import type { SelectionAction } from "../shared/messages";
 import type { ObservedCall } from "../shared/playback";
@@ -106,9 +106,6 @@ function Nodes({ model, onSelect, currentId, callId }: NodeProps) {
   const definitions = new Set(definitionIds);
   const candidates = nodes.filter((node) => definitions.has(node.nodeId));
   const list = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    list.current?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: "nearest" });
-  }, [activeId]);
 
   return (
     <ul className="nodes" ref={list}>

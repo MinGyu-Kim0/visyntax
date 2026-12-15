@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { indexDefinitions } from "../shared/definitions";
 import { classRelations } from "../shared/classes";
 import { ClassView } from "./ClassView";
@@ -56,6 +56,19 @@ export function Panel({
     activeId: structure?.status === "ready" ? structure.activeId : null,
     currentId: playback.step.frame?.call.definition?.nodeId,
   };
+  const structurePane = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!links.activeId || !structurePane.current) return;
+    // 같은 위치가 여러 번 보이면 화면에 있는 항목을 유지하고, 모두 벗어나면 코드 구조로 간다.
+    const selected = Array.from(
+      structurePane.current.querySelectorAll('[aria-current="location"]'),
+    );
+    const visible = selected.find((item) => {
+      const rect = item.getBoundingClientRect();
+      return rect.bottom > 0 && rect.top < window.innerHeight;
+    });
+    (visible ?? selected.at(-1))?.scrollIntoView({ block: "nearest" });
+  }, [links.activeId]);
   const focusTimeline = useRef(false);
   useLayoutEffect(() => {
     if (active === 1 && focusTimeline.current) {
@@ -141,7 +154,13 @@ export function Panel({
           </button>
         ))}
       </div>
-      <section role="tabpanel" id="view-0" aria-labelledby="tab-0" hidden={active !== 0}>
+      <section
+        ref={structurePane}
+        role="tabpanel"
+        id="view-0"
+        aria-labelledby="tab-0"
+        hidden={active !== 0}
+      >
         {location ? (
           <>
             <header>

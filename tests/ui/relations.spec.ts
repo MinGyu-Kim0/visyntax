@@ -399,3 +399,35 @@ test("keeps the override with no parent execution when super is omitted", async 
   await expect(view).toContainText("여기까지 관측");
   await expect(steps).toHaveText([/LoudGreeter.hello 진입/]);
 });
+
+test("keeps the selected relation in view when the editor echoes its location", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 490 });
+  const { nodes } = await observe(decoratorExample);
+  await showSource(page, nodes);
+  const link = page.getByRole("button", { name: "@A · 23행", exact: true });
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(link).toBeInViewport();
+  await send(page, {
+    type: "highlight",
+    schemaVersion: 1,
+    requestId: 2,
+    activeId: nodes.find((n) => n.label === "@A")!.nodeId,
+    definitionIds: [],
+  });
+  await expect(link).toHaveAttribute("aria-current", "location");
+  await expect(link).toBeInViewport();
+  await expect(link).toBeFocused();
+  await send(page, {
+    type: "highlight",
+    schemaVersion: 1,
+    requestId: 3,
+    activeId: nodes.at(-1)!.nodeId,
+    definitionIds: [],
+  });
+  const last = page.getByRole("region", { name: "코드 구조" }).getByRole("button").last();
+  await expect(last).toHaveAttribute("aria-current", "location");
+  await expect(last).toBeInViewport();
+});
