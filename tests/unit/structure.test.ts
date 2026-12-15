@@ -7,6 +7,18 @@ const focus = { activeId: node.nodeId, definitionIds: [] };
 const ready = { status: "ready", nodes: [node], ...focus };
 const message = { ...envelope, type: "structure", structure: ready };
 
+it("limits suspension metadata to function and method definitions", () => {
+  const read = (kind: string) =>
+    readStructure({
+      ...message,
+      structure: { ...ready, nodes: [{ ...node, kind, suspendable: true }] },
+    });
+  expect(read("function")).toBeDefined();
+  expect(read("method")).toBeDefined();
+  expect(read("class")).toBeUndefined();
+  expect(read("call")).toBeUndefined();
+});
+
 it("accepts a compact structure and selection changes without resending all nodes", () => {
   expect(readStructure(message)).toEqual(message);
   const current = { ...envelope, type: "highlight", ...focus };

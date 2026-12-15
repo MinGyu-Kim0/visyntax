@@ -137,6 +137,27 @@ def call_facts(node, assignments):
     return {}
 
 
+def can_suspend(function):
+    if isinstance(function, ast.AsyncFunctionDef):
+        return True
+    pending = list(function.body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.Yield, ast.YieldFrom)):
+            return True
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            # 중첩 정의의 본문은 별도 프레임이다. 기본 인자와 @ 표현식은 바깥에서 평가한다.
+            pending.extend(getattr(node, "decorator_list", ()))
+            if isinstance(node, ast.ClassDef):
+                pending.extend(node.bases)
+                pending.extend(node.keywords)
+            else:
+                pending.append(node.args)
+        else:
+            pending.extend(ast.iter_child_nodes(node))
+    return False
+
+
 def structure(tree, text):
     items = []
     assignments = {}
@@ -177,6 +198,8 @@ def structure(tree, text):
         entry = {"kind": kind, "label": label, "range": source.span(node)}
         if kind == "decorator":
             entry["decorator"] = links[node]
+        if kind == "function" and can_suspend(node):
+            entry["suspendable"] = True
         if parents:
             parent = parents[-1][1]
             entry["parent"] = parent

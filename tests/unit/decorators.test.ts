@@ -158,3 +158,22 @@ alias()
   expect(flows[0]!.steps).toHaveLength(0);
   expect(flows[0]!.uncertain).toBe(true);
 });
+
+it.each([
+  ["def work(): yield 7", "print(next(work()))"],
+  ["async def work(): return 7", "import asyncio\nprint(asyncio.run(work()))"],
+  ["def " + "f".repeat(121) + "(): return 7", "print(" + "f".repeat(121) + "())"],
+])(
+  "does not certify a zero count for a target without a matching frame %s",
+  async (declaration, invoke) => {
+    const { flows, run } = await example(
+      "def tag(fn):\n    def wrap(): return fn()\n    return wrap\n@tag\n" +
+        declaration +
+        "\n" +
+        invoke +
+        "\n",
+    );
+    expect(run.stdout).toBe("7\n");
+    expect(flows[0]!.uncertain).toBe(true);
+  },
+);

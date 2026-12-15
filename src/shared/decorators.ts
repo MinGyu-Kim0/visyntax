@@ -10,6 +10,7 @@ interface Application {
 
 export interface DecoratorFlow {
   target: StructureNode;
+  untracked: "suspendable" | "truncated" | undefined;
   layers: StructureNode[];
   applications: Application[];
   uncertain: boolean;
@@ -25,11 +26,17 @@ function findSites(index: DefinitionIndex) {
     if (target.kind !== "function" && target.kind !== "method") continue;
     const layers = index.layers.get(target.line);
     if (!layers) continue;
+    const untracked = target.suspendable
+      ? "suspendable"
+      : target.label.endsWith("…")
+        ? "truncated"
+        : undefined;
     const flow: DecoratorFlow = {
       target,
+      untracked,
       layers,
       applications: [],
-      uncertain: false,
+      uncertain: !!untracked,
       steps: [],
       originalCount: 0,
       wrapperLayers: new Map(),

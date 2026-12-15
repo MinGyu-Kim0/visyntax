@@ -14,6 +14,7 @@ export const syntaxReason = v.picklist([
 ]);
 
 export const syntaxFields = {
+  suspendable: v.optional(v.literal(true)),
   // base가 없으면 부모를 적지 않은 클래스, null이면 단일 이름으로 좁힐 수 없는 부모다.
   base: v.optional(v.nullable(label)),
   callee: v.optional(label),
@@ -45,6 +46,7 @@ export function validSyntax(rows: SyntaxRow[]) {
   for (const row of rows) {
     const { kind, line, depth, decorator, callee, assignedTo, superMethod, base } = row;
     if (kind !== "class" && base !== undefined) return false;
+    if (row.suspendable && kind !== "function" && kind !== "method") return false;
     if (kind !== "call" && (callee || superMethod)) return false;
     if ((assignedTo && !callee) || (callee && superMethod)) return false;
     // @ 안의 호출식을 지나면 같은 깊이의 다음 정의가 장식 대상이다.

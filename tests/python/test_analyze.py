@@ -132,6 +132,21 @@ class AnalysisTests(unittest.TestCase):
             ["one", "둘", None],
         )
 
+    def test_marks_only_the_scope_that_can_suspend(self):
+        nodes = self.analyze(
+            "def normal():\n"
+            "    def nested(): yield from ()\n"
+            "    return lambda: (yield 1)\n"
+            "class A:\n"
+            "    async def read(self): pass\n"
+            "    def values(self):\n"
+            "        for x in []: yield x\n"
+        )["nodes"]
+        self.assertEqual(
+            [n["label"] for n in nodes if n.get("suspendable")],
+            ["nested", "read", "values"],
+        )
+
     def test_decorator_includes_at_and_parentheses_but_not_trailing_comment(self):
         nodes = self.analyze('a @ b\n@(\n    mark("한😀")\n)  # tag\ndef f(): pass')["nodes"]
         self.assertEqual([node["kind"] for node in nodes], ["decorator", "call", "function"])

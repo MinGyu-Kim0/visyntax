@@ -516,3 +516,19 @@ for (const theme of ["light", "dark", "high-contrast"]) {
     expect(await diagrams.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   });
 }
+
+test("does not label a generator that produced a value as uncalled", async ({ page }) => {
+  const run = await showExample(
+    page,
+    "def tag(fn):\n    def wrap(): return fn()\n    return wrap\n@tag\ndef numbers(): yield 7\nprint(next(numbers()))\n",
+  );
+  expect(run.stdout).toBe("7\n");
+  const view = page.getByRole("region", { name: "데코레이터", exact: true });
+  await expect(view.getByRole("button", { name: "원본 numbers · 5행" })).toBeVisible();
+  await expect(view).not.toContainText("0회");
+  await expect(view).toContainText("원본 진입 횟수 확인 불가");
+  await expect(view.getByRole("list", { name: "호출할 때" }).getByRole("button")).toHaveText([
+    /tag 진입/,
+    /tag 종료/,
+  ]);
+});

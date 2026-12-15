@@ -112,8 +112,14 @@ export function DecoratorView({ flows, links, status, ...controls }: Props) {
                 {count !== undefined && " · 원본 진입 " + count + "회"}
               </strong>
             )}
-            {flow.uncertain && (
-              <p>래퍼 연결 확인 불가 · 실행 기록에서 관측한 함수 이름을 확인하세요.</p>
+            {flow.untracked === "suspendable" ? (
+              <p>원본 진입 횟수 확인 불가 · 제너레이터와 비동기 함수 본문은 추적하지 않습니다.</p>
+            ) : flow.untracked === "truncated" ? (
+              <p>원본 진입 횟수 확인 불가 · 함수 이름이 너무 깁니다.</p>
+            ) : (
+              flow.uncertain && (
+                <p>래퍼 연결 확인 불가 · 실행 기록에서 관측한 함수 이름을 확인하세요.</p>
+              )
             )}
             <Flow flow={flow} {...controls} />
           </div>
