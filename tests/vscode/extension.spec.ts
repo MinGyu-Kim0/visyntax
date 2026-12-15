@@ -304,6 +304,56 @@ async function checkRecording(page: Page, file: string, screenshot: string) {
   expect(await readFile(marker, "utf8")).toBe("run\nrun\nrun\n");
 }
 
+const divideExample = 'print("before")\nprint(14 // 0)\n';
+
+async function checkRecovery(page: Page, file: string) {
+  const { view, fileTab } = await openPanel(page);
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const partial = view.getByRole("heading", { name: "부분 기록" });
+  const stale = view.getByText("오래된 기록", { exact: true });
+  const output = view.getByRole("region", { name: "표준 출력" });
+  const error = view.getByRole("region", { name: "표준 오류" });
+  async function editAndRecord(source: string) {
+    await fileTab.click();
+    await expect(page.locator(".monaco-editor.focused")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(source);
+    await expect(stale).toBeVisible();
+    await expect(run).toBeDisabled();
+    await saveEdit(page, fileTab, file, source);
+    await expect(run).toBeEnabled();
+    await expect(stale).toBeVisible();
+    await approveRun(page, run);
+    await expect(stale).toHaveCount(0);
+  }
+  async function expectRecovery(expected: string) {
+    await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+    await expect(partial).toHaveCount(0);
+    expect(await output.locator("pre").textContent()).toBe(expected);
+    await expect(error).toContainText("출력 없음");
+  }
+
+  await approveRun(page, run);
+  await expect(partial).toBeVisible();
+  await expect(view.getByText("ZeroDivisionError · 2행", { exact: true })).toBeVisible();
+  await expect(view.getByText(/표준 오류를 확인하고 코드를 수정/)).toBeVisible();
+  await expect(view.getByText(/여기까지 관측.*2행/)).toBeVisible();
+  expect(await output.locator("pre").textContent()).toBe("before\n");
+  await expect(error).toContainText("ZeroDivisionError");
+  await editAndRecord(divideExample.replace("// 0", "// 1"));
+  await expectRecovery("before\n14\n");
+
+  await editAndRecord("while True:\n    pass\n");
+  await expect(partial).toBeVisible();
+  await expect(view.getByText(/이벤트 10,000개.*반복 횟수를 줄여/)).toBeVisible();
+  await expect(view.getByText(/여기까지 관측.*10,000단계/)).toBeVisible();
+  const slider = view.getByRole("slider", { name: "재생 단계" });
+  await slider.press("End");
+  await expect(slider).toHaveValue("10000");
+  await editAndRecord("for n in range(2):\n    print(n)\n");
+  await expectRecovery("0\n1\n");
+}
+
 async function checkReplacement(page: Page, file: string) {
   const { view } = await openPanel(page);
   const run = view.getByRole("button", { name: "실행 및 기록" });
@@ -654,6 +704,10 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  recovery: {
+    title: "recovers from an uncaught exception and an infinite loop after new approval",
+    source: divideExample,
+  },
   classes: {
     title: "compares methods and follows both calls before and after removing super",
     source: classExample + runMarker,
@@ -708,6 +762,7 @@ for (const [mode, scenario] of [
   ["development", "interpreter"],
   ["development", "unicode"],
   ["development", "recording"],
+  ["development", "recovery"],
   ["development", "playback"],
   ["development", "decorators"],
   ["development", "classes"],
@@ -717,6 +772,7 @@ for (const [mode, scenario] of [
   ["VSIX", "line"],
   ["VSIX", "structure"],
   ["VSIX", "recording"],
+  ["VSIX", "recovery"],
   ["VSIX", "playback"],
   ["VSIX", "decorators"],
   ["VSIX", "classes"],
@@ -739,6 +795,8 @@ for (const [mode, scenario] of [
           "workbench.startupEditor": "none",
           "window.dialogStyle": "custom",
           "editor.autoClosingBrackets": "never",
+          // 여러 줄을 통째로 교체할 때 예제에 들어 있는 들여쓰기를 그대로 쓴다.
+          "editor.autoIndent": scenario === "recovery" ? "none" : undefined,
           "telemetry.telemetryLevel": "off",
           "update.mode": "none",
           "chat.disableAIFeatures": true,
@@ -787,6 +845,7 @@ for (const [mode, scenario] of [
           await checkClasses(page, file, testInfo.outputPath("classes.png"));
         else if (scenario === "playback")
           await checkPlayback(page, file, testInfo.outputPath("playback.png"));
+        else if (scenario === "recovery") await checkRecovery(page, file);
         else if (scenario === "recording")
           await checkRecording(page, file, testInfo.outputPath("recording.png"));
         else if (scenario === "structure")
