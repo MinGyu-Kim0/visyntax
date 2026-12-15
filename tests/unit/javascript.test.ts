@@ -49,6 +49,27 @@ it.each(["javascript", "typescript"] as const)(
   },
 );
 
+it.each(["javascript", "typescript"] as const)(
+  "keeps calls inside an anonymous %s default function and selects its full declaration",
+  (language) => {
+    const declaration = "function () {\n  helper();\n}";
+    const source = "export default " + declaration + "\nfunction helper() {}";
+    const nodes = outline(source, language);
+    expect(nodes.map(({ kind, label, parent }) => [kind, label, parent])).toEqual([
+      ["function", "이름 없는 함수", undefined],
+      ["call", "helper()", 0],
+      ["function", "helper", undefined],
+    ]);
+    const index = createNodeIndex(1, nodes);
+    const id = index.nodes[0]!.nodeId;
+    const range = index.rangeFor(id)!;
+    expect(selected(source, range)).toBe(declaration);
+    expect(index.focus({ ...range, active: range.end }).activeId).toBe(id);
+    expect(selected(source, nodes[1]!.range)).toBe("helper()");
+    expect(nodes[1]!.definitionIndex).toBe(2);
+  },
+);
+
 it("keeps VS Code UTF-16 ranges for identical calls, CRLF and multiline expressions", () => {
   const line = 'const s = "한😀"; double(1); double(1);';
   const source = line + "\r\nwrap(\r\n  double(2)\r\n);";

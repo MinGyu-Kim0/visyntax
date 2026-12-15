@@ -145,7 +145,7 @@ function collectNodes(tree: File, source: string, position: (offset: number) => 
         path.skip();
     },
     FunctionDeclaration(path) {
-      if (path.node.id) add(path, "function", path.node.id.name);
+      add(path, "function", path.node.id?.name ?? "이름 없는 함수");
     },
     VariableDeclarator(path) {
       const { id, init } = path.node;
