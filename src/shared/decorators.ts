@@ -77,12 +77,18 @@ interface Wrapper {
   since: number;
 }
 
+function definedInside(index: DefinitionIndex, node: StructureNode, call: ObservedCall) {
+  return !!call.definition && index.parents.get(node)?.nodeId === call.definition.nodeId;
+}
+
 function indexWrappers(index: DefinitionIndex, flows: DecoratorFlow[], timeline: Timeline) {
   const wrappers = new Map<string, Wrapper | null>();
+  const applied = new Set<number>();
   for (const flow of flows) {
     for (const { returned, call, layer } of flow.applications) {
+      applied.add(call.callId);
       if (!returned || returned === flow.target) continue;
-      if (index.parents.get(returned)?.nodeId !== call.definition?.nodeId) {
+      if (!definedInside(index, returned, call)) {
         flow.uncertain = true;
         continue;
       }
@@ -96,6 +102,16 @@ function indexWrappers(index: DefinitionIndex, flows: DecoratorFlow[], timeline:
         wrappers.set(returned.nodeId, null);
       }
     }
+  }
+  // deco(other)처럼 @ 밖에서도 같은 코드의 래퍼를 만들면 소속을 확정할 수 없다.
+  for (const [id, exit] of timeline.exits) {
+    if (applied.has(id) || !exit.returnedFunction) continue;
+    const returned = index.at({ frame: "function", ...exit.returnedFunction });
+    if (!returned) continue;
+    const wrapper = wrappers.get(returned.nodeId);
+    if (!wrapper || !definedInside(index, returned, timeline.calls[id - 1]!)) continue;
+    wrapper.flow.uncertain = true;
+    wrappers.delete(returned.nodeId);
   }
   return wrappers;
 }

@@ -143,3 +143,18 @@ first()
   expect(flows[1]!.steps).toEqual([]);
   expect(flows[1]!.uncertain).toBe(true);
 });
+
+it("does not attribute a separate, manually wrapped function to the decorated original", async () => {
+  const { flows, timeline } = await example(`def deco(fn):
+    def wrap(): return fn()
+    return wrap
+@deco
+def first(): pass
+def second(): pass
+alias = deco(second)
+alias()
+`);
+  expect(timeline.calls.map((c) => c.name)).toContain("wrap");
+  expect(flows[0]!.steps).toHaveLength(0);
+  expect(flows[0]!.uncertain).toBe(true);
+});
