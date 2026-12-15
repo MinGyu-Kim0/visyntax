@@ -34,7 +34,13 @@ function WaitingCalls({ frames, pause }: { frames: StackFrame[]; pause(): void }
       </button>
       {start !== null && (
         <>
-          <PageButtons start={start} size={pageSize} total={frames.length} onChange={setStart} />
+          <PageButtons
+            title="대기 호출"
+            start={start}
+            size={pageSize}
+            total={frames.length}
+            onChange={setStart}
+          />
           <ol aria-label="대기 호출">
             {frames.slice(start, start + pageSize).map((frame) => (
               <Frame key={frame.call.callId} frame={frame} />

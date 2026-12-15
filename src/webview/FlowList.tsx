@@ -34,7 +34,14 @@ export function FlowList({ title, steps, playback, seek, describe }: FlowProps) 
   return (
     <div className="flow" onFocus={playback.player.pause}>
       <h3>{title}</h3>
-      <PageButtons start={start} size={size} total={steps.length} onChange={setStart} />
+      <PageButtons
+        title={title}
+        playing={playback.playing}
+        start={start}
+        size={size}
+        total={steps.length}
+        onChange={setStart}
+      />
       <ol aria-label={title} ref={list} start={start + 1}>
         {steps.slice(start, start + size).map((step, i) => (
           <li key={step.seq}>

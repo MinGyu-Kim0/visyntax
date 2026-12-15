@@ -467,6 +467,7 @@ test("playback bounds the visible stack while keeping current and root frames at
   await expand.press("Enter");
   await expect(expand).toHaveAttribute("aria-expanded", "true");
   const middle = stack.getByRole("list", { name: "대기 호출" });
+  await expect(stack.getByRole("group", { name: "대기 호출 묶음" })).toContainText("1–10 / 9,995");
   await expect(middle.getByRole("listitem")).toHaveCount(10);
   await expect(middle.getByRole("listitem").first()).toContainText("#9996");
   await stack.getByRole("button", { name: "다음 10개" }).click();
@@ -509,6 +510,7 @@ test("playback follows the chosen step across pages without interrupting keyboar
   await freezeTime(page);
   await slider.press("End");
   await expect(selected).toContainText(/#61.*121단계/);
+  await expect(page.getByRole("group", { name: "관측한 호출 묶음" })).toContainText("51–61 / 61");
   const previous = page.getByRole("button", { name: "이전 50개" });
   const next = page.getByRole("button", { name: "다음 50개" });
   await previous.press("Enter");
@@ -524,11 +526,16 @@ test("playback follows the chosen step across pages without interrupting keyboar
   await expect(slider).toHaveValue("121");
   await rows.last().click();
   await expect(slider).toHaveValue("100");
+  const range = page.getByRole("group", { name: "관측한 단계 묶음" }).getByRole("status");
+  await expect(range).toHaveAttribute("aria-live", "polite");
   await player.getByRole("button", { name: "재생", exact: true }).click();
   await page.clock.runFor(1000);
   await expect(selected).toContainText("101단계");
+  await expect(range).toHaveText("101–121 / 121");
+  await expect(range).toHaveAttribute("aria-live", "off");
   await expect(rows.first()).toHaveAttribute("aria-current", "step");
   await rows.first().focus();
+  await expect(range).toHaveAttribute("aria-live", "polite");
   await page.keyboard.press("ArrowDown");
   await page.clock.runFor(3000);
   await expect(rows.nth(1)).toBeFocused();

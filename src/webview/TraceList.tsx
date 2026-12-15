@@ -43,7 +43,14 @@ export function TraceList({ events, playback }: TraceListProps) {
           모든 단계
         </label>
       </header>
-      <PageButtons start={start} size={pageSize} total={items.length} onChange={setStart} />
+      <PageButtons
+        title={title}
+        playing={playback.playing}
+        start={start}
+        size={pageSize}
+        total={items.length}
+        onChange={setStart}
+      />
       <ol ref={list} aria-label={title} start={start + 1}>
         {page.map((event, index) => (
           <li key={event.seq}>
