@@ -182,7 +182,10 @@ async function clickPanelLink(panel: Locator, editor: Locator, link: Locator) {
   await expect(editor).toBeVisible();
 }
 
-const scriptMarker = 'require("node:fs").writeFileSync(__filename + ".ran", "ran");\n';
+function scriptFixture(language: "javascript" | "typescript") {
+  const marker = 'require("node:fs").writeFileSync(__filename + ".ran", "ran");\n';
+  return (scriptExample(language) + marker).replaceAll("\n", "\r\n");
+}
 
 async function checkScript(
   page: Page,
@@ -194,7 +197,7 @@ async function checkScript(
   const editor = page.locator(".monaco-editor.focused");
   const status = page.locator('[id="status.editor.selection"]');
   const languageName = language === "javascript" ? "JavaScript" : "TypeScript";
-  const source = scriptExample(language) + scriptMarker;
+  const source = scriptFixture(language);
   const click = (button: Locator) => clickPanelLink(panel, editor, button);
   const button = (name: string | RegExp) => view.getByRole("button", { name, exact: true });
   await expect(view.getByText(languageName + " · 구조만 지원")).toBeVisible();
@@ -218,7 +221,7 @@ async function checkScript(
   await expect(jump).toBeVisible();
   await page.screenshot({ path: screenshot });
   await click(jump);
-  const length = source.indexOf("\n");
+  const length = source.indexOf("\r\n");
   await expect(status).toContainText(`Ln 1, Col ${length + 1} (${length} selected)`);
   await expect(definition).toHaveAttribute("aria-current", "location");
 
@@ -235,6 +238,25 @@ async function checkScript(
   expect(await readFile(file, "utf8")).toBe(source);
   await saveEdit(page, fileTab, file, source + "double(4);");
   await expect(added).toBeVisible();
+
+  const line = 'const label = "한😀"; double(1); double(1);';
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("\r\n" + line + "\r\ntotal(\r\n  double(2)\r\n);");
+  const repeated = button(/호출 double\(1\) · 14행/);
+  await expect(repeated).toHaveCount(2);
+  const column = line.lastIndexOf("double") + 1;
+  const right = button("호출 double(1) · 14행 " + column + "열");
+  await click(right);
+  await expect(right).toHaveAttribute("aria-current", "location");
+  await page.keyboard.insertText("20");
+  const left = button("호출 double(1) · 14행");
+  await click(left);
+  await page.keyboard.insertText("10");
+  const multiline = button("호출 total( double(2) ) · 15행");
+  await click(multiline);
+  await expect(multiline).toHaveAttribute("aria-current", "location");
+  await page.keyboard.insertText("14");
+  await saveEdit(page, fileTab, file, source + 'double(4);\r\nconst label = "한😀"; 10; 20;\r\n14;');
   await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
 }
 
@@ -890,11 +912,11 @@ const scenarios = {
   },
   javascript: {
     title: "links JavaScript calls and recovers after unsaved edits without execution",
-    source: scriptExample("javascript") + scriptMarker,
+    source: scriptFixture("javascript"),
   },
   typescript: {
     title: "links TypeScript calls and recovers after unsaved edits without execution",
-    source: scriptExample("typescript") + scriptMarker,
+    source: scriptFixture("typescript"),
   },
   recovery: {
     title: "recovers from an uncaught exception and an infinite loop after new approval",
@@ -995,7 +1017,8 @@ for (const [mode, scenario] of [
           "window.dialogStyle": "custom",
           "editor.autoClosingBrackets": "never",
           // 여러 줄을 통째로 교체할 때 예제에 들어 있는 들여쓰기를 그대로 쓴다.
-          "editor.autoIndent": scenario === "recovery" || scenario === "modes" ? "none" : undefined,
+          "editor.autoIndent":
+            scenario === "recovery" || scenario === "modes" || suffix !== "py" ? "none" : undefined,
           "telemetry.telemetryLevel": "off",
           "update.mode": "none",
           "chat.disableAIFeatures": true,
