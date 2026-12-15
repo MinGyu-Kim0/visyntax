@@ -1,3 +1,5 @@
+import { useControlFocus } from "./useControlFocus";
+
 interface PageButtonsProps {
   start: number;
   size: number;
@@ -6,9 +8,10 @@ interface PageButtonsProps {
 }
 
 export function PageButtons({ start, size, total, onChange }: PageButtonsProps) {
+  const group = useControlFocus((el) => el.querySelector<HTMLButtonElement>("button:enabled"));
   if (total <= size) return null;
   return (
-    <div className="pages">
+    <div className="pages" ref={group}>
       <button disabled={start === 0} onClick={() => onChange(start - size)}>
         이전 {size}개
       </button>

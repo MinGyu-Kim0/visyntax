@@ -471,6 +471,9 @@ test("playback bounds the visible stack while keeping current and root frames at
   await expect(middle.getByRole("listitem").first()).toContainText("#9996");
   await stack.getByRole("button", { name: "다음 10개" }).click();
   await expect(middle.getByRole("listitem").first()).toContainText("#9986");
+  await stack.getByRole("button", { name: "이전 10개" }).press("Enter");
+  await expect(stack.getByRole("button", { name: "다음 10개" })).toBeFocused();
+  await expect(middle.getByRole("listitem").first()).toContainText("#9996");
   await expand.click();
   await expect(middle).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -506,9 +509,16 @@ test("playback follows the chosen step across pages without interrupting keyboar
   await freezeTime(page);
   await slider.press("End");
   await expect(selected).toContainText(/#61.*121단계/);
+  const previous = page.getByRole("button", { name: "이전 50개" });
+  const next = page.getByRole("button", { name: "다음 50개" });
+  await previous.press("Enter");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(previous).toBeFocused();
+  await expect(selected).toContainText(/#61.*121단계/);
   await all.check();
   await expect(selected).toContainText("121단계");
-  await page.getByRole("button", { name: "이전 50개" }).click();
+  await previous.click();
   const rows = page.getByRole("list", { name: "관측한 단계" }).getByRole("button");
   await expect(rows.first()).toContainText("51단계");
   await expect(slider).toHaveValue("121");

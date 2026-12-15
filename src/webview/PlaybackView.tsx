@@ -1,21 +1,13 @@
-import { useLayoutEffect, useRef } from "react";
 import { CallStack } from "./CallStack";
 import { speeds } from "./player";
 import { callName, describeEvent } from "./traceLabels";
+import { useControlFocus } from "./useControlFocus";
 import type { Playback } from "./usePlayback";
 
 function Controls({ playback }: { playback: Playback }) {
   const { player, seq, playing, speed, stale, sliderRef } = playback;
   const { total, seek } = player;
-  const controls = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    // 버튼이 비활성화되기 직전의 초점을 이어 가되, 편집기에서 입력 중이면 그대로 둔다.
-    if (!document.hasFocus()) return;
-    const focused = document.activeElement;
-    if (focused?.matches(":disabled") && controls.current?.contains(focused)) {
-      sliderRef.current?.focus();
-    }
-  }, [seq, playing, stale, sliderRef]);
+  const controls = useControlFocus(() => sliderRef.current);
   return (
     <div className="playback-controls" ref={controls}>
       <div className="transport">

@@ -444,7 +444,15 @@ test("pages long call paths by occurrence and follows the active step across bou
   const flow = page.getByRole("list", { name: "호출할 때" });
   const rows = flow.getByRole("button");
   await expect(rows).toHaveCount(10);
-  await page.getByRole("button", { name: "다음 10개" }).click();
+  const next = page.getByRole("button", { name: "다음 10개" });
+  const previous = page.getByRole("button", { name: "이전 10개" });
+  await next.press("Enter");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(flow).toHaveAttribute("start", "21");
+  await expect(previous).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(previous).toBeFocused();
   await expect(flow).toHaveAttribute("start", "11");
   await rows.first().focus();
   await page.keyboard.press("End");
@@ -459,7 +467,7 @@ test("pages long call paths by occurrence and follows the active step across bou
   await expect(flow).toHaveAttribute("start", "21");
   await expect(rows.first()).toHaveAttribute("aria-current", "step");
   await expect(rows.first()).toContainText("#" + ids[9]!.callId + " ");
-  await page.getByRole("button", { name: "이전 10개" }).click();
+  await previous.click();
   await expect(flow).toHaveAttribute("start", "11");
   await expect(rows.first()).toHaveAttribute("tabindex", "0");
   await send(page, { ...idle, requestId: 2, record: { ...run, runId: 2 } });
