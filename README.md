@@ -126,7 +126,24 @@ Ubuntu 24.04에서 Node.js 24.23.0과 [`package.json`](package.json)의 pnpm 버
 | 현재 프로필에 설치 | `code --install-extension ./visyntax.vsix` |
 | 현재 프로필에서 제거 | `code --uninstall-extension MinGyu-Kim0.visyntax` |
 
-자동 검사인 `test:vsix`는 별도 임시 프로필에서 설치부터 제거까지 수행합니다.
+`corepack pnpm test:vsix`는 별도 임시 프로필에서 설치부터 제거까지 자동으로 검사합니다. 패키지의 Python 파일 두 개와 Host, Webview의 JavaScript·CSS 파일을 빌드 결과와 대조합니다.
+
+Ubuntu에서 평소 쓰는 설정과 확장을 유지한 채 직접 확인하려면 저장소 루트에서 다음 명령을 실행하세요. 빈 폴더에 사용자 데이터와 확장을 따로 둡니다.
+
+```sh
+profile=$(mktemp -d)
+code --user-data-dir "$profile/data" --extensions-dir "$profile/extensions" --install-extension ./visyntax.vsix
+code --user-data-dir "$profile/data" --extensions-dir "$profile/extensions" --list-extensions --show-versions
+```
+
+목록에 `mingyu-kim0.visyntax@0.1.0`이 보이면 같은 터미널에서 `code --user-data-dir "$profile/data" --extensions-dir "$profile/extensions"`로 새 창을 엽니다. [아래 예제](#python-mvp에서-살펴볼-실행-순서)를 저장하고 두 호출과 복귀를 확인하세요. 창을 닫은 뒤 같은 터미널에서 제거하고 목록에서 사라졌는지 확인합니다.
+
+```sh
+code --user-data-dir "$profile/data" --extensions-dir "$profile/extensions" --uninstall-extension MinGyu-Kim0.visyntax
+code --user-data-dir "$profile/data" --extensions-dir "$profile/extensions" --list-extensions
+```
+
+로컬 설치는 Ubuntu 24.04 x64, VS Code 1.100.0과 1.150.0, CPython 3.12.3에서 확인했습니다. 다른 운영체제에서는 [중단 처리](docs/ARCHITECTURE.md#실행-및-기록)와 설치 동작을 확인하지 않았습니다.
 
 ## Python MVP에서 살펴볼 실행 순서
 
@@ -153,7 +170,8 @@ print(total(3))
 - 한 파일에서 이름으로 쓴 단순 함수 데코레이터와 단일 상속을 중심으로 설명합니다. 복잡한 팩터리, 다중 상속의 메서드 탐색 순서, 두 변수가 같은 객체를 가리키는지까지 판정하지 않습니다.
 - 저장한 파일의 주 스레드에서 동기식 코드만 관측합니다. 파일 본문이 끝난 뒤 실행되는 `atexit` 함수도 호출 목록에 표시됩니다. 자식 프로세스의 호출은 추적하지 않습니다.
 - 인터프리터가 종료될 때 실행하는 `__del__`은 기록이 끝난 뒤에 출력을 남길 수 있습니다. 이런 객체가 남아 있는 것을 확인하면 **부분 기록**으로 표시합니다. 정리 순서를 보려면 함수나 `with` 문에서 명시적으로 정리하세요.
-- 표준 입력은 닫혀 있으며 `-I -S`로 시작하므로 평소 터미널에서 쓰는 환경 변수 기반 모듈 경로나 설치 패키지가 보이지 않을 수 있습니다. Linux에서는 프로그램이 끝나면 같은 프로세스 그룹에 남은 자식도 중단합니다.
+- 표준 입력은 닫혀 있으며 `-I -S`로 시작하므로 평소 터미널에서 쓰는 환경 변수 기반 모듈 경로나 설치 패키지가 보이지 않을 수 있습니다.
+- Linux에서는 프로그램이 끝나면 같은 프로세스 그룹에 남은 자식도 중단합니다. 다른 그룹이나 세션으로 분리된 프로세스는 계속 실행될 수 있습니다. Windows의 중단 대상은 직접 시작한 프로세스입니다.
 
 ## 문서 안내
 
