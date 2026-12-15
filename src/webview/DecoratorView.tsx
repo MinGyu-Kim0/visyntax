@@ -6,22 +6,20 @@ import { SourceLink, type SourceLinks } from "./SourceLink";
 
 interface Props extends FlowControls {
   flows: DecoratorFlow[];
-  links: SourceLinks;
+  links?: SourceLinks;
   status: string;
 }
 
 function Nest({
   flow,
   links,
-  complete,
+  count,
 }: {
   flow: DecoratorFlow;
   links: SourceLinks;
-  complete: boolean;
+  count: number | undefined;
 }) {
   const { target, layers } = flow;
-  const count =
-    flow.originalCount > 0 || (complete && !flow.uncertain) ? flow.originalCount : undefined;
   const wrappers = new Map(flow.applications.map((a) => [a.layer, a.returned]));
   function tag(layer: typeof target) {
     const wrapper = wrappers.get(layer);
@@ -93,25 +91,34 @@ function Flow({ flow, ...controls }: FlowControls & { flow: DecoratorFlow }) {
 
 export function DecoratorView({ flows, links, status, ...controls }: Props) {
   if (!flows.length) return null;
+  const title = links ? "데코레이터" : "데코레이터 흐름";
+  const complete = controls.playback.timeline && controls.playback.complete;
   return (
-    <section className="relations" aria-label="데코레이터">
+    <section className="relations" aria-label={title}>
       <header>
-        <h2>데코레이터</h2>
+        <h2>{title}</h2>
         <span>{status}</span>
       </header>
-      {flows.map((flow) => (
-        <div className="decorated" key={flow.target.nodeId}>
-          <Nest
-            flow={flow}
-            links={links}
-            complete={!!controls.playback.timeline && controls.playback.complete}
-          />
-          {flow.uncertain && (
-            <p>래퍼 연결 확인 불가 · 실행 기록에서 관측한 함수 이름을 확인하세요.</p>
-          )}
-          <Flow flow={flow} {...controls} />
-        </div>
-      ))}
+      {flows.map((flow) => {
+        const count =
+          flow.originalCount > 0 || (complete && !flow.uncertain) ? flow.originalCount : undefined;
+        return (
+          <div className="decorated" key={flow.target.nodeId}>
+            {links ? (
+              <Nest flow={flow} links={links} count={count} />
+            ) : (
+              <strong>
+                <bdi>{flow.target.label}</bdi>
+                {count !== undefined && " · 원본 진입 " + count + "회"}
+              </strong>
+            )}
+            {flow.uncertain && (
+              <p>래퍼 연결 확인 불가 · 실행 기록에서 관측한 함수 이름을 확인하세요.</p>
+            )}
+            <Flow flow={flow} {...controls} />
+          </div>
+        );
+      })}
     </section>
   );
 }

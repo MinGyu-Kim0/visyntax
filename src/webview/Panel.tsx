@@ -44,6 +44,7 @@ export function Panel({
     () => (definitions ? decoratorFlows(definitions, playback.timeline) : []),
     [definitions, playback.timeline],
   );
+  const decoratorProps = { flows: decorators, playback, seek, status: recordStatus(recording) };
   const focusTimeline = useRef(false);
   useLayoutEffect(() => {
     if (active === 1 && focusTimeline.current) {
@@ -147,15 +148,12 @@ export function Panel({
             </button>
             {structure?.status === "ready" && (
               <DecoratorView
-                flows={decorators}
-                playback={playback}
-                seek={seek}
+                {...decoratorProps}
                 links={{
                   select: onSelect,
                   activeId: structure.activeId,
                   currentId: playback.step.frame?.call.definition?.nodeId,
                 }}
-                status={recordStatus(recording)}
               />
             )}
             {structure && (
@@ -181,7 +179,9 @@ export function Panel({
         hidden={active !== 1}
         tabIndex={0}
       >
-        <RecordingView state={recording} playback={playback} />
+        <RecordingView state={recording} playback={playback}>
+          <DecoratorView {...decoratorProps} />
+        </RecordingView>
       </section>
     </main>
   );

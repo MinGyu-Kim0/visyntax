@@ -17,7 +17,11 @@ interface FlowProps extends FlowControls {
 export function FlowList({ title, steps, playback, seek, describe }: FlowProps) {
   const list = useRef<HTMLOListElement>(null);
   if (!steps.length) return null;
-  const current = steps.findIndex((step) => step.seq === playback.seq);
+  const exact = steps.findIndex((step) => step.seq === playback.seq);
+  const current =
+    exact >= 0
+      ? exact
+      : steps.findIndex((step) => step.kind === "call" && step.call === playback.step.frame?.call);
   return (
     <div className="flow" onFocus={playback.player.pause}>
       <h3>{title}</h3>
@@ -25,7 +29,7 @@ export function FlowList({ title, steps, playback, seek, describe }: FlowProps) 
         {steps.map((step, i) => (
           <li key={step.seq}>
             <button
-              aria-current={current === i ? "step" : undefined}
+              aria-current={exact === i ? "step" : current === i || undefined}
               tabIndex={i === Math.max(0, current) ? 0 : -1}
               onClick={() => seek(step.seq)}
               onKeyDown={(event) => moveListFocus(list.current, event, i)}

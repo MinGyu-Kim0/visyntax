@@ -205,3 +205,37 @@ test("does not report zero for a partial, uncertain or stale recording", async (
   await expect(view).not.toContainText("0회");
   await expect(view.getByRole("list")).toHaveCount(0);
 });
+
+test("seeks between repeated original calls and returns inside the recording", async ({ page }) => {
+  const run = await showExample(
+    page,
+    decoratorExample.replace("value = fn(n)", "value = fn(n) + fn(n)"),
+  );
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  const view = page.getByRole("region", { name: "데코레이터 흐름" });
+  await expect(view).toContainText("double · 원본 진입 2회");
+  const applied = view.getByRole("list", { name: "정의할 때" }).getByRole("button");
+  await applied.last().click();
+  await expect(applied.last()).toHaveAttribute("aria-current", "step");
+  const calls = view
+    .getByRole("list", { name: "호출할 때" })
+    .getByRole("button", { name: /원본 double/ });
+  const frames = page.getByRole("list", { name: "호출 스택" }).getByRole("listitem");
+  await expect(calls).toHaveCount(4);
+  for (const i of [2, 0]) {
+    await calls.nth(i).click();
+    await expect(calls.nth(i)).toHaveAttribute("aria-current", "step");
+    await expect(frames.first().locator("code")).toHaveText("double");
+    await page.keyboard.press("ArrowRight");
+    await expect(calls.nth(i)).toHaveAttribute("aria-current", "true");
+    await calls.nth(i + 1).click();
+    await expect(calls.nth(i + 1)).toHaveAttribute("aria-current", "step");
+    await expect(frames.first().locator("code")).toHaveText("inner");
+  }
+  await expect(view.locator("[aria-current]")).toHaveCount(1);
+  await send(page, { ...idle, requestId: 2, record: { ...run, stale: true } });
+  await expect(view).toHaveCount(0);
+  expect((await requests(page)).some((m: { type: string }) => m.type === "startRecording")).toBe(
+    false,
+  );
+});

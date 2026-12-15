@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { TraceList } from "./TraceList";
 import { PlaybackView } from "./PlaybackView";
 import type { Playback } from "./usePlayback";
@@ -61,12 +61,17 @@ export function RecordingNotice({ state }: { state: RecordingMessage }) {
 interface RecordingProps {
   state: RecordingMessage | null;
   playback: Playback;
+  children?: ReactNode;
 }
 
-export function RecordingView({ state, playback }: RecordingProps) {
+export function RecordingView({ state, playback, children }: RecordingProps) {
   if (state?.active) return <p>실행이 끝나면 이곳에 관측한 단계와 출력이 표시됩니다.</p>;
   if (state?.record)
-    return <RecordingResult key={state.record.runId} run={state.record} playback={playback} />;
+    return (
+      <RecordingResult key={state.record.runId} run={state.record} playback={playback}>
+        {children}
+      </RecordingResult>
+    );
   return (
     <>
       <h2>실행 기록 없음</h2>
@@ -124,12 +129,11 @@ const Output = memo(function Output({ title, text }: { title: string; text: stri
   );
 });
 
-interface ResultProps {
+interface ResultProps extends Omit<RecordingProps, "state"> {
   run: RecordedRun;
-  playback: Playback;
 }
 
-const RecordingResult = memo(function RecordingResult({ run, playback }: ResultProps) {
+const RecordingResult = memo(function RecordingResult({ run, playback, children }: ResultProps) {
   const last = run.events.at(-1);
   const complete = run.outcome.status === "complete";
   return (
@@ -156,6 +160,7 @@ const RecordingResult = memo(function RecordingResult({ run, playback }: ResultP
         {failure(run.outcome)}
       </div>
       {last && <PlaybackView playback={playback} />}
+      {last && playback.timeline && children}
       <Output title="표준 출력" text={run.stdout} />
       <Output title="표준 오류" text={run.stderr} />
       {last && <TraceList events={run.events} playback={playback} />}
