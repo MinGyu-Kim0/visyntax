@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
 import { readAnalysis, type SourceRange } from "../../src/host/analysis";
+import { createNodeIndex } from "../../src/host/nodeIndex";
 import { analyzeScript, type ScriptLanguage } from "../../src/javascript/analyze";
+import { classRelations } from "../../src/shared/classes";
+import { indexDefinitions } from "../../src/shared/definitions";
 import { schemaVersion } from "../../src/shared/messages";
 
 function outline(source: string, language: ScriptLanguage = "javascript") {
@@ -154,4 +157,78 @@ it("shows class expressions, computed keys and dynamic bases without guessing a 
     ["new Child()", undefined],
   ]);
   expect(nodes[0]!.base).toBeNull();
+});
+
+function callTargets(source: string, language: ScriptLanguage = "javascript") {
+  const nodes = outline(source, language);
+  const index = createNodeIndex(9, nodes);
+  return nodes.filter(({ kind }) => kind === "call").map(({ range, label }) => {
+    const focus = index.focus({ ...range, active: range.end });
+    return [label, focus.definitionIds.map((id) => index.rangeFor(id)?.start.line)];
+  });
+}
+
+it.each(["javascript", "typescript"] as const)(
+  "binds both %s calls to one definition and respects nearer declarations",
+  (language) => {
+    const source = [
+      "double(1); double(1);",
+      "function double(n) { return n * 2; }",
+      "{ const double = (n) => n + n; double?.(2); }",
+      "function apply(double) { return double(3); }",
+      "function total() { return double(4); }",
+      "other.double(5);",
+    ].join("\n");
+    expect(callTargets(source, language)).toEqual([
+      ["double(1)", [1]],
+      ["double(1)", [1]],
+      ["double?.(2)", [2]],
+      ["double(3)", []],
+      ["double(4)", [1]],
+      ["other.double(5)", []],
+    ]);
+  },
+);
+
+it("does not guess the definition of imports, reassigned names or parameters", () => {
+  const source = [
+    "import { remote } from './lib'; remote(1);",
+    "let fn = () => 1; fn = remote; fn();",
+    "class Box {}",
+    "function wrap(Box) { return new Box(); }",
+    "Box();",
+  ].join("\n");
+  expect(callTargets(source)).toEqual([
+    ["remote(1)", []],
+    ["fn()", []],
+    ["new Box()", []],
+    ["Box()", []],
+  ]);
+});
+
+it("binds TypeScript generic calls and new expressions to local declarations", () => {
+  const source = [
+    "class Box<T> { show() {} }",
+    "function build() {",
+    "  class Box<T> { show() {} }",
+    "  class Child extends Box<number> { show() { super.show(); } }",
+    "  const item = new Box<number>();",
+    "  return new Child();",
+    "}",
+    "const id = <T>(n: T) => n; (id as typeof id)<number>(2);",
+  ].join("\n");
+  expect(callTargets(source, "typescript")).toEqual([
+    ["super.show()", []],
+    ["new Box<number>()", [2]],
+    ["new Child()", [3]],
+    ["(id as typeof id)<number>(2)", [7]],
+  ]);
+  const { nodes } = createNodeIndex(3, outline(source, "typescript"));
+  const { classes, instances } = classRelations(indexDefinitions(nodes));
+  expect(classes[2]?.base?.line).toBe(2);
+  expect(classes[2]?.methods[0]?.overrides?.line).toBe(2);
+  expect(instances.map(({ node, target }) => [node.assignedTo, target?.line])).toEqual([
+    ["item", 2],
+    [undefined, 3],
+  ]);
 });

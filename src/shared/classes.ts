@@ -29,6 +29,10 @@ function classLookup({ nodes, parents }: DefinitionIndex) {
     byName.set(node.label, matches);
   }
   return (name: string, site: StructureNode) => {
+    if (site.definitionIndex !== undefined) {
+      const target = nodes[site.definitionIndex];
+      return target?.kind === "class" ? target : undefined;
+    }
     const matches = byName.get(name);
     if (!matches) return;
     const visible = new Set<StructureNode | undefined>([undefined]);

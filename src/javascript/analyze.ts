@@ -31,7 +31,9 @@ function superMethod(callee: Node) {
     callee.object.type === "Super" &&
     !callee.computed &&
     callee.property.type === "Identifier"
-  ) return callee.property.name;
+  ) {
+    return callee.property.name;
+  }
   return undefined;
 }
 
@@ -60,6 +62,33 @@ export function analyzeScript(source: string, language: ScriptLanguage): Analysi
   const position = editorPositions(source);
   const nodes: SyntaxNode[] = [];
   const indices = new Map<Node, number>();
+  const links: (() => void)[] = [];
+
+  function link(path: NodePath, site: SyntaxNode, target: Node) {
+    const name = unwrapExpression(target);
+    if (name.type !== "Identifier") return;
+    const binding = path.scope.getBinding(name.name);
+    if (!binding?.constant) return;
+    const expected = site.kind === "class" || path.isNewExpression() ? "class" : "function";
+    // 호출 뒤에 선언된 함수도 있으므로 전체 구문의 위치가 정해진 뒤 연결한다.
+    links.push(() => {
+      const index = indices.get(binding.path.node);
+      if (index === undefined) return;
+      const declaration = nodes[index]!;
+      if (declaration === site || declaration.kind !== expected || declaration.label !== name.name)
+        return;
+      site.definitionIndex = index;
+      if (site.kind === "class") {
+        site.base = name.name;
+        return;
+      }
+      site.callee = name.name;
+      const parent = path.parentPath;
+      if (!path.isNewExpression() || !parent?.isVariableDeclarator()) return;
+      if (parent.node.id.type === "Identifier") site.assignedTo = parent.node.id.name;
+    });
+  }
+
   function add(path: NodePath, kind: SyntaxNode["kind"], name?: string) {
     const { start, end } = path.node;
     if (start == null || end == null) throw new Error("Missing source range");
@@ -76,7 +105,10 @@ export function analyzeScript(source: string, language: ScriptLanguage): Analysi
   function addClass(path: NodePath, cls: Class, name?: string) {
     const node = add(path, "class", name ?? cls.id?.name ?? "이름 없는 클래스");
     const base = cls.superClass;
-    if (base) node.base = base.type === "Identifier" ? base.name : null;
+    if (base) {
+      node.base = null;
+      link(path, node, base);
+    }
   }
 
   traverse(tree, {
@@ -113,9 +145,13 @@ export function analyzeScript(source: string, language: ScriptLanguage): Analysi
     },
     "CallExpression|OptionalCallExpression|NewExpression"(path) {
       const call = add(path, "call");
-      if (path.isCallExpression() || path.isOptionalCallExpression())
+      if (path.isNewExpression()) link(path, call, path.node.callee);
+      else if (path.isCallExpression() || path.isOptionalCallExpression()) {
         call.superMethod = superMethod(path.node.callee);
+        link(path, call, path.node.callee);
+      }
     },
   });
+  for (const resolve of links) resolve();
   return { status: "ready", nodes };
 }

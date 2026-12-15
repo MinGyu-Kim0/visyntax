@@ -62,3 +62,20 @@ it.each([
 ])("rejects invalid or overprivileged presentation data %#", (input) => {
   expect(readStructure(input)).toBeUndefined();
 });
+
+it("accepts only direct links to the corresponding definition in this structure", () => {
+  const call = { ...node, kind: "call", nodeId: "c", callee: "double", definitionIndex: 0 };
+  const read = (fields: object) =>
+    readStructure({
+      ...message,
+      structure: { ...ready, nodes: [node, { ...call, ...fields }] },
+    });
+  expect(read({})).toBeDefined();
+  for (const fields of [
+    { definitionIndex: -1 },
+    { definitionIndex: 1 },
+    { definitionIndex: 2 },
+    { callee: "other" },
+    { kind: "class", callee: undefined, base: "double" },
+  ]) expect(read(fields)).toBeUndefined();
+});

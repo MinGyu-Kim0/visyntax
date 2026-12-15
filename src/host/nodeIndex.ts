@@ -24,6 +24,7 @@ function selectedIndex(nodes: SyntaxNode[], selection: EditorSelection) {
 function candidates(nodes: SyntaxNode[], index: number) {
   const call = nodes[index];
   if (!call?.callee) return [];
+  if (call.definitionIndex !== undefined) return [call.definitionIndex];
   const visible = new Set<number | undefined>([undefined]);
   let parent = call.parent;
   while (parent !== undefined) {
