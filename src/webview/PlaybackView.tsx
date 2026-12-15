@@ -74,11 +74,13 @@ function Controls({ playback }: { playback: Playback }) {
 }
 
 export function PlaybackView({ playback }: { playback: Playback }) {
-  const { step, seq, playing } = playback;
+  const { step, seq, playing, stale } = playback;
   const { frame, line } = step;
+  const lineLabel = line === null ? null : line + 1 + "행";
   const announcement = [
+    stale && "오래된 기록",
     playback.player.total + "단계 중 " + seq + "단계",
-    line !== null && line + 1 + "행",
+    lineLabel,
     frame && callName(frame.call) + " #" + frame.call.callId,
     "호출 깊이 " + (frame?.depth ?? 0),
   ]
@@ -97,7 +99,11 @@ export function PlaybackView({ playback }: { playback: Playback }) {
         {!playing && announcement}
       </div>
       <div className="step-summary">
-        {step.line !== null && <strong>현재 {step.line + 1}행</strong>}
+        {lineLabel && (
+          <strong>
+            {stale ? "기록 당시" : "현재"} {lineLabel}
+          </strong>
+        )}
         <span>{describeEvent(playback)}</span>
         {playback.code !== null && (
           <>

@@ -449,7 +449,7 @@ async function checkEditDuringRun(page: Page, file: string) {
   const player = view.getByRole("region", { name: "기록 재생" });
   await expect(player.getByRole("button", { name: "재생", exact: true })).toBeDisabled();
   await player.getByRole("slider").press("End");
-  await expect(player).toContainText("현재 13행");
+  await expect(player).toContainText("기록 당시 13행");
   await expect(player.getByRole("button", { name: "현재 단계로 이동" })).toHaveCount(0);
   await expect(player.locator("pre")).toHaveCount(0);
   await expect.poll(() => markedLines(page)).toEqual([]);

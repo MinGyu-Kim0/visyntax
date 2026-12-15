@@ -181,6 +181,8 @@ test("playback pauses on editor navigation and stays local when the source goes 
   const before = await requests(page);
   await seek(page, 8);
   await expect(player.getByRole("listitem").first()).toContainText("#4");
+  await expect(player.locator(".step-summary")).toContainText("기록 당시 1행");
+  await expect(player.getByRole("status")).toContainText(/오래된 기록.*8단계.*1행.*double/);
   expect(await requests(page)).toEqual(before);
   await send(page, { ...idle, requestId: 3, record: { ...recorded, runId: 9 } });
   await expect(slider).toHaveValue("0");
