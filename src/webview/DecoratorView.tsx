@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { DecoratorFlow } from "../shared/decorators";
 import type { FlowStep } from "../shared/playback";
 import { FlowList, type FlowControls } from "./FlowList";
@@ -68,21 +68,24 @@ function Nest({
 }
 
 function Flow({ flow, ...controls }: FlowControls & { flow: DecoratorFlow }) {
+  const applications = useMemo(
+    () => new Map(flow.applications.map(({ call }) => [call.callId, call.name])),
+    [flow],
+  );
   function describe({ call, kind }: FlowStep) {
+    if (applications.has(call.callId)) return call.name + " 적용";
     const layer = flow.wrapperLayers.get(call.callId)?.decorator?.name;
     const subject = layer ?? "원본 " + flow.name;
     if (kind === "call") return subject + " 진입" + (layer ? " · " + call.name : "");
-    const parent = call.parentCallId && flow.wrapperLayers.get(call.parentCallId)?.decorator?.name;
+    const parent =
+      call.parentCallId &&
+      (flow.wrapperLayers.get(call.parentCallId)?.decorator?.name ??
+        applications.get(call.parentCallId));
     return subject + " 종료" + (parent ? " · " + parent + " 복귀" : "");
   }
   return (
     <>
-      <FlowList
-        title="정의할 때"
-        steps={flow.applications.map(({ call }) => ({ kind: "call", call, seq: call.seq }))}
-        describe={({ call }) => call.name + " 적용"}
-        {...controls}
-      />
+      <FlowList title="정의할 때" steps={flow.definitionSteps} describe={describe} {...controls} />
       <FlowList title="호출할 때" steps={flow.steps} describe={describe} {...controls} />
     </>
   );

@@ -597,3 +597,21 @@ test("only names the decorator that created a wrapper even when another returns 
   await expect(diagram.getByRole("button", { name: "@same · 5행" })).not.toContainText("wrapped");
   await expect(diagram.getByRole("button", { name: "원본 work · 7행" })).toContainText("0회");
 });
+
+test("keeps calls made during decoration in the definition section", async ({ page }) => {
+  await showExample(
+    page,
+    "def eager(fn):\n    fn()\n    return fn\n@eager\ndef work(): print(1)\n",
+  );
+  const group = page.getByRole("group", { name: "work · 5행" });
+  await expect(group.getByRole("button", { name: "원본 work · 5행" })).toContainText("1회");
+  await expect(group.getByRole("list", { name: "호출할 때" })).toHaveCount(0);
+  const during = group.getByRole("list", { name: "정의할 때" }).getByRole("button");
+  await expect(during).toHaveText([/eager 적용/, /원본 work 진입/, /원본 work 종료 · eager 복귀/]);
+  await during.last().click();
+  await expect(page.getByRole("list", { name: "호출 스택" }).locator("code")).toHaveText([
+    "eager",
+    "파일 최상위",
+  ]);
+  await expect(during.last()).toHaveAttribute("aria-current", "step");
+});

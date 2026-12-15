@@ -15,6 +15,7 @@ export interface DecoratorFlow {
   layers: StructureNode[];
   applications: Application[];
   uncertain: boolean;
+  definitionSteps: FlowStep[];
   steps: FlowStep[];
   originalCount: number;
   wrapperDefinitions: Map<StructureNode, StructureNode | null>;
@@ -40,6 +41,7 @@ function findSites(index: DefinitionIndex) {
       layers,
       applications: [],
       uncertain: !!untracked,
+      definitionSteps: [],
       steps: [],
       originalCount: 0,
       wrapperDefinitions: new Map(),
@@ -104,11 +106,11 @@ function forwardsResult(previous: Application | undefined, current: Application)
 
 function indexWrappers(index: DefinitionIndex, flows: DecoratorFlow[], timeline: Timeline) {
   const wrappers = new Map<string, Wrapper | null>();
-  const applied = new Set<number>();
+  const applied = new Map<number, DecoratorFlow>();
   for (const flow of flows) {
     for (const [i, application] of flow.applications.entries()) {
       const { returned, call, layer } = application;
-      applied.add(call.callId);
+      applied.set(call.callId, flow);
       if (
         !returned ||
         returned === flow.target ||
@@ -145,25 +147,37 @@ function indexWrappers(index: DefinitionIndex, flows: DecoratorFlow[], timeline:
     wrapper.flow.uncertain = true;
     wrappers.delete(returned.nodeId);
   }
-  return wrappers;
+  return { wrappers, applied };
 }
 
 function connectCalls(index: DefinitionIndex, flows: DecoratorFlow[], timeline: Timeline) {
   const originals = new Map(flows.map((flow) => [flow.target.nodeId, flow]));
-  const wrappers = indexWrappers(index, flows, timeline);
+  const { wrappers, applied } = indexWrappers(index, flows, timeline);
+  const applying = new Map<DecoratorFlow, number>();
+  function append(flow: DecoratorFlow, step: FlowStep) {
+    if (applying.get(flow)) flow.definitionSteps.push(step);
+    else flow.steps.push(step);
+  }
   for (const step of callSteps(timeline)) {
     const { call } = step;
     if (!call.definition) continue;
+    const application = applied.get(call.callId);
+    if (application) {
+      // 적용 함수가 원본을 직접 실행할 수도 있다. 그 호출은 정의 구간에 남긴다.
+      const depth = applying.get(application) ?? 0;
+      applying.set(application, depth + (step.kind === "call" ? 1 : -1));
+      if (step.kind === "call") application.definitionSteps.push(step);
+    }
     const id = call.definition.nodeId;
     const original = originals.get(id);
     if (original) {
-      original.steps.push(step);
+      append(original, step);
       if (step.kind === "call") original.originalCount++;
     }
     const wrapper = wrappers.get(id);
     if (wrapper && call.seq > wrapper.since) {
       wrapper.flow.wrapperLayers.set(call.callId, wrapper.layer);
-      wrapper.flow.steps.push(step);
+      append(wrapper.flow, step);
     }
   }
 }

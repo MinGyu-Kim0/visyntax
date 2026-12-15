@@ -194,3 +194,22 @@ print(work())
   expect(flow.uncertain).toBe(false);
   expect(Array.from(flow.wrapperLayers.values()).map((layer) => layer.label)).toEqual(["@traced"]);
 });
+
+it("does not move a call during decoration into a later invocation", async () => {
+  const { flows, run } = await example(`def eager(fn):
+    fn()
+    return fn
+@eager
+def work(): print("실행")
+work()
+`);
+  expect(run.stdout).toBe("실행\n실행\n");
+  const flow = flows[0]!;
+  expect(flow.originalCount).toBe(2);
+  expect(flow.steps.map((s) => s.call.callId)).toEqual([4, 4]);
+  expect(flow.definitionSteps.map((s) => [s.call.callId, s.kind])).toEqual([
+    [2, "call"],
+    [3, "call"],
+    [3, "return"],
+  ]);
+});
