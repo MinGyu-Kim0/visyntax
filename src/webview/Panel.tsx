@@ -111,7 +111,17 @@ export function Panel({
               </svg>
               편집기에서 {location.line + 1}행 선택
             </button>
-            {structure && <StructureView structure={structure} onSelect={onSelect} />}
+            {structure && (
+              <StructureView
+                structure={structure}
+                onSelect={onSelect}
+                currentCall={
+                  active === 0 && !playback.stale && !recording?.active
+                    ? (playback.step.frame?.call ?? null)
+                    : null
+                }
+              />
+            )}
           </>
         ) : (
           <p>구조를 보려면 로컬 Python 파일을 여세요.</p>

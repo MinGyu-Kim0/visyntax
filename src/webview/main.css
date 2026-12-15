@@ -587,3 +587,12 @@ li[data-depth="3"] {
   min-height: 1.6em;
   background: none;
 }
+
+.node[data-executing] {
+  border-inline-start: 4px solid var(--accent);
+}
+
+.node[data-executing] .line strong:first-child {
+  color: inherit;
+  font-weight: 700;
+}

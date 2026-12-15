@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { current, done, idle, loadPanel, observed, requests, send } from "./webview";
+import { current, done, idle, loadPanel, observed, outline, requests, send } from "./webview";
 
 test.beforeEach(loadPanel);
 
@@ -272,4 +272,52 @@ test("playback previews only the latest marked row and separates explicit select
   await seek(page, 5);
   expect(await requests(page)).toHaveLength(7);
   await expectNoExecution(page);
+});
+
+test("playback marks only an unambiguous active definition beside the editor selection", async ({
+  page,
+}) => {
+  await send(page, outline);
+  await openRecording(page);
+  const structure = page.getByRole("tab", { name: "구조" });
+  const history = page.getByRole("tab", { name: "실행 기록" });
+  const fn = page.getByRole("button", { name: "함수 double · 1행" });
+  const total = page.getByRole("button", { name: "함수 total · 4행" });
+  const selection = page.getByRole("button", { name: "호출 double(n + 1) · 6행" });
+  await seek(page, 8);
+  await structure.click();
+  await expect(fn).toContainText("현재");
+  await expect(fn).toHaveAccessibleDescription(/현재.*#4/);
+  await expect(selection).toContainText("선택");
+  await expect(selection).toHaveAttribute("aria-current", "location");
+  await expect(selection).not.toContainText("현재");
+  await history.click();
+  await seek(page, 9);
+  await structure.click();
+  await expect(fn).not.toContainText("현재");
+  await expect(total).toContainText("현재");
+  await send(page, {
+    ...outline,
+    requestId: 3,
+    structure: { ...outline.structure, activeId: "t", definitionIds: [] },
+  });
+  await expect(total).toContainText("선택");
+  await expect(total).toContainText("현재");
+  await send(page, {
+    ...outline,
+    requestId: 4,
+    structure: {
+      ...outline.structure,
+      nodes: [...outline.structure.nodes, { ...outline.structure.nodes[1], nodeId: "other" }],
+    },
+  });
+  await expect(page.getByText(/정의.*확인 불가/)).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "코드 구조" }).getByText("현재", { exact: true }),
+  ).toHaveCount(0);
+  await send(page, { ...outline, requestId: 5 });
+  await expect(total).toContainText("현재");
+  await send(page, { ...idle, requestId: 2, record: { ...recorded, stale: true } });
+  await expect(total).not.toContainText("현재");
+  await expect(selection).toContainText("선택");
 });
