@@ -419,6 +419,7 @@ li[data-depth="3"] {
 }
 .trace small {
   display: block;
+  word-break: keep-all;
   font-size: 0.92em;
   color: var(--muted);
 }
@@ -449,8 +450,15 @@ li[data-depth="3"] {
   margin-block: 14px;
 }
 
+.playback-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
 .transport,
-.timeline,
 .step-summary {
   display: flex;
   align-items: center;
@@ -494,7 +502,7 @@ li[data-depth="3"] {
   stroke: none;
 }
 
-.transport label {
+.speed {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -502,7 +510,7 @@ li[data-depth="3"] {
   color: var(--muted);
 }
 
-.transport select {
+.speed select {
   color: var(--vscode-dropdown-foreground, CanvasText);
   background: var(--vscode-dropdown-background, Canvas);
   padding: 4px;
@@ -512,12 +520,12 @@ li[data-depth="3"] {
   cursor: pointer;
 }
 
-.timeline {
-  margin-block: 12px;
+.step-count {
+  justify-self: end;
 }
 
-.timeline input {
-  flex: 1;
+.timeline {
+  width: 100%;
   min-width: 0;
   cursor: pointer;
   margin: 0;
@@ -595,4 +603,35 @@ li[data-depth="3"] {
 .node[data-executing] .line strong:first-child {
   color: inherit;
   font-weight: 700;
+}
+
+@media (max-width: 470px) {
+  .trace-step {
+    gap: 6px;
+    padding-inline: 4px;
+    grid-template-columns: 3.1em minmax(0, 1fr) auto;
+  }
+  .playback-controls {
+    row-gap: 9px;
+  }
+  .transport {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 1.5fr 1fr 1fr;
+    gap: 6px;
+  }
+  .transport button {
+    min-width: 0;
+    padding-inline: 3px;
+    gap: 3px;
+  }
+  .step-count {
+    grid-row: 2;
+    grid-column: 1;
+    justify-self: start;
+  }
+  .timeline {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
 }

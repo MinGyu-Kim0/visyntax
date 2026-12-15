@@ -32,7 +32,7 @@ function Controls({ playback }: { playback: Playback }) {
   const { player, seq, playing, speed } = playback;
   const { total, seek } = player;
   return (
-    <>
+    <div className="playback-controls">
       <div className="transport">
         <button disabled={seq === 0} onClick={() => seek(seq - 1)}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -62,39 +62,38 @@ function Controls({ playback }: { playback: Playback }) {
             <path d="M12 2h2v12h-2zM3 2v12l8-6z" />
           </svg>
         </button>
-        <label>
-          배속
-          <select
-            disabled={playback.stale}
-            value={speed}
-            onChange={(event) => {
-              const next = speeds.find((value) => value === Number(event.currentTarget.value));
-              if (next) player.setSpeed(next);
-            }}
-          >
-            {speeds.map((value) => (
-              <option value={value} key={value}>
-                {value}×
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
-      <label className="timeline">
-        <input
-          ref={playback.sliderRef}
-          type="range"
-          aria-label="재생 단계"
-          min={0}
-          max={total}
-          value={seq}
-          onChange={(event) => seek(event.currentTarget.valueAsNumber)}
-        />
-        <span>
-          {seq} / {total}단계
-        </span>
+      <label className="speed">
+        배속
+        <select
+          disabled={playback.stale}
+          value={speed}
+          onChange={(event) => {
+            const next = speeds.find((value) => value === Number(event.currentTarget.value));
+            if (next) player.setSpeed(next);
+          }}
+        >
+          {speeds.map((value) => (
+            <option value={value} key={value}>
+              {value}×
+            </option>
+          ))}
+        </select>
       </label>
-    </>
+      <input
+        className="timeline"
+        ref={playback.sliderRef}
+        type="range"
+        aria-label="재생 단계"
+        min={0}
+        max={total}
+        value={seq}
+        onChange={(event) => seek(event.currentTarget.valueAsNumber)}
+      />
+      <span className="step-count">
+        {seq} / {total}단계
+      </span>
+    </div>
   );
 }
 

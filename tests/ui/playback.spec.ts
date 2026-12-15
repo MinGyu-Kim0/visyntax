@@ -321,3 +321,53 @@ test("playback marks only an unambiguous active definition beside the editor sel
   await expect(total).not.toContainText("현재");
   await expect(selection).toContainText("선택");
 });
+
+for (const theme of ["light", "dark", "high-contrast"]) {
+  test(
+    "playback fits the keyboard controls and full timeline at 320px in " + theme,
+    async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 320, height: 800 });
+      await page.emulateMedia({
+        colorScheme: theme === "light" ? "light" : "dark",
+        forcedColors: theme === "high-contrast" ? "active" : "none",
+        reducedMotion: "reduce",
+      });
+      expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(
+        theme === "high-contrast",
+      );
+      expect(
+        await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches),
+      ).toBe(true);
+      const player = await openRecording(page);
+      await seek(page, 8);
+      const request = (await requests(page)).at(-1);
+      await send(page, { ...request, type: "stepPreview", line: 0, preview: "def double(n):" });
+      await expect(player.locator("pre")).toHaveText("def double(n):");
+      const slider = player.getByRole("slider");
+      const previous = player.getByRole("button", { name: "이전", exact: true });
+      const next = player.getByRole("button", { name: "다음", exact: true });
+      const play = player.getByRole("button", { name: "재생", exact: true });
+      await previous.focus();
+      await page.keyboard.press("Tab");
+      await expect(play).toBeFocused();
+      await page.screenshot({
+        path: testInfo.outputPath("playback-" + theme + ".png"),
+        fullPage: true,
+      });
+      expect((await previous.boundingBox())!.y).toBe((await next.boundingBox())!.y);
+      expect((await slider.boundingBox())!.width).toBeGreaterThanOrEqual(280);
+      await page.keyboard.press("Space");
+      await expect(player.getByRole("button", { name: "일시정지" })).toBeFocused();
+      expect((await previous.boundingBox())!.y).toBe((await next.boundingBox())!.y);
+      await page.keyboard.press("Space");
+      await expect(play).toBeFocused();
+      await slider.press("ArrowRight");
+      await expect(slider).toHaveValue("9");
+      await expect(player.getByRole("listitem").first()).toContainText("#2");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
+      await expectNoExecution(page);
+    },
+  );
+}
