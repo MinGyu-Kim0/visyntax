@@ -49,3 +49,16 @@ export function createTimeline(
 }
 
 export type Timeline = ReturnType<typeof createTimeline>;
+
+export interface FlowStep {
+  kind: "call" | "return";
+  seq: number;
+  call: ObservedCall;
+}
+
+export function* callSteps(timeline: Timeline): Generator<FlowStep> {
+  for (const { event } of timeline.steps) {
+    if (event?.kind !== "call" && event?.kind !== "return") continue;
+    yield { kind: event.kind, seq: event.seq, call: timeline.calls[event.callId - 1]! };
+  }
+}

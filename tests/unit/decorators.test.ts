@@ -58,3 +58,88 @@ it("leaves unsupported decorator factories unconfirmed instead of inferring a wr
   expect(flows[0]!.applications).toEqual([]);
   expect(flows[0]!.uncertain).toBe(true);
 });
+
+it.each([
+  ["as written", decoratorExample, 1, "6", ["outer", "inner", "double"]],
+  ["no call", decoratorExample.replace("print(double(3))", ""), 0, "A 적용", []],
+  ["skipped", decoratorExample.replace("value = fn(n)", "value = 0"), 0, "0", ["outer", "inner"]],
+  [
+    "same line",
+    decoratorExample.replace("value = fn(n)", "value = fn(n) + fn(n)"),
+    2,
+    "12",
+    ["outer", "inner", "double", "double"],
+  ],
+] as const)(
+  "separates observed calls and returns for %s",
+  async (_name, source, count, last, entered) => {
+    const { timeline, run, flows } = await example(source);
+    const flow = flows[0]!;
+    expect(flow.originalCount).toBe(count);
+    expect(flow.uncertain).toBe(false);
+    expect(run.stdout.trimEnd().split("\n").at(-1)).toBe(last);
+    const steps = flow.steps;
+    expect(steps.filter((s) => s.kind === "call").map((s) => s.call.name)).toEqual(entered);
+    const order = steps.map((s) => [s.call.name, s.kind]);
+    expect(order).toEqual(
+      !entered.length
+        ? []
+        : [
+            ["outer", "call"],
+            ["inner", "call"],
+            ...Array.from({ length: count }, () => [
+              ["double", "call"],
+              ["double", "return"],
+            ]).flat(),
+            ["inner", "return"],
+            ["outer", "return"],
+          ],
+    );
+    expect(steps.map((s) => s.seq)).toEqual(steps.map((s) => s.seq).sort((a, b) => a - b));
+    const originals = steps.filter((s) => s.call.name === "double" && s.kind === "call");
+    expect(new Set(originals.map((s) => s.call.callId)).size).toBe(count);
+    const wrappers = steps.filter((s) => s.kind === "call" && s.call.name !== "double");
+    expect(wrappers.map((s) => flow.wrapperLayers.get(s.call.callId)?.label)).toEqual(
+      entered.length ? ["@A", "@B"] : [],
+    );
+    for (const { seq, call } of originals) {
+      expect(call.parentCallId).toBe(wrappers[1]!.call.callId);
+      expect(call.parentLine).toBe(16);
+      const top = timeline.steps[seq]!.frame!;
+      expect([top.call.name, top.parent?.call.name, top.parent?.parent?.call.name]).toEqual([
+        "double",
+        "inner",
+        "outer",
+      ]);
+      const exit = steps.find((s) => s.kind === "return" && s.call.callId === call.callId)!;
+      expect(timeline.steps[exit.seq]!.frame?.call.name).toBe("inner");
+    }
+  },
+);
+
+it("does not invent a wrapper exit after an interrupted trace", async () => {
+  const { timeline, run, index } = await example(decoratorExample);
+  const inner = timeline.calls.find((c) => c.name === "inner")!;
+  const prefix = createTimeline(run.events.slice(0, inner.seq), index.resolve);
+  const flow = decoratorFlows(index, prefix)[0]!;
+  expect(flow.steps?.map((s) => [s.call.name, s.kind])).toEqual([
+    ["outer", "call"],
+    ["inner", "call"],
+  ]);
+});
+
+it("does not give one wrapper's calls to two different originals", async () => {
+  const source = `def deco(fn):
+    def wrap(): return fn()
+    return wrap
+@deco
+def first(): pass
+@deco
+def second(): pass
+first()
+`;
+  const { flows } = await example(source);
+  expect(flows.map((f) => f.originalCount)).toEqual([1, 0]);
+  expect(flows[1]!.steps).toEqual([]);
+  expect(flows[1]!.uncertain).toBe(true);
+});

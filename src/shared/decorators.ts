@@ -1,5 +1,5 @@
 import type { DefinitionIndex } from "./definitions";
-import type { ObservedCall, Timeline } from "./playback";
+import { callSteps, type FlowStep, type ObservedCall, type Timeline } from "./playback";
 import type { StructureNode } from "./structure";
 
 interface Application {
@@ -13,6 +13,9 @@ export interface DecoratorFlow {
   layers: StructureNode[];
   applications: Application[];
   uncertain: boolean;
+  steps: FlowStep[];
+  originalCount: number;
+  wrapperLayers: Map<number, StructureNode>;
 }
 
 function findSites(index: DefinitionIndex) {
@@ -22,7 +25,15 @@ function findSites(index: DefinitionIndex) {
     if (target.kind !== "function" && target.kind !== "method") continue;
     const layers = index.layers.get(target.line);
     if (!layers) continue;
-    const flow: DecoratorFlow = { target, layers, applications: [], uncertain: false };
+    const flow: DecoratorFlow = {
+      target,
+      layers,
+      applications: [],
+      uncertain: false,
+      steps: [],
+      originalCount: 0,
+      wrapperLayers: new Map(),
+    };
     flows.push(flow);
     for (const layer of layers) {
       const { expressionLine, name } = layer.decorator!;
@@ -56,5 +67,55 @@ export function decoratorFlows(index: DefinitionIndex, timeline?: Timeline) {
     const observed = new Set(flow.applications.map((a) => a.layer));
     if (flow.layers.some((layer) => !observed.has(layer))) flow.uncertain = true;
   }
+  connectCalls(index, flows, timeline);
   return flows;
+}
+
+interface Wrapper {
+  layer: StructureNode;
+  flow: DecoratorFlow;
+  since: number;
+}
+
+function indexWrappers(index: DefinitionIndex, flows: DecoratorFlow[], timeline: Timeline) {
+  const wrappers = new Map<string, Wrapper | null>();
+  for (const flow of flows) {
+    for (const { returned, call, layer } of flow.applications) {
+      if (!returned || returned === flow.target) continue;
+      if (index.parents.get(returned)?.nodeId !== call.definition?.nodeId) {
+        flow.uncertain = true;
+        continue;
+      }
+      // 같은 래퍼 코드가 여러 원본을 감쌀 수 있다. 코드 위치만으로 특정 원본에 배정하지 않는다.
+      const prior = wrappers.get(returned.nodeId);
+      if (prior === undefined) {
+        wrappers.set(returned.nodeId, { layer, flow, since: timeline.exits.get(call.callId)!.seq });
+      } else if (prior?.layer !== layer) {
+        if (prior) prior.flow.uncertain = true;
+        flow.uncertain = true;
+        wrappers.set(returned.nodeId, null);
+      }
+    }
+  }
+  return wrappers;
+}
+
+function connectCalls(index: DefinitionIndex, flows: DecoratorFlow[], timeline: Timeline) {
+  const originals = new Map(flows.map((flow) => [flow.target.nodeId, flow]));
+  const wrappers = indexWrappers(index, flows, timeline);
+  for (const step of callSteps(timeline)) {
+    const { call } = step;
+    if (!call.definition) continue;
+    const id = call.definition.nodeId;
+    const original = originals.get(id);
+    if (original) {
+      original.steps.push(step);
+      if (step.kind === "call") original.originalCount++;
+    }
+    const wrapper = wrappers.get(id);
+    if (wrapper && call.seq > wrapper.since) {
+      wrapper.flow.wrapperLayers.set(call.callId, wrapper.layer);
+      wrapper.flow.steps.push(step);
+    }
+  }
 }
