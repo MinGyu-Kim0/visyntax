@@ -45,6 +45,8 @@
   "files": [
     "LICENSE",
     "dist/extension.cjs",
+    "dist/javascript.cjs",
+    "dist/javascript-licenses.txt",
     "dist/analyze.py",
     "dist/record.py",
     "dist/webview/webview.js",

@@ -1,9 +1,9 @@
-import { build } from "esbuild";
 import { getEventListeners } from "node:events";
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { buildAnalyzer } from "../../scripts/buildAnalyzer.mjs";
 import { scriptAnalyzer } from "../../src/host/scriptAnalyzer";
 
 const request = { requestId: 5, signal: new AbortController().signal, source: "double(2)" };
@@ -13,13 +13,7 @@ let script: string;
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "visyntax worker "));
   script = join(root, "javascript.cjs");
-  await build({
-    entryPoints: ["src/javascript/worker.ts"],
-    bundle: true,
-    platform: "node",
-    target: "node20",
-    outfile: script,
-  });
+  await buildAnalyzer(root);
 });
 
 afterAll(() => rm(root, { recursive: true, force: true }));
