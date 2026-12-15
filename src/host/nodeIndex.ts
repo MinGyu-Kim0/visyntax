@@ -59,5 +59,10 @@ export function createNodeIndex(sourceId: number, input: SyntaxNode[]) {
     };
   }
 
-  return { nodes, focus, rangeFor: (id: string) => ranges.get(id) };
+  function isDeclaration(id: string) {
+    const kind = nodes.find((node) => node.nodeId === id)?.kind;
+    return kind === "class" || kind === "function" || kind === "method";
+  }
+
+  return { nodes, focus, isDeclaration, rangeFor: (id: string) => ranges.get(id) };
 }

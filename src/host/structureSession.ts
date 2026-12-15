@@ -144,11 +144,16 @@ export function createStructureSession({
       range = { start: point, end: point };
     }
     if (!range) return false;
-    if (action === "selectDefinition") {
-      if (!index?.focus(editor.selection).definitionIds.includes(nodeId)) return false;
-      editor.selectLine(range.start.line);
-    } else {
+    if (action === "selectNode") {
       editor.select(range);
+    } else {
+      if (action === "selectDeclaration" && !index?.isDeclaration(nodeId)) return false;
+      if (
+        action === "selectDefinition" &&
+        !index?.focus(editor.selection).definitionIds.includes(nodeId)
+      )
+        return false;
+      editor.selectLine(range.start.line);
     }
     return true;
   }
