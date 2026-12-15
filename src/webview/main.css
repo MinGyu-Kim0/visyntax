@@ -553,7 +553,7 @@ li[data-depth="3"] {
   margin: 8px 0 0;
 }
 
-.stack li {
+.stack .frame {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: baseline;
@@ -569,12 +569,12 @@ li[data-depth="3"] {
   color: var(--muted);
 }
 
-.stack li:first-child {
+.stack .frame[data-current] {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
-.stack li:first-child span:first-child {
+.stack .frame[data-current] span:first-child {
   color: var(--vscode-textLink-foreground, LinkText);
   font-weight: 600;
 }
@@ -643,4 +643,20 @@ li[data-depth="3"] {
   overflow: hidden;
   white-space: nowrap;
   clip-path: inset(50%);
+}
+
+.waiting ol {
+  padding: 0;
+  list-style: none;
+}
+
+.waiting > button {
+  width: 100%;
+  color: var(--vscode-textLink-foreground, LinkText);
+  border: 1px dashed var(--line);
+  padding: 5px;
+  margin-block: 4px;
+}
+.waiting .pages {
+  margin: 6px 0;
 }

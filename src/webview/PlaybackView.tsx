@@ -1,32 +1,7 @@
-import type { StackFrame } from "../shared/playback";
+import { CallStack } from "./CallStack";
 import { speeds } from "./player";
 import { callName, describeEvent } from "./traceLabels";
 import type { Playback } from "./usePlayback";
-
-function CallStack({ top }: { top: StackFrame | null }) {
-  const frames: StackFrame[] = [];
-  for (let frame = top; frame; frame = frame.parent) frames.push(frame);
-  return (
-    <>
-      <header>
-        <h3>호출 스택</h3>
-        <span>깊이 {frames.length}</span>
-      </header>
-      <ol className="stack" aria-label="호출 스택">
-        {frames.map(({ call, parent }, index) => (
-          <li key={call.callId}>
-            <span>{index === 0 ? "현재" : parent ? "대기" : "시작"}</span>
-            <span>#{call.callId}</span>
-            <code>
-              <bdi>{callName(call)}</bdi>
-            </code>
-            {call.parentLine !== null && <small>직전 {call.parentLine + 1}행</small>}
-          </li>
-        ))}
-      </ol>
-    </>
-  );
-}
 
 function Controls({ playback }: { playback: Playback }) {
   const { player, seq, playing, speed } = playback;
@@ -133,7 +108,7 @@ export function PlaybackView({ playback }: { playback: Playback }) {
           </>
         )}
       </div>
-      <CallStack top={step.frame} />
+      <CallStack top={step.frame} pause={playback.player.pause} />
     </section>
   );
 }

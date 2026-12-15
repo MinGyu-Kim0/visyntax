@@ -396,3 +396,42 @@ test("playback announces the current frame and depth on pause without reading ea
   await slider.press("Home");
   await expect(status).toContainText(/0단계.*깊이 0/);
 });
+
+test("playback bounds the visible stack while keeping current and root frames at depth 10000", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  const calls = Array.from({ length: 9999 }, (_, i) => ({
+    kind: "call",
+    frame: "function",
+    name: i === 9998 ? "재귀".repeat(50) : "f",
+    seq: i + 2,
+    callId: i + 2,
+    parentCallId: i + 1,
+    line: 0,
+  }));
+  const events = [observed[0]!, ...calls];
+  const player = await openRecording(page, {
+    ...recorded,
+    events,
+    outcome: { status: "eventLimit" },
+  });
+  const stack = player.getByRole("list", { name: "호출 스택", exact: true });
+  await player.getByRole("slider").press("End");
+  await expect(player.getByRole("status")).toContainText("호출 깊이 10000");
+  expect(await stack.getByRole("listitem").count()).toBeLessThanOrEqual(6);
+  await expect(stack.getByRole("listitem").first()).toContainText(/현재.*#10000.*재귀/);
+  await expect(stack.getByRole("listitem").last()).toContainText(/시작.*#1.*파일 최상위/);
+  const expand = stack.getByRole("button", { name: /대기 호출 9,995개/ });
+  await expand.press("Enter");
+  await expect(expand).toHaveAttribute("aria-expanded", "true");
+  const middle = stack.getByRole("list", { name: "대기 호출" });
+  await expect(middle.getByRole("listitem")).toHaveCount(10);
+  await expect(middle.getByRole("listitem").first()).toContainText("#9996");
+  await stack.getByRole("button", { name: "다음 10개" }).click();
+  await expect(middle.getByRole("listitem").first()).toContainText("#9986");
+  await expand.click();
+  await expect(middle).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await expectNoExecution(page);
+});

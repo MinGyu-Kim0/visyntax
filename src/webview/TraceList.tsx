@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { moveListFocus } from "./moveListFocus";
+import { PageButtons } from "./PageButtons";
 import type { Playback } from "./usePlayback";
 import type { TraceEvent } from "../shared/trace";
 import { callName, detail } from "./traceLabels";
@@ -41,22 +42,7 @@ export function TraceList({ events, playback }: TraceListProps) {
           모든 단계
         </label>
       </header>
-      {items.length > pageSize && (
-        <div className="pages">
-          <button disabled={!start} onClick={() => setStart(start - pageSize)}>
-            이전 {pageSize}개
-          </button>
-          <span role="status">
-            {start + 1}–{start + page.length} / {items.length.toLocaleString("ko-KR")}
-          </span>
-          <button
-            disabled={start + pageSize >= items.length}
-            onClick={() => setStart(start + pageSize)}
-          >
-            다음 {pageSize}개
-          </button>
-        </div>
-      )}
+      <PageButtons start={start} size={pageSize} total={items.length} onChange={setStart} />
       <ol ref={list} aria-label={title} start={start + 1}>
         {page.map((event, index) => (
           <li key={event.seq}>
