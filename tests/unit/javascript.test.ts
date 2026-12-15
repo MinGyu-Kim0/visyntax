@@ -266,3 +266,29 @@ it("rejects type annotations in JavaScript and JSX in both modes", () => {
   for (const mode of ["javascript", "typescript"] as const)
     expect(analyzeScript("const n = <Tag />;", mode)).toMatchObject({ status: "syntaxError" });
 });
+
+it("aborts oversized structures and deep syntax without partial results", () => {
+  const calls = "f();".repeat(2000);
+  expect(outline(calls)).toHaveLength(2000);
+  expect(analyzeScript(calls + "f();", "javascript")).toEqual({ status: "tooLarge" });
+  const deep = "f(".repeat(5000) + ")".repeat(5000);
+  expect(analyzeScript(deep, "typescript")).toEqual({ status: "tooLarge" });
+});
+
+it("bounds labels without splitting emoji, changing literal spaces or truncating ranges", () => {
+  const name = "f".repeat(260);
+  const call = 'f("' + "a".repeat(235) + '😀")';
+  const source = [
+    "function " + name + "() {}",
+    name + "();",
+    call + ";",
+    'f("1  2");',
+    "class C { m() { super." + name + "(); } }",
+    "const " + name + "x = new C();",
+  ].join("\n");
+  const nodes = outline(source);
+  expect(nodes[0]?.label).toBe(name.slice(0, 239) + "…");
+  expect(nodes[2]!.label).toBe(call.slice(0, 238) + "…");
+  expect(selected(source, nodes[2]!.range)).toBe(call);
+  expect(nodes[3]?.label).toBe('f("1  2")');
+});

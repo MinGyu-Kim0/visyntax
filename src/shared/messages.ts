@@ -29,6 +29,13 @@ export function readRequest(input: unknown): WebviewRequest | undefined {
 }
 
 export const previewLimit = 240;
+
+export function previewText(text: string) {
+  if (text.length <= previewLimit) return text;
+  // UTF-16 상위 서로게이트까지만 남았다면 문자 전체를 생략한다.
+  return text.slice(0, previewLimit - 1).replace(/[\uD800-\uDBFF]$/, "") + "…";
+}
+
 const preview = v.pipe(v.string(), v.maxLength(previewLimit));
 const stepPreview = v.strictObject({
   ...envelope,

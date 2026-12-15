@@ -2,6 +2,8 @@ import { parse } from "@babel/parser";
 import traverse, { type NodePath } from "@babel/traverse";
 import type { Class, ClassMethod, ClassPrivateMethod, File, Node } from "@babel/types";
 import type { AnalysisResult, Point, SyntaxNode } from "../host/analysis";
+import { previewLimit, previewText } from "../shared/messages";
+import { maxNodes } from "../shared/structure";
 
 export type ScriptLanguage = "javascript" | "typescript";
 
@@ -32,7 +34,7 @@ function superMethod(callee: Node) {
     !callee.computed &&
     callee.property.type === "Identifier"
   ) {
-    return callee.property.name;
+    return previewText(callee.property.name);
   }
   return undefined;
 }
@@ -59,6 +61,13 @@ function syntaxReason(code: unknown) {
   return "syntax";
 }
 
+function callLabel(source: string, start: number, end: number) {
+  // 긴 중첩 호출마다 전체 본문을 복사하지 않는다.
+  const stop = Math.min(end, start + previewLimit);
+  const text = source.slice(start, stop).replace(/[\r\n]+[ \t]*/g, " ");
+  return stop < end ? text.replace(/[\uD800-\uDBFF]$/, "") + "…" : text;
+}
+
 export function analyzeScript(source: string, language: ScriptLanguage): AnalysisResult {
   const position = editorPositions(source);
   try {
@@ -69,6 +78,7 @@ export function analyzeScript(source: string, language: ScriptLanguage): Analysi
     });
     return { status: "ready", nodes: collectNodes(tree, source, position) };
   } catch (error) {
+    if (error instanceof RangeError) return { status: "tooLarge" };
     if (error instanceof SyntaxError && "pos" in error && typeof error.pos === "number") {
       const reason = syntaxReason("reasonCode" in error && error.reasonCode);
       return { status: "syntaxError", reason, position: position(error.pos) };
@@ -103,16 +113,17 @@ function collectNodes(tree: File, source: string, position: (offset: number) => 
       site.callee = name.name;
       const parent = path.parentPath;
       if (!path.isNewExpression() || !parent?.isVariableDeclarator()) return;
-      if (parent.node.id.type === "Identifier") site.assignedTo = parent.node.id.name;
+      if (parent.node.id.type === "Identifier") site.assignedTo = previewText(parent.node.id.name);
     });
   }
 
   function add(path: NodePath, kind: SyntaxNode["kind"], name?: string) {
+    if (nodes.length >= maxNodes) throw new RangeError("Too many nodes");
     const { start, end } = path.node;
     if (start == null || end == null) throw new Error("Missing source range");
     const ancestor = path.findParent((parent) => indices.has(parent.node));
     const parent = ancestor ? indices.get(ancestor.node) : undefined;
-    const label = name ?? source.slice(start, end).replace(/\s+/g, " ");
+    const label = previewText(name ?? callLabel(source, start, end));
     indices.set(path.node, nodes.length);
     const range = { start: position(start), end: position(end) };
     const node: SyntaxNode = { kind, label, parent, range };

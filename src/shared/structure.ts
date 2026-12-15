@@ -1,8 +1,8 @@
 import * as v from "valibot";
-import { envelope, nodeId, offset } from "./messages";
+import { envelope, nodeId, offset, previewLimit } from "./messages";
 
 export const nodeKind = v.picklist(["function", "class", "method", "call", "decorator"]);
-export const label = v.pipe(v.string(), v.minLength(1), v.maxLength(240));
+export const label = v.pipe(v.string(), v.minLength(1), v.maxLength(previewLimit));
 export const maxNodes = 2000;
 export const syntaxReason = v.picklist([
   "brackets",
