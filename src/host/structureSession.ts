@@ -153,17 +153,17 @@ export function createStructureSession({
       range = { start: point, end: point };
     }
     if (!range) return false;
-    if (action === "selectNode") {
+    if (action === "selectDeclaration" && !index?.isDeclaration(nodeId)) return false;
+    if (
+      action === "selectDefinition" &&
+      !index?.focus(editor.selection).definitionIds.includes(nodeId)
+    )
+      return false;
+    // JS·TS에서는 한 줄에 여러 함수를 선언할 수 있다.
+    const singleLine = range.start.line === range.end.line;
+    if (action === "selectNode" || (active.languageId !== "python" && singleLine))
       editor.select(range);
-    } else {
-      if (action === "selectDeclaration" && !index?.isDeclaration(nodeId)) return false;
-      if (
-        action === "selectDefinition" &&
-        !index?.focus(editor.selection).definitionIds.includes(nodeId)
-      )
-        return false;
-      editor.selectLine(range.start.line);
-    }
+    else editor.selectLine(range.start.line);
     return true;
   }
 

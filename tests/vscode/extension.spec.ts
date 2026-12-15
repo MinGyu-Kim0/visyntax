@@ -256,7 +256,18 @@ async function checkScript(
   await click(multiline);
   await expect(multiline).toHaveAttribute("aria-current", "location");
   await page.keyboard.insertText("14");
-  await saveEdit(page, fileTab, file, source + 'double(4);\r\nconst label = "한😀"; 10; 20;\r\n14;');
+  const replaced = source + 'double(4);\r\nconst label = "한😀"; 10; 20;\r\n14;';
+  await saveEdit(page, fileTab, file, replaced);
+
+  const target = "twice = (x) => x * 2";
+  const pair = "const plus = (x) => x + 1, " + target + ";";
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("\r\n" + pair + "\r\ntwice(3);");
+  await click(button("호출 twice(3) · 17행"));
+  await click(button(/정의로 이동.*twice.*16행/));
+  await expect(status).toContainText(`Ln 16, Col ${pair.length} (${target.length} selected)`);
+  await expect(button("함수 twice · 16행")).toHaveAttribute("aria-current", "location");
+  await saveEdit(page, fileTab, file, replaced + "\r\n" + pair + "\r\ntwice(3);");
   await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
 }
 
