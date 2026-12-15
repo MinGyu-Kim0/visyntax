@@ -1,19 +1,19 @@
 # Visyntax 테스트 계획
 
-**상태** · [재생과 UI](#재생과-ui)에서는 고정 기록과 실제 예제 기록을 함께 쓴다. [편집기 통합](#편집기-통합)에서는 VS Code에서 직접 실행을 승인하고 선택 범위와 기록을 대조한다. [M6 로컬 검증 결과](#m6-로컬-검증-결과)에 새 프로필에서 확인한 AC1~AC10의 근거를 남겼다.
+**상태** · [재생과 UI](#재생과-ui)에서는 고정 기록과 실제 예제 기록을 함께 쓴다. [편집기 통합](#편집기-통합)에서는 VS Code에서 직접 실행을 승인하고 선택 범위와 기록을 대조한다. [M6 로컬 검증 결과](#m6-로컬-검증-결과)에 AC1~AC10의 근거를, [M7 로컬 검증 결과](#m7-로컬-검증-결과)에 JavaScript와 TypeScript의 AC11·AC12 및 Python 회귀 결과를 남겼다.
 
-## M1부터 M6까지 자동 검사
+## M1부터 M7까지 자동 검사
 
-[README의 실행 순서](../README.md#개발용-확장-실행과-검증)에 따라 의존성을 설치한다. UI·편집기 검사 전에는 `pnpm build`로 두 번들과 `dist/analyze.py`, `dist/record.py`를 갱신한다. 패키지 검사는 `pnpm run package`로 VSIX를 새로 만든 뒤 진행한다.
+[README의 실행 순서](../README.md#개발용-확장-실행과-검증)에 따라 의존성을 설치한다. UI·편집기 검사 전에는 `pnpm build`로 Host·Webview 번들, `dist/analyze.py`, `dist/record.py`, `dist/javascript.cjs`와 분석기 라이선스를 갱신한다. 패키지 검사는 `pnpm run package`로 VSIX를 새로 만든 뒤 진행한다.
 
 | 명령 | 검증 내용 |
 | --- | --- |
 | `pnpm typecheck` | Host, Webview, 공통 메시지, 빌드 스크립트와 테스트의 타입을 검사한다. |
 | `pnpm test:python` | [분석기](../tests/python/test_analyze.py)의 AST 위치·포함 관계, 문법 오류와 UTF-16 변환 및 [기록기](../tests/python/test_record.py)의 호출 순서, 재귀, 예외와 추적 중단을 검사한다. |
-| `pnpm test` | [Vitest](../tests/unit)로 스키마와 CSP, 문서 교체, 중복 요청, 역순 응답, 신뢰 제한, 후보 선택, 단계별 복원과 재생 시계를 검사한다. CPython으로 격리 옵션, 실패, 시간 초과와 취소를 확인한다. |
-| `pnpm test:ui` | [패널](../tests/ui/panel.spec.ts), [재생](../tests/ui/playback.spec.ts), [데코레이터와 클래스](../tests/ui/relations.spec.ts) 검사는 실제 HTML 생성 함수와 빌드한 자산을 사용한다. VS Code 메시지 API를 대체해 요청 횟수, 키보드, 텍스트 표시, 320px, 테마와 동작 줄이기를 검사한다. 브라우저가 번들 자산 두 개만 요청하고 nonce 없는 스크립트를 차단하는지도 확인한다. |
+| `pnpm test` | [Vitest](../tests/unit)로 스키마와 CSP, 문서 교체, 중복 요청, 역순 응답, 신뢰 제한, 후보 선택, 단계별 복원과 재생 시계를 검사한다. CPython과 분석 스레드의 격리 옵션, 실패, 시간 초과와 취소를 확인한다. 고정 예제로 Node.js 호출 위치를 확인한다. |
+| `pnpm test:ui` | [패널](../tests/ui/panel.spec.ts), [재생](../tests/ui/playback.spec.ts), [데코레이터와 클래스](../tests/ui/relations.spec.ts), [구조 전용 언어](../tests/ui/scripts.spec.ts) 검사는 실제 HTML 생성 함수와 빌드한 자산을 사용한다. VS Code 메시지 API를 대체해 요청 횟수, 키보드, 텍스트 표시, 320px, 테마와 동작 줄이기를 검사한다. 브라우저가 번들 자산 두 개만 요청하고 nonce 없는 스크립트를 차단하는지도 확인한다. |
 | `pnpm test:vscode` | [실제 VS Code](../tests/vscode/extension.spec.ts)에서 오른쪽 배치, 명령 반복, Webview 새로 고침, 패널 재열기, 선택, 편집, 문서 전환과 언어 모드 변경을 확인한다. [테스트용 Webview](../tests/vscode/probe.ts)로 다른 스키마 버전과 알 수 없는 노드를 실제 Host에 보내 선택이 바뀌지 않는지 확인한다. |
-| `pnpm test:vsix` | [패키지 검사](../tests/vscode/package.spec.ts)에서 분석기·기록기와 Host·Webview 번들 5개 파일이 비어 있지 않고 빌드 결과와 바이트 단위로 일치하는지 확인한다. Python 파일은 원본과도 비교한다. 새 프로필에 설치해 제한 모드, 실행 취소·승인·중단·재시도, 구조와 기록, 키보드 탐색, 오류 복구를 확인하고 제거한 뒤 설치 목록을 검사한다. |
+| `pnpm test:vsix` | [패키지 검사](../tests/vscode/package.spec.ts)에서 Host, Webview의 JS·CSS, Python 분석기와 기록기, JavaScript·TypeScript 분석기와 라이선스 등 7개 파일이 비어 있지 않고 빌드 결과와 바이트 단위로 일치하는지 확인한다. Python 파일은 원본과도 비교한다. 새 프로필에 설치해 제한 모드, 실행 취소·승인·중단·재시도, 구조와 기록, 키보드 탐색, 오류 복구를 확인하고 제거한 뒤 설치 목록을 검사한다. |
 
 기본 테스트 버전은 VS Code 1.150.0이다. Linux에서 `VSCODE_TEST_VERSION=1.100.0 xvfb-run -a corepack pnpm test:vscode`처럼 버전을 지정하면 지원 하한에서도 검사할 수 있다. 테스트용 문서와 프로필은 임시 폴더에서 만들고 종료 시 지운다.
 
@@ -108,6 +108,39 @@ M5 통합 검사는 개발용 확장과 설치본에 같은 두 예제를 사용
 
 - **AC7** · 두 번 호출하는 변형에서 23·24행의 데코레이터와 25행 선언을 각각 선택한다. 적용 단계의 12·1행, 원본의 두 호출 ID, 양쪽 래퍼가 남은 스택과 17행으로의 두 복귀를 확인한다. 한 줄을 추가하면 강조와 단계 연결이 해제되고, 저장 후에도 실행 횟수는 1회다.
 - **AC8** · 클래스·메서드 선언, 7행의 상위 호출식과 9·10행 생성식을 선택한다. 두 호출에서 각각 6 → 2 → 7행을 강조해야 한다. 7행을 바꿔 저장한 뒤 상속과 재정의가 남고, 다시 승인하면 자식의 진입·종료만 남는지 출력과 함께 대조한다.
+
+## M7 로컬 검증 결과
+
+[이슈 #20](https://github.com/MinGyu-Kim0/visyntax/issues/20)의 검증 환경은 Ubuntu 24.04.5 LTS x64, Node.js 24.23.0, pnpm 10.34.10, CPython 3.12.3이다. [README의 실행 순서](../README.md#개발용-확장-실행과-검증)에 따라 잠금 파일 설치, 타입 검사, Python 34건, Vitest 299건, 빌드, Chromium UI 77건과 로컬 패키징을 통과했다.
+
+| 기준 | 확인 방법과 결과 |
+| --- | --- |
+| AC11 · 구조 | [어댑터 검사](../tests/unit/javascript.test.ts)에서 두 언어 모두 `double` 선언 하나, 두 호출, 화살표 함수와 중첩 호출을 구분했다. 주석·문자열·타입 선언을 호출로 세지 않았다. 가까운 선언과 매개변수에 가려진 이름, 재할당, 클래스와 메서드, 생성 위치, 상속과 재정의 후보를 대조했다. |
+| AC11 · 원본 왕복 | [실제 편집기](../tests/vscode/extension.spec.ts)에서 6행 9자, 7행 13자를 각각 선택하고 1행으로 돌아왔다. CRLF 문서에서 한글과 이모지 뒤의 같은 줄 두 호출을 오른쪽부터 `20`, `10`으로, 여러 줄 호출을 `14`로 바꿔 저장한 결과를 원문과 대조했다. 한 줄에 있는 두 화살표 함수에서 `twice`로 이동하면 해당 선언 20자만 선택됐다. |
+| AC12 · 편집과 복구 | 같은 편집기에서 파일을 저장하기 전 13행 8열의 오류 위치로 이동하고 수정해 구조를 복원했다. [구조 세션 검사](../tests/unit/structureSession.test.ts)로 문서 객체와 버전이 같아도 언어가 바뀌면 이전 선택과 늦은 응답을 거부하는지 확인했다. [스레드 검사](../tests/unit/scriptAnalyzer.test.ts)에서는 작업 취소, 시간 초과, 과대 입력과 잘못된 응답을 구분했다. |
+| AC12 · 실행 경계 | 실제 JS·TS 파일에 실행 시 파일을 남기는 코드를 넣었다. 열기·이동·수정·저장 후에도 파일이 생기지 않았다. 제한 모드에서는 줄만 보였다. [Host](../tests/unit/session.test.ts)는 기록 시작 요청을 거부했다. Python → JavaScript → TypeScript → Python 전환으로 이전 강조가 지워지고, 재승인한 뒤에만 두 번째 기록과 재생이 가능했다. |
+| AC10 회귀 | [구조 전용 화면](../tests/ui/scripts.spec.ts)에서 두 언어 모두 320 CSS 픽셀, 밝은·어두운·고대비 테마와 동작 줄이기를 조합했다. Tab·방향키·Enter로 두 호출과 정의에 접근하고 현재 선택, 초점 표시와 가로 넘침을 검사했다. |
+
+[개발용 확장](../tests/vscode/extension.spec.ts)은 VS Code 1.100.0과 1.150.0에서 각각 16건을 통과했다. `corepack pnpm run package`로 만든 같은 VSIX에서 버전별로 [패키지 대조](../tests/vscode/package.spec.ts) 1건과 설치본 10건을 통과했다. 각 버전의 검사를 순서대로 실행하려면 다음 명령을 쓴다.
+
+```sh
+for version in 1.100.0 1.150.0
+do
+  VSCODE_TEST_VERSION="$version" xvfb-run -a corepack pnpm test:vscode
+  VSCODE_TEST_VERSION="$version" xvfb-run -a corepack pnpm test:vsix
+done
+```
+
+### 확인한 제한
+
+- VS Code 1.100.0 설치본의 기존 Python 검사에서 패널과 편집기의 선택은 일치했지만 VS Code 상태 표시줄의 선택 정보를 읽지 못한 경우가 있었다. 두 버전을 함께 실행할 때 오류 위치 이동 후 한 번 발생했다. 같은 VSIX 단독 검사 11건은 통과했고, 해당 경로를 세 번 더 반복했을 때 정의 이동 후 한 번 발생했다. 이어서 M6의 `dev` 기준과 M7에서 같은 경로를 각각 다섯 번씩 단독 실행해 모두 통과했다. [이슈 #18의 관찰](https://github.com/MinGyu-Kim0/visyntax/issues/18#issuecomment-7724808030)과 유사하며 원인은 확정하지 않았다.
+- Linux 데스크톱에서 확인한 결과다. 다른 운영체제, 원격 작업 영역과 새 언어의 실행 기록은 이 검사의 대상에서 제외했다.
+
+### Node.js 호출과 원본 위치 대조
+
+`corepack pnpm exec vitest run tests/unit/scriptFlow.test.ts`는 [고정 예제](../tests/examples.ts)에 함수 진입과 반환을 남기는 코드를 넣는다. JavaScript는 그대로, TypeScript는 esbuild로 변환하고 인라인 소스 맵을 붙여 임시 폴더에서 `node --enable-source-maps`로 실행한다. [검사 코드](../tests/unit/scriptFlow.test.ts)가 호출 스택의 행과 열을 0부터 세는 좌표로 바꾸고, 해당 위치에서 선택한 구문과 정의를 확인한다.
+
+두 호출에서 `6`과 `8`이 반환되고 합계는 `14`였다. 소스 맵을 끈 대조 실험에서는 TypeScript 호출이 변환된 `.cjs` 경로를 가리켜 검사가 실패했다. 소스 맵을 켜면 두 위치가 각각 원본 `.ts`의 행·열과 일치했다. 관측한 순서를 공통 이벤트로 바꾸고 `TraceOrder`와 `createTimeline`으로 호출 #3과 #4가 각각 `total` 안에서 자신을 호출한 행으로 복귀하는지 확인했다. 이 실험은 동기식 고정 예제만 다룬다. 확장에 JavaScript·TypeScript 실행기나 사용자 프로그램의 호출 수집 기능을 포함하지 않는다.
 
 ## M6 로컬 검증 결과
 
