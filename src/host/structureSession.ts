@@ -1,8 +1,7 @@
 import { schemaVersion, type SelectionAction } from "../shared/messages";
 import type { Structure, StructureMessage } from "../shared/structure";
-import type { SourceRange } from "./analysis";
+import type { AnalysisResult, Analyzer, SourceRange } from "./analysis";
 import { createNodeIndex, type EditorSelection } from "./nodeIndex";
-import type { AnalysisResult, Analyzer } from "./python";
 
 export interface SourceEditor {
   document: { readonly version: number; getText(): string };

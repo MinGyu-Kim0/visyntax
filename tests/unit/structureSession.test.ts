@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { resolve } from "node:path";
 import { createSession } from "../../src/host/session";
 import { createStructureSession, type SourceEditor } from "../../src/host/structureSession";
-import type { AnalysisResult, Analyzer } from "../../src/host/python";
+import type { AnalysisResult, Analyzer } from "../../src/host/analysis";
 import type { StructureMessage } from "../../src/shared/structure";
 
 const start = { line: 0, character: 0 };

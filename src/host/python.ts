@@ -1,17 +1,7 @@
 import { execFile } from "node:child_process";
 import { dirname } from "node:path";
 import { schemaVersion } from "../shared/messages";
-import { readAnalysis, type Analysis } from "./analysis";
-
-export const maxSourceBytes = 1024 * 1024;
-
-export type AnalysisResult =
-  Analysis | { status: "noInterpreter" | "timeout" | "failed" | "cancelled" };
-export type Analyzer = (request: {
-  source: string;
-  requestId: number;
-  signal: AbortSignal;
-}) => Promise<AnalysisResult>;
+import { maxSourceBytes, readAnalysis, type AnalysisResult, type Analyzer } from "./analysis";
 
 interface PythonOptions {
   executable: string;

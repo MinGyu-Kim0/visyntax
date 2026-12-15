@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { constants, type BigIntStats } from "node:fs";
 import { open, stat, type FileHandle } from "node:fs/promises";
-import { maxSourceBytes } from "./python";
+import { maxSourceBytes } from "./analysis";
 
 const bom = Buffer.from([0xef, 0xbb, 0xbf]);
 
