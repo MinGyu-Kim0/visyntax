@@ -1,7 +1,7 @@
 import type { TextEditor } from "vscode";
 import { expect, it, vi } from "vitest";
-import { lineTarget } from "../../src/host/editor";
-import { previewLimit } from "../../src/shared/messages";
+import { createPlaybackEditor, lineTarget } from "../../src/host/editor";
+import { previewLimit, readStepPreview } from "../../src/shared/messages";
 
 function editorWith(text: string) {
   const range = { start: { line: 4, character: 0 }, end: { line: 4, character: text.length } };
@@ -10,6 +10,7 @@ function editorWith(text: string) {
     fileName: "/folder/example.py",
     languageId: "python",
     isClosed: false,
+    lineCount: 5,
     version: 1,
     validatePosition: (position: unknown) => position,
     lineAt: () => ({ text, range }),
@@ -52,4 +53,43 @@ it("clears the target for unsupported or missing editors", () => {
   document.uri.scheme = "file";
   document.languageId = "plaintext";
   expect(lineTarget(editor, vi.fn())).toBeUndefined();
+});
+
+const show = { type: "showStep", runId: 7, seq: 12, requestId: 45, schemaVersion: 1 } as const;
+
+it("marks without selecting and only sends a bounded preview of the marked line", () => {
+  const prefix = "a".repeat(previewLimit - 2);
+  const { editor, document } = editorWith(prefix + "😀more");
+  const mark = vi.fn();
+  const select = vi.fn();
+  const send = vi.fn();
+  const view = createPlaybackEditor({ current: () => editor, send, mark, select });
+  view.show(show, 4);
+  expect(mark).toHaveBeenCalledExactlyOnceWith(editor, document.lineAt().range);
+  expect(select).not.toHaveBeenCalled();
+  const preview = { ...show, type: "stepPreview", line: 4, preview: prefix + "…" };
+  expect(readStepPreview(send.mock.calls[0]![0])).toEqual(preview);
+  view.select(4);
+  expect(select).toHaveBeenCalledExactlyOnceWith(editor, document.lineAt().range);
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it("clears the previous editor even after a switch and rejects a missing or invalid line", () => {
+  const { editor } = editorWith("print(14)");
+  const current = vi.fn<() => TextEditor | undefined>(() => editor);
+  const mark = vi.fn();
+  const select = vi.fn();
+  const send = vi.fn();
+  const view = createPlaybackEditor({ current, mark, select, send });
+  view.show(show, 4);
+  current.mockReturnValue(undefined);
+  view.clear();
+  view.select(4);
+  expect(mark).toHaveBeenLastCalledWith(editor, undefined);
+  view.show(show, 4);
+  current.mockReturnValue(editor);
+  view.show(show, 5);
+  view.select(5);
+  expect(send).toHaveBeenCalledOnce();
+  expect(select).not.toHaveBeenCalled();
 });

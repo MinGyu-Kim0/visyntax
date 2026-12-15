@@ -12,7 +12,7 @@ import {
 import type { Recorder } from "./pythonRecorder";
 
 interface Options extends ApprovalOptions {
-  playback?: {
+  playback: {
     show(request: StepRequest, line: number): void;
     select(line: number): void;
     clear(): void;
@@ -48,7 +48,7 @@ export function createRecordingSession(options: Options) {
   }
 
   function clearMark() {
-    if (highlighted) options.playback?.clear();
+    if (highlighted) options.playback.clear();
     highlighted = undefined;
   }
 
@@ -58,7 +58,7 @@ export function createRecordingSession(options: Options) {
   }
 
   async function step(request: StepRequest) {
-    if (!options.playback || disposed) return;
+    if (disposed) return;
     refresh();
     if (active || !record || record.stale || request.runId !== record.runId) return;
     steps ??= createTimeline(record.events).steps;

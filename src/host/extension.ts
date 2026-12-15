@@ -1,10 +1,10 @@
 import { dirname, isAbsolute, join } from "node:path";
 import * as vscode from "vscode";
-import type { LocationMessage } from "../shared/messages";
+import type { LocationMessage, StepPreview } from "../shared/messages";
 import type { StructureMessage } from "../shared/structure";
 import type { RecordingMessage, RunResult } from "../shared/recording";
 import { confirmationText, type RunDetails } from "./approval";
-import { isLocalPython, lineTarget } from "./editor";
+import { createPlaybackEditor, isLocalPython, lineTarget } from "./editor";
 import { pythonAnalyzer } from "./python";
 import { pythonRecorder } from "./pythonRecorder";
 import { createRecordingSession } from "./recordingSession";
@@ -115,7 +115,7 @@ function connectEditor(
   editor: vscode.TextEditor | undefined,
   dist: string,
 ) {
-  function send(message: LocationMessage | StructureMessage | RecordingMessage) {
+  function send(message: LocationMessage | StructureMessage | RecordingMessage | StepPreview) {
     void webview.postMessage(message);
   }
   const structure = createStructureSession({
@@ -132,7 +132,24 @@ function connectEditor(
     },
   });
   const record = pythonRecorder(join(dist, "record.py"));
+  const stepMark = vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    backgroundColor: new vscode.ThemeColor("editor.stackFrameHighlightBackground"),
+    borderColor: new vscode.ThemeColor("focusBorder"),
+    borderStyle: "solid",
+    borderWidth: "0 0 0 3px",
+  });
   const recording = createRecordingSession({
+    playback: createPlaybackEditor({
+      current: () => editor,
+      send,
+      select: selectRange,
+      mark(target, range) {
+        if (!vscode.window.visibleTextEditors.includes(target)) return;
+        target.setDecorations(stepMark, range ? [range] : []);
+        if (range) target.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+      },
+    }),
     current() {
       if (
         !editor ||
@@ -158,9 +175,16 @@ function connectEditor(
     },
     send,
   });
-  const session = createSession(() => lineTarget(editor, selectRange), send, structure, recording);
+  const session = createSession(
+    () => lineTarget(editor, selectRange),
+    send,
+    structure,
+    recording,
+    recording.step,
+  );
   return vscode.Disposable.from(
     recording,
+    stepMark,
     structure,
     vscode.workspace.onDidGrantWorkspaceTrust(() => session.refresh()),
     vscode.workspace.onDidChangeConfiguration((event) => {
