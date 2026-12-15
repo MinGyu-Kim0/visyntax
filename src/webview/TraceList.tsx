@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { moveListFocus } from "./moveListFocus";
 import { PageButtons } from "./PageButtons";
 import type { Playback } from "./usePlayback";
@@ -19,25 +19,26 @@ export function TraceList({ events, playback }: TraceListProps) {
   const { calls, seq, player, sliderRef } = playback;
   // 메시지 검증에서 호출 ID가 1부터 진입 순서대로 부여됐는지 확인했다.
   const items = all ? events : calls;
+  const position = all ? seq : (playback.step.frame?.call.callId ?? 0);
+  const currentIndex = position - 1;
+  // 수동으로 넘긴 묶음은 다음 단계 이동이나 목록 전환까지 유지한다.
+  useLayoutEffect(() => {
+    setStart(Math.floor(Math.max(0, currentIndex) / pageSize) * pageSize);
+  }, [currentIndex, seq, all]);
   const page = items.slice(start, start + pageSize);
   const title = all ? "관측한 단계" : "관측한 호출";
-  const focusIndex = Math.max(
-    0,
-    page.findIndex((item) => item.seq === seq),
-  );
+  const currentInPage = currentIndex - start;
+  const focusIndex = currentInPage >= 0 && currentInPage < page.length ? currentInPage : 0;
 
   return (
-    <section className="trace">
+    <section className="trace" onFocus={player.pause}>
       <header>
         <h3>{title}</h3>
         <label>
           <input
             type="checkbox"
             checked={all}
-            onChange={(event) => {
-              setStart(0);
-              setAll(event.currentTarget.checked);
-            }}
+            onChange={(event) => setAll(event.currentTarget.checked)}
           />
           모든 단계
         </label>
@@ -48,7 +49,7 @@ export function TraceList({ events, playback }: TraceListProps) {
           <li key={event.seq}>
             <button
               className="trace-step"
-              aria-current={event.seq === seq ? "step" : undefined}
+              aria-current={event.seq === seq ? "step" : index === currentInPage || undefined}
               tabIndex={index === focusIndex ? 0 : -1}
               onKeyDown={(e) => moveListFocus(list.current, e, index)}
               onClick={() => {

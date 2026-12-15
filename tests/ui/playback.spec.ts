@@ -218,6 +218,10 @@ test("playback seeks from a specific observed call or return without executing a
   await expect(slider).toHaveValue("9");
   await expect(player).toContainText("현재 6행");
   await expect(player.getByRole("listitem").first()).toContainText("#2");
+  await page.getByRole("checkbox", { name: "모든 단계" }).uncheck();
+  await expect(calls.nth(1)).toHaveAttribute("aria-current", "true");
+  await expect(calls.nth(1)).toHaveAttribute("tabindex", "0");
+  await expect(calls.nth(3)).not.toHaveAttribute("aria-current");
   await expectNoExecution(page);
 });
 
@@ -435,5 +439,64 @@ test("playback bounds the visible stack while keeping current and root frames at
   await expand.click();
   await expect(middle).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await expectNoExecution(page);
+});
+
+test("playback follows the chosen step across pages without interrupting keyboard browsing", async ({
+  page,
+}) => {
+  const events = [
+    observed[0]!,
+    ...Array.from({ length: 60 }, (_, index) => [
+      { kind: "line", seq: index * 2 + 2, callId: index + 1, line: 0 },
+      {
+        kind: "call",
+        frame: "function",
+        seq: index * 2 + 3,
+        name: "nested",
+        callId: index + 2,
+        parentCallId: index + 1,
+        line: 1,
+      },
+    ]).flat(),
+  ];
+  const player = await openRecording(page, {
+    ...recorded,
+    events,
+    outcome: { status: "eventLimit" },
+  });
+  const slider = player.getByRole("slider");
+  const all = page.getByRole("checkbox", { name: "모든 단계" });
+  const selected = page.locator(".trace-step[aria-current=step]");
+  await freezeTime(page);
+  await slider.press("End");
+  await expect(selected).toContainText(/#61.*121단계/);
+  await all.check();
+  await expect(selected).toContainText("121단계");
+  await page.getByRole("button", { name: "이전 50개" }).click();
+  const rows = page.getByRole("list", { name: "관측한 단계" }).getByRole("button");
+  await expect(rows.first()).toContainText("51단계");
+  await expect(slider).toHaveValue("121");
+  await rows.last().click();
+  await expect(slider).toHaveValue("100");
+  await player.getByRole("button", { name: "재생", exact: true }).click();
+  await page.clock.runFor(1000);
+  await expect(selected).toContainText("101단계");
+  await expect(rows.first()).toHaveAttribute("aria-current", "step");
+  await rows.first().focus();
+  await page.keyboard.press("ArrowDown");
+  await page.clock.runFor(3000);
+  await expect(rows.nth(1)).toBeFocused();
+  await expect(slider).toHaveValue("101");
+  await page.keyboard.press("Enter");
+  await expect(slider).toHaveValue("102");
+  await all.uncheck();
+  await expect(
+    page.getByRole("list", { name: "관측한 호출" }).getByRole("button").first(),
+  ).toContainText("#51");
+  await slider.press("Home");
+  await expect(
+    page.getByRole("list", { name: "관측한 호출" }).getByRole("button").first(),
+  ).toContainText(/#1.*파일 최상위/);
   await expectNoExecution(page);
 });
