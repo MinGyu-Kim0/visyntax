@@ -20,7 +20,9 @@ async function seek(page: Page, seq: number) {
 
 async function expectNoExecution(page: Page) {
   const sent: { type: string }[] = await requests(page);
-  expect(sent.filter(({ type }) => type === "startRecording" || type === "stopRecording")).toEqual([]);
+  expect(sent.filter(({ type }) => type === "startRecording" || type === "stopRecording")).toEqual(
+    [],
+  );
   await expect(page.getByRole("region", { name: "표준 출력" }).locator("pre")).toHaveText("14\n");
 }
 
@@ -34,10 +36,15 @@ test("playback restores the frame, caller line and depth in either direction", a
   const stack = player.getByRole("list", { name: "호출 스택" }).getByRole("listitem");
   await expect(stack).toHaveCount(0);
   await expect(previous).toBeDisabled();
-  for (const [call, seq, line] of [[3, 5, 5], [4, 8, 6]] as const) {
+  for (const [call, seq, line] of [
+    [3, 5, 5],
+    [4, 8, 6],
+  ] as const) {
     await seek(page, seq);
     await expect(stack).toHaveCount(3);
-    await expect(stack.nth(0)).toContainText(new RegExp("현재.*#" + call + ".*double.*" + line + "행"));
+    await expect(stack.nth(0)).toContainText(
+      new RegExp("현재.*#" + call + ".*double.*" + line + "행"),
+    );
     await expect(stack.nth(1)).toContainText(/대기.*#2.*total/);
     await expect(stack.nth(2)).toContainText(/#1.*파일 최상위/);
     await expect(player).toContainText("깊이 3");
@@ -66,7 +73,9 @@ test("playback restores the frame, caller line and depth in either direction", a
   await expectNoExecution(page);
 });
 
-test("playback keeps open frames at a partial end and hides controls without events", async ({ page }) => {
+test("playback keeps open frames at a partial end and hides controls without events", async ({
+  page,
+}) => {
   const partial = { ...recorded, outcome: { status: "timeout" }, events: observed.slice(0, 5) };
   const player = await openRecording(page, partial);
   await seek(page, 5);
@@ -76,5 +85,67 @@ test("playback keeps open frames at a partial end and hides controls without eve
   await expect(page.getByText(/10초/)).toBeVisible();
   await send(page, { ...idle, requestId: 2, record: { ...partial, runId: 3, events: [] } });
   await expect(player).toHaveCount(0);
+  await expectNoExecution(page);
+});
+
+async function freezeTime(page: Page) {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+}
+
+test("playback changes cadence without skipping, pauses, stops and finishes once", async ({
+  page,
+}) => {
+  const player = await openRecording(page);
+  const play = player.getByRole("button", { name: "재생", exact: true });
+  const pause = player.getByRole("button", { name: "일시정지" });
+  const stop = player.getByRole("button", { name: "정지", exact: true });
+  const speed = player.getByRole("combobox", { name: "배속" });
+  const slider = player.getByRole("slider");
+  await expect(play).toBeEnabled();
+  await expect(speed).toHaveValue("1");
+  await freezeTime(page);
+  await play.click();
+  await page.clock.runFor(999);
+  await expect(slider).toHaveValue("0");
+  await page.clock.runFor(1);
+  await expect(slider).toHaveValue("1");
+  await speed.selectOption({ label: "0.5×" });
+  await page.clock.runFor(1999);
+  await expect(slider).toHaveValue("1");
+  await page.clock.runFor(1);
+  await expect(slider).toHaveValue("2");
+  await speed.selectOption({ label: "2×" });
+  for (let seq = 3; seq <= 6; seq++) {
+    await page.clock.runFor(500);
+    await expect(slider).toHaveValue(String(seq));
+  }
+  await pause.click();
+  await page.clock.runFor(4000);
+  await expect(slider).toHaveValue("6");
+  const restored = await player.innerText();
+  await play.click();
+  await player.getByRole("button", { name: "이전", exact: true }).click();
+  await page.clock.runFor(2000);
+  await expect(slider).toHaveValue("5");
+  await seek(page, 6);
+  expect(await player.innerText()).toBe(restored);
+  await play.click();
+  await seek(page, 9);
+  await page.clock.runFor(2000);
+  await expect(slider).toHaveValue("9");
+  await play.click();
+  await page.clock.runFor(1500);
+  await expect(slider).toHaveValue("12");
+  await expect(play).toBeDisabled();
+  await expect(pause).toHaveCount(0);
+  await stop.click();
+  await expect(slider).toHaveValue("0");
+  await expect(play).toBeEnabled();
+  await play.click();
+  await page.clock.runFor(500);
+  await stop.click();
+  await page.clock.runFor(2500);
+  await expect(slider).toHaveValue("0");
   await expectNoExecution(page);
 });
