@@ -136,9 +136,12 @@ def run(request, send, close):
         recorder = Recorder(program, send)
         sys.settrace(recorder.trace)
         exec(program, module.__dict__)
+    except SystemExit as error:
+        code = error.code
+        if code is not None and (not isinstance(code, int) or code != 0):
+            failure = exception_info(error, error.__traceback__.tb_next, name)
+        raise
     except BaseException as error:
-        if isinstance(error, SystemExit) and error.code in (0, None):
-            return
         failure = report_exception(error, request)
         raise SystemExit(1)
     finally:

@@ -154,8 +154,16 @@ print('continued')
         self.record("import sys\nsys.exit(0)\nprint('never')")
         self.assertEqual(self.end, {"status": "complete"})
         self.assertEqual(self.stdout, "")
-        self.record("raise SystemExit(3)", code=1)
+        self.record("raise SystemExit(3)", code=3)
         self.assertEqual(self.end, {"status": "exception", "name": "SystemExit", "line": 0})
+        self.assertEqual(self.stderr, "")
+        self.record("""import sys
+sys.excepthook = lambda *_: print("unexpected")
+sys.exit("설정이 없습니다")
+""", code=1)
+        self.assertEqual(self.end, {"status": "exception", "name": "SystemExit", "line": 2})
+        self.assertEqual(self.stderr, "설정이 없습니다\n")
+        self.assertEqual(self.stdout, "")
 
     def test_exit_callbacks_are_recorded_in_order_without_a_returned_parent(self):
         self.record("""import atexit
