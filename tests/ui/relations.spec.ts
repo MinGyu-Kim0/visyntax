@@ -532,3 +532,55 @@ test("does not label a generator that produced a value as uncalled", async ({ pa
     /tag 종료/,
   ]);
 });
+
+test("distinguishes decorated overrides by class and line in both tabs", async ({ page }) => {
+  const source =
+    "def tag(fn): return fn\nclass Parent:\n    @tag\n    def read(self): return 3\nclass Child(Parent):\n    @tag\n    def read(self): return super().read()\nprint(Child().read())\n";
+  const run = await showExample(page, source);
+  expect(run.stdout).toBe("3\n");
+  const parent = page.getByRole("group", { name: "Parent.read · 4행" });
+  const child = page.getByRole("group", { name: "Child.read · 7행" });
+  await expect(child.getByRole("button", { name: "원본 Child.read · 7행" })).toContainText("1회");
+  await expect(parent.getByRole("button", { name: "원본 Parent.read · 4행" })).toContainText("1회");
+  const enter = child.getByRole("button", { name: /원본 Child.read 진입/ });
+  await enter.focus();
+  await page.keyboard.press("Enter");
+  await expect(enter).toHaveAttribute("aria-current", "step");
+  await expect(child).toContainText("Child.read");
+  const childStep = page
+    .getByRole("list", { name: "메서드 호출 순서" })
+    .getByRole("button")
+    .first();
+  await expect(childStep).toHaveAttribute("aria-current", "step");
+  await parent.getByRole("button", { name: /원본 Parent.read 진입/ }).click();
+  const stack = page.getByRole("list", { name: "호출 스택" }).locator("code");
+  await expect(stack).toHaveText(["Parent.read", "Child.read", "파일 최상위"]);
+  await expect(parent.getByRole("list", { name: "정의할 때" }).getByRole("button")).toHaveCount(1);
+});
+
+test("wraps long names without hiding later decorators or losing the original", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  const name = "함수".repeat(58);
+  await showExample(
+    page,
+    "def identity(fn): return fn\n" +
+      "@identity\n".repeat(6) +
+      "def " +
+      name +
+      "(): return 1\n" +
+      name +
+      "()\n",
+  );
+  const group = page.getByRole("group", { name: name + " · 8행" });
+  await expect(group.getByRole("button", { name: /^@identity/ })).toHaveCount(6);
+  await expect(group.getByRole("button", { name: "원본 " + name + " · 8행" })).toContainText("1회");
+  await group.getByRole("button", { name: "@identity · 7행" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(group.getByRole("button", { name: "원본 " + name + " · 8행" })).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await group.getByRole("button", { name: /진입/ }).click();
+  await expect(group.getByRole("button", { name: /진입/ })).toHaveAttribute("aria-current", "step");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

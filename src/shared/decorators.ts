@@ -10,6 +10,7 @@ interface Application {
 
 export interface DecoratorFlow {
   target: StructureNode;
+  name: string;
   untracked: "suspendable" | "truncated" | undefined;
   layers: StructureNode[];
   applications: Application[];
@@ -33,6 +34,7 @@ function findSites(index: DefinitionIndex) {
         : undefined;
     const flow: DecoratorFlow = {
       target,
+      name: index.nameOf(target),
       untracked,
       layers,
       applications: [],

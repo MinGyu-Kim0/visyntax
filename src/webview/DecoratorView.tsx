@@ -45,12 +45,12 @@ function Nest({
         <SourceLink
           node={target}
           links={links}
-          title={"원본 " + target.label}
+          title={"원본 " + flow.name}
           description={count !== undefined ? "원본 진입 " + count + "회" : undefined}
         >
           <span>원본</span>{" "}
           <code>
-            <bdi>{target.label}</bdi>
+            <bdi>{flow.name}</bdi>
           </code>
           {count !== undefined && <strong> · {count}회</strong>}
         </SourceLink>
@@ -71,7 +71,7 @@ function Nest({
 function Flow({ flow, ...controls }: FlowControls & { flow: DecoratorFlow }) {
   function describe({ call, kind }: FlowStep) {
     const layer = flow.wrapperLayers.get(call.callId)?.decorator?.name;
-    const subject = layer ?? "원본 " + call.name;
+    const subject = layer ?? "원본 " + flow.name;
     if (kind === "call") return subject + " 진입" + (layer ? " · " + call.name : "");
     const parent = call.parentCallId && flow.wrapperLayers.get(call.parentCallId)?.decorator?.name;
     return subject + " 종료" + (parent ? " · " + parent + " 복귀" : "");
@@ -89,6 +89,13 @@ function Flow({ flow, ...controls }: FlowControls & { flow: DecoratorFlow }) {
   );
 }
 
+function limitation(flow: DecoratorFlow) {
+  if (flow.untracked === "suspendable")
+    return "원본 진입 횟수 확인 불가 · 제너레이터와 비동기 함수 본문은 추적하지 않습니다.";
+  if (flow.untracked === "truncated") return "원본 진입 횟수 확인 불가 · 함수 이름이 너무 깁니다.";
+  return "래퍼 연결 확인 불가 · 실행 기록에서 관측한 함수 이름을 확인하세요.";
+}
+
 export function DecoratorView({ flows, links, status, ...controls }: Props) {
   if (!flows.length) return null;
   const title = links ? "데코레이터" : "데코레이터 흐름";
@@ -100,27 +107,26 @@ export function DecoratorView({ flows, links, status, ...controls }: Props) {
         <span>{status}</span>
       </header>
       {flows.map((flow) => {
+        const place = " · " + (flow.target.line + 1) + "행";
         const count =
           flow.originalCount > 0 || (complete && !flow.uncertain) ? flow.originalCount : undefined;
         return (
-          <div className="decorated" key={flow.target.nodeId}>
+          <div
+            className="decorated"
+            key={flow.target.nodeId}
+            role="group"
+            aria-label={flow.name + place}
+          >
             {links ? (
               <Nest flow={flow} links={links} count={count} />
             ) : (
               <strong>
-                <bdi>{flow.target.label}</bdi>
+                <bdi>{flow.name}</bdi>
                 {count !== undefined && " · 원본 진입 " + count + "회"}
+                {place}
               </strong>
             )}
-            {flow.untracked === "suspendable" ? (
-              <p>원본 진입 횟수 확인 불가 · 제너레이터와 비동기 함수 본문은 추적하지 않습니다.</p>
-            ) : flow.untracked === "truncated" ? (
-              <p>원본 진입 횟수 확인 불가 · 함수 이름이 너무 깁니다.</p>
-            ) : (
-              flow.uncertain && (
-                <p>래퍼 연결 확인 불가 · 실행 기록에서 관측한 함수 이름을 확인하세요.</p>
-              )
-            )}
+            {flow.uncertain && <p>{limitation(flow)}</p>}
             <Flow flow={flow} {...controls} />
           </div>
         );
