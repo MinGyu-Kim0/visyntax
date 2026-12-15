@@ -431,3 +431,37 @@ test("keeps the selected relation in view when the editor echoes its location", 
   await expect(last).toHaveAttribute("aria-current", "location");
   await expect(last).toBeInViewport();
 });
+
+test("pages long call paths by occurrence and follows the active step across boundaries", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  const source = decoratorExample.replace(
+    "value = fn(n)",
+    "value = " + Array(13).fill("fn(n)").join(" + "),
+  );
+  const run = await showExample(page, source);
+  const flow = page.getByRole("list", { name: "호출할 때" });
+  const rows = flow.getByRole("button");
+  await expect(rows).toHaveCount(10);
+  await page.getByRole("button", { name: "다음 10개" }).click();
+  await expect(flow).toHaveAttribute("start", "11");
+  await rows.first().focus();
+  await page.keyboard.press("End");
+  await expect(rows.last()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("slider")).toBeFocused();
+  await expect(flow).toHaveAttribute("start", "11");
+  await expect(rows.last()).toHaveAttribute("aria-current", "step");
+  const ids = run.events.filter((e) => e.kind === "call" && e.name === "double");
+  await expect(rows.last()).toContainText("#" + ids[8]!.callId + " ");
+  await page.getByRole("slider").fill(String(ids[9]!.seq));
+  await expect(flow).toHaveAttribute("start", "21");
+  await expect(rows.first()).toHaveAttribute("aria-current", "step");
+  await expect(rows.first()).toContainText("#" + ids[9]!.callId + " ");
+  await page.getByRole("button", { name: "이전 10개" }).click();
+  await expect(flow).toHaveAttribute("start", "11");
+  await expect(rows.first()).toHaveAttribute("tabindex", "0");
+  await send(page, { ...idle, requestId: 2, record: { ...run, runId: 2 } });
+  await expect(flow).toHaveAttribute("start", "1");
+});
