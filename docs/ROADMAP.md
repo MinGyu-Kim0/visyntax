@@ -1,6 +1,6 @@
 # Visyntax 로드맵
 
-M1과 M2를 `dev`에 병합했다. **M3 실행 기록 수집**은 로컬에서 검증했고 M4~M6은 후속 단계다. [제품 요구사항의 수용 기준](PRD.md#수용-기준) AC1~AC10으로 Python MVP를 검증한다. 단계 완료 시 검증한 환경, 결과와 남은 제한을 기록하고 [README](../README.md)의 구현 현황을 갱신한다.
+M1부터 M3까지 `dev`에 병합했다. **M4 기록 재생**은 로컬에서 검증했고 다음 단계는 M4에 의존하는 M5다. [제품 요구사항의 수용 기준](PRD.md#수용-기준) AC1~AC10으로 Python MVP를 검증한다. 단계 완료 시 검증한 환경, 결과와 남은 제한을 기록하고 [README](../README.md)의 구현 현황을 갱신한다.
 
 ## 의존 관계
 
@@ -21,7 +21,7 @@ M1과 M2를 `dev`에 병합했다. **M3 실행 기록 수집**은 로컬에서 �
 
 ### M1 · 확장 뼈대와 메시지
 
-[이슈 #6](https://github.com/MinGyu-Kim0/visyntax/issues/6)에서 현재 줄 표시와 선택을 구현하고 [PR #7](https://github.com/MinGyu-Kim0/visyntax/pull/7)로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10에서 [자동 검사](TESTING.md#m1부터-m3까지-자동-검사)를 실행했다. VS Code 1.100.0과 1.150.0에서 패널 재열기, 한 번의 선택에 한 번의 위치 갱신, 새 프로필의 로컬 VSIX 설치와 제거를 확인했다.
+[이슈 #6](https://github.com/MinGyu-Kim0/visyntax/issues/6)에서 현재 줄 표시와 선택을 구현하고 [PR #7](https://github.com/MinGyu-Kim0/visyntax/pull/7)로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10에서 [자동 검사](TESTING.md#m1부터-m4까지-자동-검사)를 실행했다. VS Code 1.100.0과 1.150.0에서 패널 재열기, 한 번의 선택에 한 번의 위치 갱신, 새 프로필의 로컬 VSIX 설치와 제거를 확인했다.
 
 - pnpm으로 의존성을 고정하고 TypeScript 검사, Vitest 테스트, esbuild의 Extension Host 번들, Vite의 React Webview 빌드를 빈 작업 환경에서 재현한다. 실제 사용한 명령을 README에 남긴다.
 - 개발용 VS Code에서 `Visyntax: Open Visualization`으로 오른쪽 패널을 열고 닫았다가 다시 열어도 한 번의 선택에 한 번만 응답한다.
@@ -40,13 +40,15 @@ M1과 M2를 `dev`에 병합했다. **M3 실행 기록 수집**은 로컬에서 �
 
 ### M3 · 실행 기록 수집
 
-[이슈 #12](https://github.com/MinGyu-Kim0/visyntax/issues/12)에서 Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10, CPython 3.12.3으로 [자동 검사](TESTING.md#m1부터-m3까지-자동-검사)를 통과했다. VS Code 1.100.0과 1.150.0에서 개발용 확장과 설치한 VSIX로 실행 취소·승인·중단·재시도를 확인했다. Linux에서 같은 그룹의 하위 프로세스까지 중단을 검사했다. [실행 경계](ARCHITECTURE.md#실행-경계와-실패-처리) 밖의 자식 프로세스, 다른 운영체제와 화면 읽기 도구는 후속 확인이 필요하다.
+[이슈 #12](https://github.com/MinGyu-Kim0/visyntax/issues/12)의 실행 기록 수집을 [PR #13](https://github.com/MinGyu-Kim0/visyntax/pull/13)으로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10, CPython 3.12.3으로 [자동 검사](TESTING.md#m1부터-m4까지-자동-검사)를 통과했다. VS Code 1.100.0과 1.150.0에서 개발용 확장과 설치한 VSIX로 실행 취소·승인·중단·재시도를 확인했다. Linux에서 같은 그룹의 하위 프로세스까지 중단을 검사했다. [실행 경계](ARCHITECTURE.md#실행-경계와-실패-처리) 밖의 자식 프로세스와 다른 운영체제는 후속 확인이 필요하다.
 
 - [실행 기록 테스트](TESTING.md#실행-기록)에서 저장 전 변경, 신뢰 제한, 확인 취소, 확인 직후 파일 변경을 각각 재현한다. Host가 네 경우 모두 실행을 막고 정상 확인 한 번에만 CPython이 예제 출력 `14`를 한 번 남긴다. **AC3**
 - 반복 호출과 재귀에서 호출 ID가 중복되지 않고 부모가 맞는지 검사한다. 표준 출력에 이벤트처럼 보이는 JSON을 써도 해당 문자열이 추적 이벤트로 추가되지 않는다. 오류 출력은 별도로 읽는다. **AC4의 데이터 검증**
 - 처리한 예외 이후에는 정상적으로 기록이 이어져야 한다. [실행 제한](ARCHITECTURE.md#실행-경계와-실패-처리) 직전과 도달 시점을 단위 테스트한다. 실제 CPython에서 처리되지 않은 예외, 무한 반복, 과다 출력과 직접 중단을 재현한다. 부분 기록의 마지막 단계와 사유가 맞고 자원 정리 후 다음 실행이 정상 동작한다. **AC9**
 
 ### M4 · 기록 재생
+
+[이슈 #14](https://github.com/MinGyu-Kim0/visyntax/issues/14)에서 M3와 같은 환경으로 [자동 검사](TESTING.md#m1부터-m4까지-자동-검사)를 실행했다. 두 VS Code 버전의 개발용 확장과 설치한 VSIX에서 [반복 호출과 복귀](../README.md#두-호출을-앞뒤로-재생하기), 실제 줄 강조, 한 줄 삽입·저장 후 재승인과 파일 전환을 확인했다. Linux의 Chromium에서 GNOME Orca가 단계·함수·깊이와 오래된 기록 안내를 전달하는지 음성 출력 로그와 가상 오디오 신호로 확인했다. 실제 발음 청취, 설치한 VS Code에서의 화면 읽기와 다른 운영체제 검사는 남아 있다.
 
 - [재생과 UI 테스트](TESTING.md#재생과-ui)에서 고정된 기록으로 스택 복원을 먼저 검증한다. 동일한 단계에 순차 재생, 이전·다음, 타임라인 탐색으로 도달했을 때 호출 스택과 강조 범위가 일치한다. 두 `double` 호출이 반환할 때마다 `total`로 돌아온다. **AC4**
 - Playwright로 0단계와 마지막 단계, 재생·일시정지·정지, 0.5×·1×·2×를 검사한다. 모든 조작 뒤에 실행 횟수와 출력은 그대로다. **AC5**
