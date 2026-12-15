@@ -3,12 +3,42 @@ import { classExample } from "../examples";
 import { observe } from "../observations";
 import { indexDefinitions } from "../../src/shared/definitions";
 import { classRelations } from "../../src/shared/classes";
+import { createTimeline } from "../../src/shared/playback";
 
 async function example(source: string) {
   const { nodes, run } = await observe(source);
   const index = indexDefinitions(nodes);
-  return { run, index, ...classRelations(index) };
+  const timeline = createTimeline(run.events, index.resolve);
+  return { run, index, timeline, ...classRelations(index, timeline) };
 }
+
+it("only includes observed method frames, and resumes the matching child each time", async () => {
+  const { run, steps, timeline } = await example(classExample);
+  expect(run.stdout).toBe("안녕! 안녕!\n");
+  expect(steps).toHaveLength(8);
+  for (const offset of [0, 4]) {
+    const group = steps.slice(offset, offset + 4);
+    expect(group.map((s) => [s.kind, s.call.definition?.label])).toEqual([
+      ["call", "LoudGreeter.hello"],
+      ["call", "Greeter.hello"],
+      ["return", "Greeter.hello"],
+      ["return", "LoudGreeter.hello"],
+    ]);
+    expect(group[1]!.call.parentCallId).toBe(group[0]!.call.callId);
+    expect(timeline.steps[group[2]!.seq]!.frame?.call).toBe(group[0]!.call);
+    expect(timeline.steps[group[2]!.seq]!.line).toBe(6);
+  }
+  expect(steps[0]!.call.callId).not.toBe(steps[4]!.call.callId);
+});
+
+it("keeps the override but removes parent execution without super", async () => {
+  const changed = classExample.replace('super().hello() + "!"', '"반가워!"');
+  const { run, steps, classes, index } = await example(changed);
+  expect(run.stdout).toBe("반가워! 반가워!\n");
+  expect(classes[1]!.methods[0]!.overrides).toBe(classes[0]!.methods[0]!.node);
+  expect(steps?.map((s) => s.call.definition?.label)).toEqual(Array(4).fill("LoudGreeter.hello"));
+  expect(classRelations(index).steps).toEqual([]);
+});
 
 it("links a single base, override and super expression but keeps construction sites separate", async () => {
   const { classes, instances } = await example(classExample);

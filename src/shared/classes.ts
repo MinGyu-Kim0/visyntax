@@ -1,4 +1,5 @@
 import type { DefinitionIndex } from "./definitions";
+import { callSteps, type FlowStep, type Timeline } from "./playback";
 import type { StructureNode } from "./structure";
 
 // undefined는 해당 관계가 없고, null은 후보를 하나로 좁힐 수 없는 경우다.
@@ -50,10 +51,10 @@ function inherited(node: ClassInfo, name: string, classes: Map<StructureNode, Cl
   return node.base;
 }
 
-export function classRelations(index: DefinitionIndex) {
+export function classRelations(index: DefinitionIndex, timeline?: Timeline) {
   const lookup = classLookup(index);
   const classes = new Map<StructureNode, ClassInfo>();
-  const methods = new Map<StructureNode, MethodInfo>();
+  const methods = new Map<string, MethodInfo>();
   const instances: Creation[] = [];
   for (const node of index.nodes) {
     if (node.kind === "class") {
@@ -64,12 +65,12 @@ export function classRelations(index: DefinitionIndex) {
       const owner = index.parents.get(node);
       const method: MethodInfo = { node, overrides: undefined, superCalls: [] };
       if (owner) classes.get(owner)?.methods.push(method);
-      methods.set(node, method);
+      methods.set(node.nodeId, method);
     }
     if (node.superMethod) {
       let parent = index.parents.get(node);
       while (parent?.kind === "call") parent = index.parents.get(parent);
-      if (parent) methods.get(parent)?.superCalls.push(node);
+      if (parent) methods.get(parent.nodeId)?.superCalls.push(node);
     }
     if (node.callee) {
       const target = lookup(node.callee, node);
@@ -79,5 +80,13 @@ export function classRelations(index: DefinitionIndex) {
   for (const cls of classes.values()) {
     for (const method of cls.methods) method.overrides = inherited(cls, method.node.label, classes);
   }
-  return { classes: [...classes.values()], instances };
+  const steps: FlowStep[] = [];
+  if (timeline && methods.size) {
+    for (const step of callSteps(timeline)) {
+      if (step.call.definition && methods.has(step.call.definition.nodeId)) steps.push(step);
+    }
+  }
+  return { classes: [...classes.values()], instances, steps };
 }
+
+export type ClassRelations = ReturnType<typeof classRelations>;
