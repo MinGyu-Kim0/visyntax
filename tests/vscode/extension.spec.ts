@@ -222,6 +222,14 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await expect(view.getByRole("button", { name: "실행 및 기록" })).toBeEnabled();
   await expect(added).toBeVisible();
   await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
+
+  await approveRun(page, view.getByRole("button", { name: "실행 및 기록" }));
+  await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  const calls = view.getByRole("list", { name: "관측한 호출" });
+  await expect(calls.getByRole("button", { name: /double/ })).toHaveCount(3);
+  const output = view.getByRole("region", { name: "표준 출력" }).locator("pre");
+  expect(await output.textContent()).toBe("14\n");
+  expect(await readFile(file + ".ran", "utf8")).toBe("");
 }
 
 const unicodeExample =
