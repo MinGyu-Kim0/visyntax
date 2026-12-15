@@ -68,7 +68,7 @@ export const StructureView = memo(function StructureView({
       </p>
     );
   const call = currentCall?.frame === "module" ? null : currentCall;
-  const currentId = call ? definitionAtEntry(structure, call) : undefined;
+  const currentId = call?.definition?.nodeId;
   return (
     <section className="structure" aria-label="코드 구조">
       <header>
@@ -93,16 +93,6 @@ export const StructureView = memo(function StructureView({
 
 type Ready = Extract<Structure, { status: "ready" }>;
 const maxIndent = 3;
-
-function definitionAtEntry({ nodes }: Ready, call: ObservedCall) {
-  const matches = nodes.filter((node) => {
-    if (node.line !== call.line || node.label !== call.name) return false;
-    return call.frame === "class"
-      ? node.kind === "class"
-      : node.kind === "function" || node.kind === "method";
-  });
-  return matches.length === 1 ? matches[0]!.nodeId : undefined;
-}
 
 interface NodeProps {
   model: Ready;

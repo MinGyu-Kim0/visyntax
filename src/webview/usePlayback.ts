@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createTimeline } from "../shared/playback";
+import type { DefinitionIndex } from "../shared/definitions";
 import { readStepPreview, type StepRequest } from "../shared/messages";
 import type { RecordingMessage } from "../shared/recording";
 import { createPlayer } from "./player";
@@ -50,16 +51,21 @@ export function usePlayback(
   visible: boolean,
   cursorId: string | undefined,
   requestStep: RequestStep,
+  definitions: DefinitionIndex | undefined,
 ) {
   const run = recording?.record;
   const total = run?.events.length ?? 0;
   const sliderRef = useRef<HTMLInputElement>(null);
   const player = useMemo(() => createPlayer(total), [run?.runId, total]);
-  const timeline = useMemo(() => createTimeline(run?.events ?? []), [run?.events]);
   const state = useSyncExternalStore(player.subscribe, player.read);
   const stale = run?.stale ?? false;
-  const step = timeline.steps[state.seq]!;
   const linkedRun = cursorId && !recording?.active && !stale ? run?.runId : undefined;
+  const resolve = linkedRun ? definitions?.resolve : undefined;
+  const timeline = useMemo(
+    () => createTimeline(run?.events ?? [], resolve),
+    [run?.events, resolve],
+  );
+  const step = timeline.steps[state.seq]!;
   useLayoutEffect(() => {
     player.pause();
   }, [player, visible, cursorId, linkedRun]);

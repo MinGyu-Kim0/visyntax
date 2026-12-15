@@ -1,4 +1,5 @@
-import { useState, type KeyboardEvent } from "react";
+import { useMemo, useState, type KeyboardEvent } from "react";
+import { indexDefinitions } from "../shared/definitions";
 import type { LineLocation } from "../shared/messages";
 import type { Structure } from "../shared/structure";
 import type { RecordingMessage } from "../shared/recording";
@@ -26,7 +27,9 @@ export function Panel({
   requestStep,
 }: PanelProps) {
   const [active, setActive] = useState(0);
-  const playback = usePlayback(recording, active === 1, location?.nodeId, requestStep);
+  const nodes = structure?.status === "ready" ? structure.nodes : undefined;
+  const definitions = useMemo(() => nodes && indexDefinitions(nodes), [nodes]);
+  const playback = usePlayback(recording, active === 1, location?.nodeId, requestStep, definitions);
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     let next: number;

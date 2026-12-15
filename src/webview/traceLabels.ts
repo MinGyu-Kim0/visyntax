@@ -5,7 +5,7 @@ import type { Playback } from "./usePlayback";
 export function callName(call: ObservedCall) {
   if (call.frame === "module") return "파일 최상위";
   if (call.frame === "class") return call.name + " 클래스 본문";
-  return call.name;
+  return call.definition?.label ?? call.name;
 }
 
 export function detail(event: TraceEvent, calls: ObservedCall[]) {

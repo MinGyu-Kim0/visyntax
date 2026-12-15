@@ -1,6 +1,8 @@
 import type { TraceEvent } from "./trace";
 
-export type ObservedCall = Extract<TraceEvent, { kind: "call" }> & { parentLine: number | null };
+type Entry = Extract<TraceEvent, { kind: "call" }>;
+type Definition = { nodeId: string; label: string };
+export type ObservedCall = Entry & { parentLine: number | null; definition?: Definition };
 
 export interface StackFrame {
   readonly call: ObservedCall;
@@ -15,7 +17,10 @@ export interface PlaybackStep {
   line: number | null;
 }
 
-export function createTimeline(events: readonly TraceEvent[]) {
+export function createTimeline(
+  events: readonly TraceEvent[],
+  resolve?: (entry: Entry) => Definition | undefined,
+) {
   const calls: ObservedCall[] = [];
   const steps: PlaybackStep[] = [{ event: null, frame: null, line: null }];
 
@@ -24,6 +29,8 @@ export function createTimeline(events: readonly TraceEvent[]) {
     let frame = steps.at(-1)!.frame;
     if (event.kind === "call") {
       const call: ObservedCall = { ...event, parentLine: frame?.lastLine ?? null };
+      const definition = resolve?.(event);
+      if (definition) call.definition = definition;
       calls.push(call);
       frame = { call, parent: frame, depth: (frame?.depth ?? 0) + 1, lastLine: null };
     } else if (event.kind === "line") {
