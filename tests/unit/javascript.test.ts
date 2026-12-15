@@ -67,3 +67,37 @@ it("counts a Unicode line separator in a string as a character in the editor", (
   const source = 'const label = "왼쪽\u2028오른쪽"; show(label);';
   expect(outline(source)[0]?.range.start).toEqual({ line: 0, character: source.indexOf("show") });
 });
+
+it.each(["javascript", "typescript"] as const)(
+  "names arrow functions and function expressions by their %s variable",
+  (language) => {
+    const type = language === "typescript" ? ": number" : "";
+    const first = "double = (n" + type + ") => scale(n, 2)";
+    const source = "const " + first + ", twice = function(n) { return double(n); };";
+    const nodes = outline(source, language);
+    expect(nodes.map(({ kind, label, parent }) => [kind, label, parent])).toEqual([
+      ["function", "double", undefined],
+      ["call", "scale(n, 2)", 0],
+      ["function", "twice", undefined],
+      ["call", "double(n)", 2],
+    ]);
+    expect(selected(source, nodes[0]!.range)).toBe(first);
+    expect(selected(source, nodes[2]!.range)).toBe("twice = function(n) { return double(n); }");
+  },
+);
+
+it("keeps runtime expressions in TypeScript wrappers and skips type-only syntax", () => {
+  const source = [
+    "type Mapper = (x: number) => number;",
+    "interface API { [key()](): void; double(n: number): number; }",
+    "declare function twice(n: number): number;",
+    "const double: Mapper = ((x) => twice(x)) satisfies Mapper;",
+    'const message = "twice(3)"; /* twice(4) */',
+    "double?.(5 as number);",
+  ].join("\n");
+  expect(outline(source, "typescript").map((node) => node.label)).toEqual([
+    "double",
+    "twice(x)",
+    "double?.(5 as number)",
+  ]);
+});

@@ -5,6 +5,18 @@ import type { AnalysisResult, SyntaxNode } from "../host/analysis";
 
 export type ScriptLanguage = "javascript" | "typescript";
 
+function unwrapExpression(node: Node): Node {
+  while (
+    node.type === "TSAsExpression" ||
+    node.type === "TSSatisfiesExpression" ||
+    node.type === "TSNonNullExpression" ||
+    node.type === "TSTypeAssertion"
+  ) {
+    node = node.expression;
+  }
+  return node;
+}
+
 // Babel은 U+2028과 U+2029도 줄바꿈으로 센다. 편집기와 같은 기준으로 UTF-16 위치를 찾는다.
 function editorPositions(source: string) {
   const starts = [0];
@@ -41,10 +53,21 @@ export function analyzeScript(source: string, language: ScriptLanguage): Analysi
   }
 
   traverse(tree, {
+    enter(path) {
+      if (path.isTSType() || path.isTSInterfaceDeclaration() || path.isTSDeclareFunction())
+        path.skip();
+    },
     FunctionDeclaration(path) {
       if (path.node.id) add(path, "function", path.node.id.name);
     },
-    CallExpression(path) {
+    VariableDeclarator(path) {
+      const { id, init } = path.node;
+      if (id.type !== "Identifier" || !init) return;
+      const value = unwrapExpression(init);
+      if (value.type === "ArrowFunctionExpression" || value.type === "FunctionExpression")
+        add(path, "function", id.name);
+    },
+    "CallExpression|OptionalCallExpression"(path) {
       add(path, "call");
     },
   });
