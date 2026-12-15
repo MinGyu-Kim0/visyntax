@@ -231,16 +231,17 @@ const recordingExample =
   example.slice(0, example.indexOf("open(")) +
   'with open(__file__ + ".ran", "a") as log:\n    log.write("run\\n")\n';
 
+async function approveRun(page: Page, run: Locator) {
+  await run.click();
+  await page.locator(".monaco-dialog-box").getByText("이번만 실행", { exact: true }).click();
+}
+
 async function checkRecording(page: Page, file: string, screenshot: string) {
   const { view, fileTab } = await openPanel(page);
   const run = view.getByRole("button", { name: "실행 및 기록" });
   const dialog = page.locator(".monaco-dialog-box");
   const marker = file + ".ran";
   const executable = interpreterPath();
-  async function approve() {
-    await run.click();
-    await dialog.getByText("이번만 실행", { exact: true }).click();
-  }
   await expect(run).toBeEnabled();
   await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
   await run.click();
@@ -251,7 +252,7 @@ async function checkRecording(page: Page, file: string, screenshot: string) {
   await page.keyboard.press("Escape");
   await expect(view.getByText(/실행을 취소/)).toBeVisible();
   await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
-  await approve();
+  await approveRun(page, run);
   await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
   expect(await readFile(marker, "utf8")).toBe("run\n");
   const output = view.getByRole("region", { name: "표준 출력" }).locator("pre");
@@ -274,7 +275,7 @@ async function checkRecording(page: Page, file: string, screenshot: string) {
   expect(await output.textContent()).toBe("14\n");
   expect(await readFile(marker, "utf8")).toBe("run\n");
 
-  await approve();
+  await approveRun(page, run);
   await expect.poll(() => readFile(marker, "utf8")).toBe("run\nrun\n");
   await view.getByRole("button", { name: "실행 중단" }).click();
   await expect(view.getByRole("heading", { name: "부분 기록" })).toBeVisible();
@@ -294,7 +295,7 @@ async function checkRecording(page: Page, file: string, screenshot: string) {
   await expect(status).toContainText(delay.length + " selected");
   await page.keyboard.press("Backspace");
   await saveEdit(page, fileTab, file, recordingExample);
-  await approve();
+  await approveRun(page, run);
   await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
   await expect(stale).toHaveCount(0);
   expect(await readFile(marker, "utf8")).toBe("run\nrun\nrun\n");
@@ -320,6 +321,110 @@ async function checkReplacement(page: Page, file: string) {
   await replace();
   await expect(view.getByText("오래된 기록", { exact: true })).toBeVisible();
   expect(await readFile(file + ".ran", "utf8")).toBe("run\n");
+}
+
+async function markedLines(page: Page) {
+  // 커서 줄과 구별해 편집기의 왼쪽 테두리가 실제로 그려진 줄 번호를 읽는다.
+  return page.locator(".monaco-editor").evaluateAll((editors) =>
+    editors.flatMap((editor) => {
+      const numbers = Array.from(editor.querySelectorAll(".line-numbers"));
+      return Array.from(editor.querySelectorAll(".view-overlays .cdr"))
+        .filter((mark) => getComputedStyle(mark).borderLeftWidth === "3px")
+        .map(
+          (mark) =>
+            numbers.find(
+              (cell) => cell.getBoundingClientRect().top === mark.getBoundingClientRect().top,
+            )?.textContent,
+        );
+    }),
+  );
+}
+
+async function checkPlayback(page: Page, file: string, screenshot: string) {
+  const { view, fileTab } = await openPanel(page);
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const stale = view.getByText("오래된 기록", { exact: true });
+  const player = view.getByRole("region", { name: "기록 재생" });
+  const slider = player.getByRole("slider");
+  const editor = page.locator(".monaco-editor.focused");
+  const status = page.locator('[id="status.editor.selection"]');
+  const play = player.getByRole("button", { name: "재생", exact: true });
+  const jump = player.getByRole("button", { name: "현재 단계로 이동" });
+  const current = player.getByRole("list", { name: "호출 스택" }).getByRole("listitem").first();
+  const calls = view.getByRole("list", { name: "관측한 호출" }).getByRole("button");
+  const preview = player.locator("pre");
+  const output = view.getByRole("region", { name: "표준 출력" }).locator("pre");
+  const marker = file + ".ran";
+  async function record() {
+    await approveRun(page, run);
+    await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+    await expect(slider).toHaveValue("0");
+  }
+
+  await record();
+  for (const id of [3, 4]) {
+    await calls.nth(id - 1).click();
+    await expect(current).toContainText(new RegExp("현재.*#" + id + ".*double"));
+    await expect(preview).toHaveText("def double(n):");
+    await expect.poll(() => markedLines(page)).toEqual(["1"]);
+    await expect(slider).toBeFocused();
+    await slider.press("ArrowRight");
+    await expect(preview).toHaveText("return n * 2");
+    await slider.press("ArrowRight");
+    await expect(current).toContainText(/현재.*#2.*total/);
+    await expect(preview).toHaveText(id === 3 ? "first = double(n)" : "second = double(n + 1)");
+    await expect.poll(() => markedLines(page)).toEqual([id === 3 ? "5" : "6"]);
+    await expect(slider).toBeFocused();
+  }
+  await player.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: screenshot });
+  await jump.click();
+  await expect(editor).toBeVisible();
+  await expect(status).toContainText("Ln 6, Col 27 (26 selected)");
+  await page.keyboard.press("ControlOrMeta+Home");
+  await expect(status).toHaveText("Ln 1, Col 1");
+  await player.getByRole("button", { name: "정지", exact: true }).click();
+  await expect(slider).toHaveValue("0");
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  await player.getByRole("combobox").selectOption("2");
+  await play.click();
+  await expect(preview).toBeVisible();
+  await expect(player.getByRole("button", { name: "일시정지" })).toBeFocused();
+  await fileTab.click();
+  await expect(editor).toBeVisible();
+  await expect(status).toHaveText("Ln 1, Col 1");
+  const prefix = "# 한 줄 추가\n";
+  await page.keyboard.insertText(prefix);
+  await expect(stale).toBeVisible();
+  await expect(play).toBeDisabled();
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  await saveEdit(page, fileTab, file, prefix + recordingExample);
+  await calls.nth(2).click();
+  await expect(current).toContainText(/현재.*#3.*double/);
+  await expect(jump).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  expect(await output.textContent()).toBe("14\n");
+  expect(await readFile(marker, "utf8")).toBe("run\n");
+
+  await record();
+  await expect(stale).toHaveCount(0);
+  await calls.nth(2).click();
+  await expect(preview).toHaveText("def double(n):");
+  await expect.poll(() => markedLines(page)).toEqual(["2"]);
+  await fileTab.click();
+  await expect(editor).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+n");
+  await expect(stale).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+w");
+  await expect(fileTab).toBeVisible();
+  await expect(run).toBeEnabled();
+  await expect(stale).toBeVisible();
+  await expect(play).toBeDisabled();
+  await expect(jump).toHaveCount(0);
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  expect(await output.textContent()).toBe("14\n");
+  expect(await readFile(marker, "utf8")).toBe("run\nrun\n");
 }
 
 const cleanupExample = [
@@ -369,6 +474,10 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  playback: {
+    title: "replays both calls without moving focus and clears marks on edit and switch",
+    source: recordingExample,
+  },
   cleanup: {
     title: "terminates recording on panel and extension shutdown",
     source: cleanupExample,
@@ -407,11 +516,13 @@ for (const [mode, scenario] of [
   ["development", "interpreter"],
   ["development", "unicode"],
   ["development", "recording"],
+  ["development", "playback"],
   ["development", "replacement"],
   ["development", "cleanup"],
   ["VSIX", "line"],
   ["VSIX", "structure"],
   ["VSIX", "recording"],
+  ["VSIX", "playback"],
 ] as const) {
   const restricted = mode === "VSIX" && scenario === "line";
   const { title, source } = scenarios[scenario];
@@ -472,6 +583,8 @@ for (const [mode, scenario] of [
         else if (scenario === "unicode") await checkUnicodeRanges(page, file);
         else if (scenario === "replacement") await checkReplacement(page, file);
         else if (scenario === "cleanup") await checkShutdown(page, file);
+        else if (scenario === "playback")
+          await checkPlayback(page, file, testInfo.outputPath("playback.png"));
         else if (scenario === "recording")
           await checkRecording(page, file, testInfo.outputPath("recording.png"));
         else if (scenario === "structure")
