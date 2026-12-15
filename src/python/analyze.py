@@ -102,6 +102,21 @@ def source_order(item):
     return node.lineno, node.col_offset, -node.end_lineno, -node.end_col_offset
 
 
+def decorator_links(text, decorations):
+    # ast.walk는 너비 우선이지만 괄호가 있는 @의 토큰은 소스 순서로 나온다.
+    decorations.sort(key=source_order)
+    spans = list(decorator_spans(text, (expr for expr, _ in decorations)))
+    if len(spans) != len(decorations):
+        raise ValueError("데코레이터의 범위를 확인할 수 없습니다.")
+    links = {}
+    for span, (expr, target) in zip(spans, decorations):
+        link = {"targetLine": target.lineno - 1, "expressionLine": expr.lineno - 1}
+        if isinstance(expr, ast.Name) and len(expr.id) <= LABEL_LIMIT:
+            link["name"] = expr.id
+        links[span] = link
+    return links
+
+
 def structure(tree, text):
     items = []
     for node in ast.walk(tree):
@@ -113,11 +128,13 @@ def structure(tree, text):
             items.append((node, "call", None))
         if len(items) > MAX_NODES:
             return {"status": "tooLarge"}
-    expressions = [expr for node, _, _ in items for expr in getattr(node, "decorator_list", ())]
-    if len(items) + len(expressions) > MAX_NODES:
+    decorations = [
+        (expr, node) for node, _, _ in items for expr in getattr(node, "decorator_list", ())
+    ]
+    if len(items) + len(decorations) > MAX_NODES:
         return {"status": "tooLarge"}
-    if expressions:
-        items.extend((span, "decorator", None) for span in decorator_spans(text, expressions))
+    links = decorator_links(text, decorations) if decorations else {}
+    items.extend((span, "decorator", None) for span in links)
 
     # AST 필드 순서와 원문 순서가 다를 수 있다. 시작이 같으면 바깥 호출부터 배치한다.
     items.sort(key=source_order)
@@ -133,6 +150,8 @@ def structure(tree, text):
         while parents and parents[-1][0] < end:
             parents.pop()
         entry = {"kind": kind, "label": label, "range": source.span(node)}
+        if kind == "decorator":
+            entry["decorator"] = links[node]
         if parents:
             parent = parents[-1][1]
             entry["parent"] = parent

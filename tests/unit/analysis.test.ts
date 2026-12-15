@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { resolve } from "node:path";
 import { readAnalysis } from "../../src/host/analysis";
+import { createNodeIndex } from "../../src/host/nodeIndex";
+import { readStructure } from "../../src/shared/structure";
 
 const source = 'print("한😀", f())\r\n';
 const start = { line: 0, character: 0 };
@@ -15,6 +17,46 @@ const inner = {
 };
 const result = { status: "ready", nodes: [outer, inner] };
 const reply = { schemaVersion: 1, requestId: 7, result };
+
+it("carries decorator links to the right declaration without exposing editor ranges", () => {
+  const decorator = { targetLine: 1, expressionLine: 0, name: "A" };
+  const nodes = [
+    { kind: "decorator", label: "@A", range: { start, end: { line: 0, character: 2 } }, decorator },
+    {
+      kind: "function",
+      label: "f",
+      range: { start: { line: 1, character: 0 }, end: { line: 1, character: 13 } },
+    },
+  ];
+  const read = (items: unknown[]) =>
+    readAnalysis({ ...reply, result: { ...result, nodes: items } }, 7, "@A\ndef f(): pass");
+  const parsed = read(nodes);
+  expect(parsed?.status).toBe("ready");
+  if (parsed?.status !== "ready") return;
+  const index = createNodeIndex(7, parsed.nodes);
+  expect(index.nodes[0]).toMatchObject({ decorator });
+  expect(index.nodes[0]).not.toHaveProperty("range");
+  const show = (items: unknown[]) =>
+    readStructure({
+      schemaVersion: 1,
+      requestId: 1,
+      type: "structure",
+      structure: { status: "ready", nodes: items, activeId: null, definitionIds: [] },
+    });
+  expect(show(index.nodes)).toBeDefined();
+  for (const invalid of [
+    { targetLine: 0 },
+    { targetLine: 2 },
+    { expressionLine: 1 },
+    { name: "" },
+  ]) {
+    const bad = { ...decorator, ...invalid };
+    expect(read([{ ...nodes[0], decorator: bad }, nodes[1]])).toBeUndefined();
+    expect(show([{ ...index.nodes[0], decorator: bad }, index.nodes[1]])).toBeUndefined();
+  }
+  expect(read([nodes[0], { ...nodes[1], kind: "call" }])).toBeUndefined();
+  expect(show([index.nodes[0], { ...index.nodes[1], depth: 1 }])).toBeUndefined();
+});
 
 it("allows only an absolute interpreter from the trusted analyzer", () => {
   const interpreter = resolve("tools", "python");

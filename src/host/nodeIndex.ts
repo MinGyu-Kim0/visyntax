@@ -42,12 +42,19 @@ export function createNodeIndex(sourceId: number, input: SyntaxNode[]) {
   const labels = input.map(({ kind, label, range }) => `${range.start.line}:${kind}:${label}`);
   const counts = new Map<string, number>();
   for (const key of labels) counts.set(key, (counts.get(key) ?? 0) + 1);
-  const nodes = input.map(({ kind, label, parent, range }, i) => {
+  const nodes = input.map(({ kind, label, parent, range, decorator }, i) => {
     const nodeId = `node-${sourceId}-${i}`;
     ranges.set(nodeId, range);
     const depth = parent === undefined ? 0 : depths[parent]! + 1;
     depths.push(depth);
-    const node = { nodeId, kind, label, depth, line: range.start.line };
+    const node = {
+      nodeId,
+      kind,
+      label,
+      depth,
+      line: range.start.line,
+      ...(decorator && { decorator }),
+    };
     return counts.get(labels[i]!) === 1 ? node : { ...node, character: range.start.character };
   });
 

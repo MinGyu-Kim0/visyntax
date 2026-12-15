@@ -117,6 +117,25 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(nodes[0]["range"]["end"], {"line": 3, "character": 1})
         self.assertEqual(nodes[1]["parent"], 0)
 
+    def test_decorators_link_to_their_own_definition_in_source_order(self):
+        nodes = self.analyze(
+            "@A\r\n@B\r\ndef f():\r\n"
+            "    @(\r\n        inside\r\n    )\r\n    def g(): pass\r\n"
+            "@factory(1)\r\nclass C:\r\n    @X\r\n    def m(self): pass\r\n"
+            "raise AssertionError\r\n"
+        )["nodes"]
+        self.assertEqual(
+            [n.get("decorator") for n in nodes if n["kind"] == "decorator"],
+            [
+                {"targetLine": 2, "expressionLine": 0, "name": "A"},
+                {"targetLine": 2, "expressionLine": 1, "name": "B"},
+                {"targetLine": 6, "expressionLine": 4, "name": "inside"},
+                {"targetLine": 8, "expressionLine": 7},
+                {"targetLine": 10, "expressionLine": 9, "name": "X"},
+            ],
+        )
+        self.assertEqual(nodes[3]["range"]["start"], {"line": 3, "character": 4})
+
     def test_decorator_end_uses_the_last_physical_line_of_a_multiline_token(self):
         for extra in ("", "@(other)\n"):
             source = '@"""a\n한😀"""  # tag\n' + extra + "def f(): pass"
