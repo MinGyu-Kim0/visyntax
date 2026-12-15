@@ -101,3 +101,57 @@ it("keeps runtime expressions in TypeScript wrappers and skips type-only syntax"
     "double?.(5 as number)",
   ]);
 });
+
+it.each(["javascript", "typescript"] as const)(
+  "groups %s methods under their class and keeps constructor and super calls",
+  (language) => {
+    const source = [
+      "class Base { run() { return 1; } }",
+      "class Child extends Base {",
+      "  constructor() { super(); }",
+      "  run() { return wrap(super.run()); }",
+      "  #secret() {}",
+      "  static run() {}",
+      "}",
+      "const obj = new Child(); obj.run();",
+    ].join("\n");
+    const nodes = outline(source, language);
+    expect(nodes.map(({ kind, label, parent }) => [kind, label, parent])).toEqual([
+      ["class", "Base", undefined],
+      ["method", "run", 0],
+      ["class", "Child", undefined],
+      ["method", "constructor", 2],
+      ["call", "super()", 3],
+      ["method", "run", 2],
+      ["call", "wrap(super.run())", 5],
+      ["call", "super.run()", 6],
+      ["method", "#secret", 2],
+      ["method", "static run", 2],
+      ["call", "new Child()", undefined],
+      ["call", "obj.run()", undefined],
+    ]);
+    expect(nodes[2]!.base).toBe("Base");
+    expect(nodes[4]!.superMethod).toBe("constructor");
+    expect(nodes[7]!.superMethod).toBe("run");
+    expect(selected(source, nodes[5]!.range)).toBe("run() { return wrap(super.run()); }");
+    expect(selected(source, nodes[10]!.range)).toBe("new Child()");
+  },
+);
+
+it("shows class expressions, computed keys and dynamic bases without guessing a base", () => {
+  const source = [
+    "declare class API { work(): void; }",
+    "const Child = class extends mixin(Base) { [getKey()]() { run(); } };",
+    "new Child();",
+  ].join("\n");
+  const nodes = outline(source, "typescript");
+  expect(nodes.map(({ label, parent }) => [label, parent])).toEqual([
+    ["Child", undefined],
+    ["mixin(Base)", 0],
+    ["[getKey()]", 0],
+    ["getKey()", 2],
+    ["run()", 2],
+    ["new Child()", undefined],
+  ]);
+  expect(nodes[0]!.base).toBeNull();
+});
