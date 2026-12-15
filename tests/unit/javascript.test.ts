@@ -1,0 +1,69 @@
+import { expect, it } from "vitest";
+import { readAnalysis, type SourceRange } from "../../src/host/analysis";
+import { analyzeScript, type ScriptLanguage } from "../../src/javascript/analyze";
+import { schemaVersion } from "../../src/shared/messages";
+
+function outline(source: string, language: ScriptLanguage = "javascript") {
+  const result = analyzeScript(source, language);
+  expect(result.status).toBe("ready");
+  if (result.status !== "ready") throw new Error("Missing structure");
+  expect(readAnalysis({ schemaVersion, requestId: 1, result }, 1, source)).toEqual(result);
+  return result.nodes;
+}
+
+function selected(source: string, { start, end }: SourceRange) {
+  const rows = source.split(/\r\n?|\n/);
+  const offset = ({ line, character }: SourceRange["start"]) =>
+    rows.slice(0, line).reduce((sum, row) => sum + row.length + 1, character);
+  return rows.join("\n").slice(offset(start), offset(end));
+}
+
+it.each(["javascript", "typescript"] as const)(
+  "reads %s declarations and nested calls in source order without running the program",
+  (language) => {
+    const parameter = language === "typescript" ? "n: number" : "n";
+    const source = [
+      'import "module-that-does-not-exist";',
+      "function double(" + parameter + ") { return n * 2; }",
+      "function total(" + parameter + ") {",
+      "  return double(n) + double(n + 1);",
+      "}",
+      "console.log(total(3));",
+      'throw "never executed"; // double(4)',
+    ].join("\n");
+    const nodes = outline(source, language);
+    expect(nodes.map(({ kind, label, parent }) => [kind, label, parent])).toEqual([
+      ["function", "double", undefined],
+      ["function", "total", undefined],
+      ["call", "double(n)", 1],
+      ["call", "double(n + 1)", 1],
+      ["call", "console.log(total(3))", undefined],
+      ["call", "total(3)", 4],
+    ]);
+    expect(selected(source, nodes[3]!.range)).toBe("double(n + 1)");
+    expect(selected(source, nodes[1]!.range)).toBe(source.split("\n").slice(2, 5).join("\n"));
+  },
+);
+
+it("keeps VS Code UTF-16 ranges for identical calls, CRLF and multiline expressions", () => {
+  const line = 'const s = "한😀"; double(1); double(1);';
+  const source = line + "\r\nwrap(\r\n  double(2)\r\n);";
+  const nodes = outline(source);
+  expect(nodes.map((node) => selected(source, node.range))).toEqual([
+    "double(1)",
+    "double(1)",
+    "wrap(\n  double(2)\n)",
+    "double(2)",
+  ]);
+  expect(nodes[1]!.range.start).toEqual({ line: 0, character: line.lastIndexOf("double") });
+  expect(nodes[2]).toMatchObject({
+    label: "wrap( double(2) )",
+    range: { start: { line: 1, character: 0 }, end: { line: 3, character: 1 } },
+  });
+  expect(nodes[3]!.parent).toBe(2);
+});
+
+it("counts a Unicode line separator in a string as a character in the editor", () => {
+  const source = 'const label = "왼쪽\u2028오른쪽"; show(label);';
+  expect(outline(source)[0]?.range.start).toEqual({ line: 0, character: source.indexOf("show") });
+});
