@@ -297,3 +297,34 @@ test("does not infer the parent or expected type from a repeated class name", as
   ]);
   await expect(view.getByRole("button", { name: /재정의/ })).toHaveCount(0);
 });
+
+test("compares just one pair of overrides at a time without changing the editor", async ({
+  page,
+}) => {
+  const { nodes } = await observe(
+    classExample + "class Other(Greeter):\n    def hello(self): pass\n",
+  );
+  await showSource(page, nodes);
+  const view = page.getByRole("region", { name: "클래스 관계" });
+  const compare = view.getByRole("button", { name: /재정의 비교/ });
+  await expect(compare).toHaveCount(2);
+  await expect(compare.first()).toHaveAccessibleName(/LoudGreeter.hello.*2행/);
+  await compare.first().focus();
+  await page.keyboard.press("Space");
+  await expect(compare.first()).toHaveAttribute("aria-pressed", "true");
+  const parent = view.getByRole("button", { name: "Greeter.hello · 2행", exact: true });
+  const child = view.getByRole("button", { name: "LoudGreeter.hello · 6행", exact: true });
+  const sibling = view.getByRole("button", { name: "Other.hello · 13행", exact: true });
+  await expect(parent).toHaveAccessibleDescription("부모 메서드");
+  await expect(child).toHaveAccessibleDescription("자식 메서드");
+  await expect(sibling).not.toContainText("자식");
+  await expect(view.locator("[data-compare]")).toHaveCount(2);
+  await compare.last().click();
+  await expect(compare.first()).toHaveAttribute("aria-pressed", "false");
+  await expect(parent).toContainText("부모");
+  await expect(child).not.toContainText("자식");
+  await expect(sibling).toContainText("자식");
+  await compare.last().click();
+  await expect(view.locator("[data-compare]")).toHaveCount(0);
+  expect(await requests(page)).toHaveLength(1);
+});
