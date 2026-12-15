@@ -102,14 +102,13 @@ function collectNodes(tree: File, source: string, position: (offset: number) => 
       const index = indices.get(binding.path.node);
       if (index === undefined) return;
       const declaration = nodes[index]!;
-      if (declaration === site || declaration.kind !== expected || declaration.label !== name.name)
-        return;
+      if (declaration === site || declaration.kind !== expected) return;
       site.definitionIndex = index;
       if (site.kind === "class") {
-        site.base = name.name;
+        site.base = declaration.label;
         return;
       }
-      site.callee = name.name;
+      site.callee = declaration.label;
       const parent = path.parentPath;
       if (!path.isNewExpression() || !parent?.isVariableDeclarator()) return;
       if (parent.node.id.type === "Identifier") site.assignedTo = previewText(parent.node.id.name);
@@ -153,10 +152,10 @@ function collectNodes(tree: File, source: string, position: (offset: number) => 
       const value = unwrapExpression(init);
       if (value.type === "ArrowFunctionExpression" || value.type === "FunctionExpression")
         add(path, "function", id.name);
-      if (value.type === "ClassExpression") {
-        addClass(path, value, id.name);
-        indices.set(value, indices.get(path.node)!);
-      }
+      else if (value.type === "ClassExpression") addClass(path, value, id.name);
+      else return;
+      // 표현식 안의 이름과 바깥 변수는 서로 다른 바인딩이지만 같은 정의를 가리킨다.
+      indices.set(value, indices.get(path.node)!);
     },
     ClassDeclaration(path) {
       if (path.node.declare) path.skip();

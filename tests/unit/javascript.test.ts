@@ -212,6 +212,35 @@ it.each(["javascript", "typescript"] as const)(
   },
 );
 
+it.each(["javascript", "typescript"] as const)(
+  "links a named %s expression through its inner name and its variable without leaking scope",
+  (language) => {
+    const source = [
+      "const factorial = function factorial(n) { return n > 1 ? n * factorial(n - 1) : 1; };",
+      "factorial(5);",
+      "function repeat() {}",
+      "const run = function repeat(n) { return repeat(n - 1); };",
+      "run(3); repeat();",
+      "const apply = function again(again) { return again(1); };",
+      "again(2);",
+      "const Box = class Local { clone() { return new Local(); } };",
+      "new Box(); new Local();",
+    ].join("\n");
+    expect(callTargets(source, language)).toEqual([
+      ["factorial(n - 1)", [0]],
+      ["factorial(5)", [0]],
+      ["repeat(n - 1)", [3]],
+      ["run(3)", [3]],
+      ["repeat()", [2]],
+      ["again(1)", []],
+      ["again(2)", []],
+      ["new Local()", [7]],
+      ["new Box()", [7]],
+      ["new Local()", []],
+    ]);
+  },
+);
+
 it("does not guess the definition of imports, reassigned names or parameters", () => {
   const source = [
     "import { remote } from './lib'; remote(1);",
