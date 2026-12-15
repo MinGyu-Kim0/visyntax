@@ -293,3 +293,22 @@ it("bounds labels without splitting emoji, changing literal spaces or truncating
   expect(selected(source, nodes[2]!.range)).toBe(call);
   expect(nodes[3]?.label).toBe('f("1  2")');
 });
+
+it.each(["javascript", "typescript"] as const)(
+  "does not offer a %s override for private names, constructors or computed keys",
+  (language) => {
+    const extra = language === "typescript" ? "private helper() {}" : "";
+    const methods = "#read() {} " + extra + " [key()]() {} run() {}";
+    const source = [
+      "class Base { constructor() {} " + methods + " }",
+      "class Child extends Base { constructor() { super(); } " + methods + " }",
+    ].join("\n");
+    const { nodes } = createNodeIndex(1, outline(source, language));
+    const { classes } = classRelations(indexDefinitions(nodes));
+    const child = classes[1]!.methods;
+    expect(child.map((entry) => entry.node.label)).toContain("#read");
+    const overrides = child.filter((entry) => entry.overrides);
+    expect(overrides.map((entry) => entry.node.label)).toEqual(["run"]);
+    expect(child[0]!.superCalls[0]?.label).toBe("super()");
+  },
+);

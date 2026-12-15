@@ -166,10 +166,13 @@ function collectNodes(tree: File, source: string, position: (offset: number) => 
       if (!indices.has(path.node)) addClass(path, path.node);
     },
     ClassMethod(path) {
-      add(path, "method", methodName(path.node, source));
+      const method = add(path, "method", methodName(path.node, source));
+      const { kind, accessibility, computed } = path.node;
+      if (kind === "constructor" || accessibility === "private" || computed)
+        method.canOverride = false;
     },
     ClassPrivateMethod(path) {
-      add(path, "method", methodName(path.node, source));
+      add(path, "method", methodName(path.node, source)).canOverride = false;
     },
     "CallExpression|OptionalCallExpression|NewExpression"(path) {
       const call = add(path, "call");

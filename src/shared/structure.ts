@@ -15,6 +15,7 @@ export const syntaxReason = v.picklist([
 
 export const syntaxFields = {
   suspendable: v.optional(v.literal(true)),
+  canOverride: v.optional(v.literal(false)),
   // base가 없으면 부모를 적지 않은 클래스, null이면 단일 이름으로 좁힐 수 없는 부모다.
   base: v.optional(v.nullable(label)),
   callee: v.optional(label),
@@ -48,6 +49,7 @@ export function validSyntax(rows: SyntaxRow[]) {
   for (const row of rows) {
     const { kind, line, depth, decorator, callee, assignedTo, superMethod, base } = row;
     if (kind !== "class" && base !== undefined) return false;
+    if (row.canOverride !== undefined && kind !== "method") return false;
     if (row.definitionIndex !== undefined) {
       const target = rows[row.definitionIndex];
       if (!target || target === row) return false;
