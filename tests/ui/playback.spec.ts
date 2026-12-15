@@ -371,3 +371,28 @@ for (const theme of ["light", "dark", "high-contrast"]) {
     },
   );
 }
+
+test("playback announces the current frame and depth on pause without reading each tick", async ({
+  page,
+}) => {
+  const player = await openRecording(page);
+  const status = player.getByRole("status", { name: "재생 위치 안내" });
+  const slider = player.getByRole("slider");
+  await expect(status).toHaveAttribute("aria-live", "polite");
+  await expect(status).toHaveAttribute("aria-atomic", "true");
+  await freezeTime(page);
+  await seek(page, 5);
+  await expect(status).toContainText(/5단계.*1행.*double.*깊이 3/);
+  await expect(slider).toHaveAttribute("aria-valuetext", /12단계 중 5단계/);
+  await player.getByRole("button", { name: "재생", exact: true }).click();
+  await page.clock.runFor(2000);
+  await expect(status).toBeEmpty();
+  await page.clock.runFor(2000);
+  await expect(status).toBeEmpty();
+  await player.getByRole("button", { name: "일시정지" }).click();
+  await expect(status).toContainText(/9단계.*6행.*total.*깊이 2/);
+  await slider.press("End");
+  await expect(status).toContainText(/12단계.*깊이 0/);
+  await slider.press("Home");
+  await expect(status).toContainText(/0단계.*깊이 0/);
+});

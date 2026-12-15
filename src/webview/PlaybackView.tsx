@@ -85,6 +85,7 @@ function Controls({ playback }: { playback: Playback }) {
         ref={playback.sliderRef}
         type="range"
         aria-label="재생 단계"
+        aria-valuetext={`${total}단계 중 ${seq}단계`}
         min={0}
         max={total}
         value={seq}
@@ -98,10 +99,28 @@ function Controls({ playback }: { playback: Playback }) {
 }
 
 export function PlaybackView({ playback }: { playback: Playback }) {
-  const { step } = playback;
+  const { step, seq, playing } = playback;
+  const { frame, line } = step;
+  const announcement = [
+    playback.player.total + "단계 중 " + seq + "단계",
+    line !== null && line + 1 + "행",
+    frame && callName(frame.call) + " #" + frame.call.callId,
+    "호출 깊이 " + (frame?.depth ?? 0),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <section className="playback" aria-label="기록 재생">
       <Controls playback={playback} />
+      <div
+        className="visually-hidden"
+        role="status"
+        aria-label="재생 위치 안내"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {!playing && announcement}
+      </div>
       <div className="step-summary">
         {step.line !== null && <strong>현재 {step.line + 1}행</strong>}
         <span>{describeEvent(playback)}</span>
