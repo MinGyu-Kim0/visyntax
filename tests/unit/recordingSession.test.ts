@@ -38,7 +38,7 @@ function setup() {
   };
   const unsubscribe = vi.fn();
   const watch = vi.fn((_fileName: string, _changed: () => void) => unsubscribe);
-  const playback = { show: vi.fn(), clear: vi.fn() };
+  const playback = { show: vi.fn(), clear: vi.fn(), select: vi.fn() };
   const session = createRecordingSession({ current, confirm, record, saved, send, watch, playback });
   const last = () => messages.at(-1)!;
   session.refresh(true);
@@ -375,3 +375,49 @@ it("drops old marks on reload and confirmation, then accepts only the new run", 
   session.step(show(4, 10));
   expect(playback.show.mock.calls).toEqual([[show(3), 0], [show(4), 2], [show(4, 10), 2]]);
 });
+
+const selectStep = (seq: number, runId = 2) =>
+  ({ ...show(seq, runId), type: "selectStep", requestId: 9 }) as const;
+
+it("selects only the highlighted step after checking the saved source again", async () => {
+  const { session, start, record, playback, saved, last } = setup();
+  record.mockResolvedValue(nested);
+  await start();
+  saved.mockClear();
+  await session.step(selectStep(3));
+  session.step(show(4));
+  await session.step(selectStep(3));
+  await session.step(selectStep(4, 3));
+  expect(saved).not.toHaveBeenCalled();
+  expect(playback.select).not.toHaveBeenCalled();
+  await session.step(selectStep(4));
+  expect(saved).toHaveBeenCalledOnce();
+  expect(playback.select).toHaveBeenCalledExactlyOnceWith(2);
+  saved.mockResolvedValue("changed-without-notification");
+  await session.step(selectStep(4));
+  expect(last().record?.stale).toBe(true);
+  expect(playback.clear).toHaveBeenCalledOnce();
+  expect(playback.select).toHaveBeenCalledOnce();
+  expect(record).toHaveBeenCalledOnce();
+});
+
+it.each(["edit", "seek", "close", "reload"])(
+  "drops pending code navigation on %s during the file check",
+  async (change) => {
+    const { start, session, record, saved, document, playback } = setup();
+    record.mockResolvedValue(nested);
+    await start();
+    session.step(show(3));
+    saved.mockClear();
+    saved.mockImplementationOnce(async () => {
+      if (change === "edit") document.version++;
+      if (change === "seek") session.step(show(4));
+      if (change === "close") session.dispose();
+      if (change === "reload") session.refresh(true);
+      return "secret-id";
+    });
+    await session.step(selectStep(3));
+    expect(saved).toHaveBeenCalledOnce();
+    expect(playback.select).not.toHaveBeenCalled();
+  },
+);

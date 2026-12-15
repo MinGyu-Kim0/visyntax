@@ -14,6 +14,7 @@ import type { Recorder } from "./pythonRecorder";
 interface Options extends ApprovalOptions {
   playback?: {
     show(request: StepRequest, line: number): void;
+    select(line: number): void;
     clear(): void;
   };
   record: Recorder;
@@ -56,13 +57,22 @@ export function createRecordingSession(options: Options) {
     steps = undefined;
   }
 
-  function step(request: StepRequest) {
-    if (!options.playback || disposed || request.type !== "showStep") return;
+  async function step(request: StepRequest) {
+    if (!options.playback || disposed) return;
     refresh();
     if (active || !record || record.stale || request.runId !== record.runId) return;
     steps ??= createTimeline(record.events).steps;
     const position = steps[request.seq];
     if (!position) return;
+    if (request.type === "selectStep") {
+      if (highlighted?.seq !== request.seq || position.line === null) return;
+      // 저장본을 확인하는 동안 다른 단계를 고르거나 편집하면 이 이동 요청은 만료된다.
+      highlighted = request;
+      await monitor.check();
+      refresh();
+      if (highlighted === request) options.playback.select(position.line);
+      return;
+    }
     if (position.line === null) return clearMark();
     highlighted = request;
     options.playback.show(request, position.line);
