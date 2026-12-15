@@ -125,6 +125,16 @@ async function checkPanel(page: Page, file: string, screenshot: string, restrict
   await page.keyboard.insertText(" + 2");
   await expect(view.getByText("first = 1 + 2")).toBeVisible();
   await saveEdit(page, fileTab, file, "first = 1 + 2\nsecond = first + 1\n");
+  if (restricted) {
+    for (const language of ["JavaScript", "TypeScript"]) {
+      await changeLanguage(page, language);
+      await expect(view.getByText(language + " · 구조만 지원")).toBeVisible();
+      await expect(view.getByText(/제한 모드/)).toBeVisible();
+      await expect(view.getByText("first = 1 + 2")).toBeVisible();
+      await expect(view.getByRole("region", { name: "코드 구조" })).toHaveCount(0);
+      await expect(view.getByRole("button", { name: "실행 및 기록" })).toHaveCount(0);
+    }
+  }
   await changeLanguage(page, "Plain Text");
   await expect(view.getByText("코드 파일을 열어 주세요")).toBeVisible();
   await changeLanguage(page, "Python");
@@ -503,6 +513,70 @@ async function markedLines(page: Page) {
   );
 }
 
+async function checkLanguageChange(page: Page, file: string, screenshot: string) {
+  const { view, fileTab } = await openPanel(page);
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const definition = view.getByRole("button", { name: "함수 double · 1행" });
+  const editor = page.locator(".monaco-editor.focused");
+  const marker = file + ".ran";
+  async function play() {
+    await approveRun(page, run);
+    await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+    const calls = view.getByRole("list", { name: "관측한 호출" }).getByRole("button");
+    await calls.nth(2).click();
+    await expect(view.getByRole("list", { name: "호출 스택" })).toContainText(/#3.*double/);
+    await expect.poll(() => markedLines(page)).toEqual(["1"]);
+  }
+
+  await play();
+  await fileTab.click();
+  await expect(editor).toBeVisible();
+  await changeLanguage(page, "JavaScript");
+  await expect(view.getByText("JavaScript · 구조만 지원")).toBeVisible();
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  await expect(run).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(scriptExample("javascript"));
+  await expect(definition).toBeVisible();
+  await expect(definition).not.toContainText("현재");
+  await expect(view.getByRole("tab", { name: "실행 기록" })).toHaveCount(0);
+  await changeLanguage(page, "TypeScript");
+  await expect(view.getByText("TypeScript · 구조만 지원")).toBeVisible();
+  await expect(definition).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText([
+    "class Greeter {",
+    '  hello() { return "안녕"; }',
+    "}",
+    "class LoudGreeter extends Greeter {",
+    '  hello(): string { return super.hello() + "!"; }',
+    "}",
+    "const first = new LoudGreeter();",
+    "console.log(first.hello());",
+  ].join("\n"));
+  const diagram = view.getByRole("region", { name: "클래스 관계" });
+  await expect(diagram).toContainText("Greeter 상속");
+  await expect(diagram).toContainText("예상 타입 LoudGreeter");
+  await expect(diagram).toContainText("super.hello()");
+  await expect(diagram).not.toContainText("기록");
+  const compare = diagram.getByRole("button", { name: /재정의 비교/ });
+  await compare.click();
+  await expect(compare).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: screenshot });
+  await expect(run).toHaveCount(0);
+  await fileTab.click();
+  await expect(editor).toBeVisible();
+  await runCommand(page, "File: Revert File");
+  await expect(fileTab).not.toHaveClass(/dirty/);
+  await changeLanguage(page, "Python");
+  await expect(view.getByRole("tab", { name: "구조", selected: true })).toBeVisible();
+  await expect(run).toBeEnabled();
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  expect(await readFile(marker, "utf8")).toBe("run\n");
+  await play();
+  expect(await readFile(marker, "utf8")).toBe("run\nrun\n");
+}
+
 async function checkPlayback(page: Page, file: string, screenshot: string) {
   const { view, fileTab } = await openPanel(page);
   const run = view.getByRole("button", { name: "실행 및 기록" });
@@ -810,6 +884,10 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  modes: {
+    title: "separates Python playback across language changes and records again after approval",
+    source: recordingExample,
+  },
   javascript: {
     title: "links JavaScript calls and recovers after unsaved edits without execution",
     source: scriptExample("javascript") + scriptMarker,
@@ -875,6 +953,7 @@ for (const [mode, scenario] of [
   ["development", "structure"],
   ["development", "javascript"],
   ["development", "typescript"],
+  ["development", "modes"],
   ["development", "interpreter"],
   ["development", "unicode"],
   ["development", "recording"],
@@ -889,6 +968,7 @@ for (const [mode, scenario] of [
   ["VSIX", "structure"],
   ["VSIX", "javascript"],
   ["VSIX", "typescript"],
+  ["VSIX", "modes"],
   ["VSIX", "recording"],
   ["VSIX", "recovery"],
   ["VSIX", "playback"],
@@ -915,7 +995,7 @@ for (const [mode, scenario] of [
           "window.dialogStyle": "custom",
           "editor.autoClosingBrackets": "never",
           // 여러 줄을 통째로 교체할 때 예제에 들어 있는 들여쓰기를 그대로 쓴다.
-          "editor.autoIndent": scenario === "recovery" ? "none" : undefined,
+          "editor.autoIndent": scenario === "recovery" || scenario === "modes" ? "none" : undefined,
           "telemetry.telemetryLevel": "off",
           "update.mode": "none",
           "chat.disableAIFeatures": true,
@@ -962,6 +1042,8 @@ for (const [mode, scenario] of [
           await checkDecorators(page, file, testInfo.outputPath("decorators.png"));
         else if (scenario === "classes")
           await checkClasses(page, file, testInfo.outputPath("classes.png"));
+        else if (scenario === "modes")
+          await checkLanguageChange(page, file, testInfo.outputPath("modes.png"));
         else if (scenario === "playback")
           await checkPlayback(page, file, testInfo.outputPath("playback.png"));
         else if (scenario === "recovery") await checkRecovery(page, file);
