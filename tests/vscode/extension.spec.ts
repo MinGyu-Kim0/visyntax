@@ -150,6 +150,28 @@ print(total(3))
 open(__file__ + ".ran", "w").close()
 `;
 
+async function clickPanelLink(panel: Locator, editor: Locator, link: Locator) {
+  await panel.click();
+  await expect(editor).toHaveCount(0);
+  // VS Code 1.100과 1.150은 250ms마다 Webview 초점 변화를 확인한다.
+  // 전환 중 보낸 알림이 편집기의 선택 정보를 가리지 않도록 초점이 한 주기 유지된 뒤 한 번만 누른다.
+  const focusLink = async () => {
+    await link.focus();
+    return link.evaluate(async (button) => {
+      const start = performance.now();
+      while (document.hasFocus() && document.activeElement === button) {
+        if (performance.now() - start >= 250) return true;
+        await new Promise<number>(requestAnimationFrame);
+      }
+      return false;
+    });
+  };
+  await expect.poll(focusLink).toBe(true);
+  await expect(link).toBeFocused();
+  await link.click();
+  await expect(editor).toBeVisible();
+}
+
 async function checkStructure(page: Page, file: string, screenshot: string) {
   const { view, panel, fileTab } = await openPanel(page);
   const status = page.locator('[id="status.editor.selection"]');
@@ -159,9 +181,7 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   const second = view.getByRole("button", { name: "호출 double(n + 1) · 6행" });
   await expect(definition).toBeVisible();
   await expect(total).toBeVisible();
-  await panel.click();
-  await expect(page.locator(".monaco-editor.focused")).toHaveCount(0);
-  await first.click();
+  await clickPanelLink(panel, page.locator(".monaco-editor.focused"), first);
   await expect(status).toContainText("Ln 5, Col 22 (9 selected)");
   await expect(first).toHaveAttribute("aria-current", "location");
   await page.keyboard.press("ArrowLeft");
@@ -542,11 +562,7 @@ async function checkLinks(
   await expect(diagram).toBeVisible();
   for (const [title, selection] of selections) {
     const link = diagram.getByRole("button", { name: title, exact: true });
-    // 패널 활성화와 코드 선택이 겹치면 VS Code 1.100에서 선택 상태 표시가 사라질 수 있다.
-    await panel.click();
-    await expect(editor).toHaveCount(0);
-    await link.click();
-    await expect(editor).toBeVisible();
+    await clickPanelLink(panel, editor, link);
     await expect(status).toContainText(selection);
     await expect(link).toHaveAttribute("aria-current", "location");
   }
