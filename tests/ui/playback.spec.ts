@@ -413,6 +413,37 @@ for (const theme of ["light", "dark", "high-contrast"]) {
   );
 }
 
+test("the focused timeline identifies the current call even before a live update", async ({
+  page,
+}) => {
+  const player = await openRecording(page);
+  const slider = player.getByRole("slider", { name: "재생 단계" });
+  const status = player.getByRole("status", { name: "재생 위치 안내" });
+  await slider.focus();
+  for (const [seq, context] of [
+    [5, "1행 · double #3 · 호출 깊이 3"],
+    [6, "5행 · total #2 · 호출 깊이 2"],
+    [8, "1행 · double #4 · 호출 깊이 3"],
+    [9, "6행 · total #2 · 호출 깊이 2"],
+  ] as const) {
+    await seek(page, seq);
+    const expected = "12단계 중 " + seq + "단계 · " + context;
+    await expect(slider).toHaveAttribute("aria-valuetext", expected);
+    await expect(status).toHaveText(expected);
+    await expect(status).toHaveAttribute("aria-live", "off");
+  }
+  await send(page, { ...idle, requestId: 2, record: { ...recorded, stale: true } });
+  await slider.press("ArrowLeft");
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    "오래된 기록 · 12단계 중 8단계 · 1행 · double #4 · 호출 깊이 3",
+  );
+  await player.getByRole("button", { name: "이전", exact: true }).press("Enter");
+  await expect(status).toHaveAttribute("aria-live", "polite");
+  await expect(status).toHaveText("오래된 기록 · 12단계 중 7단계 · 6행 · total #2 · 호출 깊이 2");
+  await expectNoExecution(page);
+});
+
 test("playback announces the current frame and depth on pause without reading each tick", async ({
   page,
 }) => {
@@ -428,10 +459,15 @@ test("playback announces the current frame and depth on pause without reading ea
   await player.getByRole("button", { name: "재생", exact: true }).click();
   await page.clock.runFor(2000);
   await expect(status).toBeEmpty();
+  await expect(slider).toHaveAttribute("aria-valuetext", "자동 재생 중");
   await page.clock.runFor(2000);
   await expect(status).toBeEmpty();
   await player.getByRole("button", { name: "일시정지" }).click();
   await expect(status).toContainText(/9단계.*6행.*total.*깊이 2/);
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    "12단계 중 9단계 · 6행 · total #2 · 호출 깊이 2",
+  );
   await slider.press("End");
   await expect(status).toContainText(/12단계.*깊이 0/);
   await slider.press("Home");
