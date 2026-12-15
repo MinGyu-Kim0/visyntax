@@ -61,7 +61,11 @@
     "package": "node scripts/build.mjs && vsce package --no-dependencies --out visyntax.vsix"
   },
   "devDependencies": {
+    "@babel/parser": "7.29.19",
+    "@babel/traverse": "7.29.18",
+    "@babel/types": "7.29.18",
     "@playwright/test": "1.66.0",
+    "@types/babel__traverse": "7.28.0",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
