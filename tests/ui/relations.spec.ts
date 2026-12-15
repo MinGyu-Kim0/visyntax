@@ -101,3 +101,48 @@ test("shows which hello is running and unlinks those names on edit", async ({ pa
   await expect(frames.first()).not.toContainText("Greeter.hello");
   await expect(frames.first()).toContainText("hello");
 });
+
+test("separates application and call order and opens the chosen stack without a rerun", async ({
+  page,
+}) => {
+  const run = await showExample(page, decoratorExample);
+  const view = page.getByRole("region", { name: "데코레이터" });
+  const applied = view.getByRole("list", { name: "정의할 때" }).getByRole("button");
+  await expect(applied).toHaveText([/B 적용/, /A 적용/]);
+  await expect(view.getByRole("button", { name: "@A · 23행" })).toContainText("outer");
+  await expect(view.getByRole("button", { name: "@B · 24행" })).toContainText("inner");
+  const flow = view.getByRole("list", { name: "호출할 때" }).getByRole("button");
+  await expect(flow).toHaveText([
+    /A 진입.*outer/,
+    /B 진입.*inner/,
+    /원본 double 진입/,
+    /원본 double 종료.*B 복귀/,
+    /B 종료.*A 복귀/,
+    /A 종료/,
+  ]);
+  const slider = page.getByRole("slider");
+  const stage = page.getByRole("list", { name: "호출 스택" }).getByRole("listitem");
+  const call = run.events.find((e) => e.kind === "call" && e.name === "B")!;
+  await applied.first().click();
+  await expect(slider).toBeFocused();
+  await expect(slider).toHaveValue(String(call.seq));
+  await expect(stage.first()).toContainText("B");
+  await page.getByRole("tab", { name: "구조" }).click();
+  await expect(applied.first()).toHaveAttribute("aria-current", "step");
+  await flow.first().focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(flow.nth(2)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(slider).toBeFocused();
+  await expect(stage).toHaveText([/double/, /inner/, /outer/, /파일 최상위/]);
+  await page.getByRole("tab", { name: "구조" }).click();
+  await flow.nth(3).click();
+  await expect(stage.first()).toContainText("inner");
+  const sent: { type: string }[] = await requests(page);
+  expect(sent.filter((s) => s.type === "showStep")).toHaveLength(3);
+  expect(sent.some((s) => s.type === "startRecording")).toBe(false);
+  expect(await page.getByRole("region", { name: "표준 출력" }).locator("pre").textContent()).toBe(
+    run.stdout,
+  );
+});

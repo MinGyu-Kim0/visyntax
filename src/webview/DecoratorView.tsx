@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import type { DecoratorFlow } from "../shared/decorators";
+import type { FlowStep } from "../shared/playback";
+import { FlowList, type FlowControls } from "./FlowList";
 import { SourceLink, type SourceLinks } from "./SourceLink";
 
-interface Props {
+interface Props extends FlowControls {
   flows: DecoratorFlow[];
   links: SourceLinks;
   status: string;
@@ -10,13 +12,23 @@ interface Props {
 
 function Nest({ flow, links }: { flow: DecoratorFlow; links: SourceLinks }) {
   const { target, layers } = flow;
-  const tag = (layer: typeof target) => (
-    <SourceLink key={layer.nodeId} node={layer} links={links} title={layer.label}>
-      <code>
-        <bdi>{layer.label}</bdi>
-      </code>
-    </SourceLink>
-  );
+  const wrappers = new Map(flow.applications.map((a) => [a.layer, a.returned]));
+  function tag(layer: typeof target) {
+    const wrapper = wrappers.get(layer);
+    return (
+      <SourceLink key={layer.nodeId} node={layer} links={links} title={layer.label}>
+        <code>
+          <bdi>{layer.label}</bdi>
+        </code>
+        {wrapper && wrapper !== target && (
+          <span className="wrapper">
+            {" "}
+            · <bdi>{wrapper.label}</bdi>
+          </span>
+        )}
+      </SourceLink>
+    );
+  }
   // 좁은 패널에서는 세 겹까지만 들여쓰고 나머지 @도 원문 순서로 보인다.
   let content: ReactNode = (
     <>
@@ -42,7 +54,28 @@ function Nest({ flow, links }: { flow: DecoratorFlow; links: SourceLinks }) {
   return content;
 }
 
-export function DecoratorView({ flows, links, status }: Props) {
+function Flow({ flow, ...controls }: FlowControls & { flow: DecoratorFlow }) {
+  function describe({ call, kind }: FlowStep) {
+    const layer = flow.wrapperLayers.get(call.callId)?.decorator?.name;
+    const subject = layer ?? "원본 " + call.name;
+    if (kind === "call") return subject + " 진입" + (layer ? " · " + call.name : "");
+    const parent = call.parentCallId && flow.wrapperLayers.get(call.parentCallId)?.decorator?.name;
+    return subject + " 종료" + (parent ? " · " + parent + " 복귀" : "");
+  }
+  return (
+    <>
+      <FlowList
+        title="정의할 때"
+        steps={flow.applications.map(({ call }) => ({ kind: "call", call, seq: call.seq }))}
+        describe={({ call }) => call.name + " 적용"}
+        {...controls}
+      />
+      <FlowList title="호출할 때" steps={flow.steps} describe={describe} {...controls} />
+    </>
+  );
+}
+
+export function DecoratorView({ flows, links, status, ...controls }: Props) {
   if (!flows.length) return null;
   return (
     <section className="relations" aria-label="데코레이터">
@@ -53,6 +86,7 @@ export function DecoratorView({ flows, links, status }: Props) {
       {flows.map((flow) => (
         <div className="decorated" key={flow.target.nodeId}>
           <Nest flow={flow} links={links} />
+          <Flow flow={flow} {...controls} />
         </div>
       ))}
     </section>

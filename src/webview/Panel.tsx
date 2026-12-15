@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { indexDefinitions } from "../shared/definitions";
 import { decoratorFlows } from "../shared/decorators";
 import { DecoratorView } from "./DecoratorView";
@@ -44,6 +44,23 @@ export function Panel({
     () => (definitions ? decoratorFlows(definitions, playback.timeline) : []),
     [definitions, playback.timeline],
   );
+  const focusTimeline = useRef(false);
+  useLayoutEffect(() => {
+    if (active === 1 && focusTimeline.current) {
+      focusTimeline.current = false;
+      playback.sliderRef.current?.focus();
+    }
+  }, [active, playback.sliderRef]);
+
+  function seek(seq: number) {
+    if (!playback.timeline) return;
+    playback.player.seek(seq);
+    if (active === 1) playback.sliderRef.current?.focus();
+    else {
+      focusTimeline.current = true;
+      setActive(1);
+    }
+  }
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     let next: number;
@@ -131,6 +148,8 @@ export function Panel({
             {structure?.status === "ready" && (
               <DecoratorView
                 flows={decorators}
+                playback={playback}
+                seek={seek}
                 links={{
                   select: onSelect,
                   activeId: structure.activeId,
