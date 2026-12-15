@@ -18,6 +18,35 @@ const inner = {
 const result = { status: "ready", nodes: [outer, inner] };
 const reply = { schemaVersion: 1, requestId: 7, result };
 
+it("keeps base, constructor and super syntax only on matching node kinds", () => {
+  const read = (fields: object) =>
+    readAnalysis({ ...reply, result: { ...result, nodes: [{ ...outer, ...fields }] } }, 7, source);
+  for (const facts of [
+    { kind: "class", base: "Base" },
+    { kind: "class", base: null },
+    { callee: "Child", assignedTo: "first" },
+    { superMethod: "hello" },
+  ]) {
+    const analysis = read(facts);
+    expect(analysis?.status).toBe("ready");
+    if (analysis?.status !== "ready") return;
+    const { nodes } = createNodeIndex(4, analysis.nodes);
+    expect(nodes[0]).toMatchObject(facts);
+    const structure = { status: "ready", nodes, activeId: null, definitionIds: [] };
+    expect(
+      readStructure({ schemaVersion: 1, requestId: 3, type: "structure", structure }),
+    ).toBeDefined();
+  }
+  for (const fields of [
+    { base: "X" },
+    { assignedTo: "x" },
+    { kind: "method", superMethod: "m" },
+    { callee: "C", superMethod: "m" },
+    { kind: "function", base: null },
+  ])
+    expect(read(fields)).toBeUndefined();
+});
+
 it("carries decorator links to the right declaration without exposing editor ranges", () => {
   const decorator = { targetLine: 1, expressionLine: 0, name: "A" };
   const nodes = [

@@ -110,6 +110,28 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(nodes[1]["parent"], 0)
         self.assertNotIn("callee", nodes[0])
 
+    def test_class_relationships_use_syntax_not_text_or_execution(self):
+        nodes = self.analyze(
+            "class Base: pass\nclass Child(Base):\n"
+            "    def hello(self): return super().hello()\n"
+            "one = Child(); 둘: Base = Child()\n"
+            "class Mixed(Base, Child): pass\nclass Dynamic(get_base()): pass\n"
+            "obj.Child(); a = b = Child(); obj.super().hello()\n"
+            "raise AssertionError\n"
+        )["nodes"]
+        self.assertEqual(
+            [n.get("base", "-") for n in nodes if n["kind"] == "class"],
+            ["-", "Base", None, None],
+        )
+        self.assertEqual(
+            [(n["label"], n["superMethod"]) for n in nodes if "superMethod" in n],
+            [("super().hello()", "hello")],
+        )
+        self.assertEqual(
+            [n.get("assignedTo") for n in nodes if n.get("callee") == "Child"],
+            ["one", "둘", None],
+        )
+
     def test_decorator_includes_at_and_parentheses_but_not_trailing_comment(self):
         nodes = self.analyze('a @ b\n@(\n    mark("한😀")\n)  # tag\ndef f(): pass')["nodes"]
         self.assertEqual([node["kind"] for node in nodes], ["decorator", "call", "function"])
