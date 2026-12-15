@@ -1,7 +1,7 @@
 import { parse } from "@babel/parser";
 import traverse, { type NodePath } from "@babel/traverse";
-import type { Class, ClassMethod, ClassPrivateMethod, Node } from "@babel/types";
-import type { AnalysisResult, SyntaxNode } from "../host/analysis";
+import type { Class, ClassMethod, ClassPrivateMethod, File, Node } from "@babel/types";
+import type { AnalysisResult, Point, SyntaxNode } from "../host/analysis";
 
 export type ScriptLanguage = "javascript" | "typescript";
 
@@ -53,13 +53,31 @@ function editorPositions(source: string) {
   };
 }
 
+function syntaxReason(code: unknown) {
+  if (code === "UnterminatedString" || code === "UnterminatedTemplate") return "string";
+  if (code === "InvalidOrUnexpectedToken") return "character";
+  return "syntax";
+}
+
 export function analyzeScript(source: string, language: ScriptLanguage): AnalysisResult {
-  const tree = parse(source, {
-    sourceType: "unambiguous",
-    plugins: language === "typescript" ? ["typescript"] : [],
-    attachComment: false,
-  });
   const position = editorPositions(source);
+  try {
+    const tree = parse(source, {
+      sourceType: "unambiguous",
+      plugins: language === "typescript" ? ["typescript"] : [],
+      attachComment: false,
+    });
+    return { status: "ready", nodes: collectNodes(tree, source, position) };
+  } catch (error) {
+    if (error instanceof SyntaxError && "pos" in error && typeof error.pos === "number") {
+      const reason = syntaxReason("reasonCode" in error && error.reasonCode);
+      return { status: "syntaxError", reason, position: position(error.pos) };
+    }
+    return { status: "failed" };
+  }
+}
+
+function collectNodes(tree: File, source: string, position: (offset: number) => Point) {
   const nodes: SyntaxNode[] = [];
   const indices = new Map<Node, number>();
   const links: (() => void)[] = [];
@@ -153,5 +171,5 @@ export function analyzeScript(source: string, language: ScriptLanguage): Analysi
     },
   });
   for (const resolve of links) resolve();
-  return { status: "ready", nodes };
+  return nodes;
 }

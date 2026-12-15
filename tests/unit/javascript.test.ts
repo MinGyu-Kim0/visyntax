@@ -232,3 +232,37 @@ it("binds TypeScript generic calls and new expressions to local declarations", (
     [undefined, 3],
   ]);
 });
+
+it.each(["javascript", "typescript"] as const)(
+  "reports an editor position for invalid %s without copying parser messages or source",
+  (language) => {
+    const line = 'const s = "한😀"; double(1;';
+    const source = "const n = 1;\r\n" + line;
+    const result = analyzeScript(source, language);
+    expect(result).toEqual({
+      status: "syntaxError",
+      reason: "syntax",
+      position: { line: 1, character: line.length - 1 },
+    });
+    expect(readAnalysis({ schemaVersion, requestId: 2, result }, 2, source)).toEqual(result);
+    expect(outline(source.slice(0, -1) + ");", language)[0]?.label).toBe("double(1)");
+    expect(analyzeScript('let s = "unfinished', language)).toEqual({
+      status: "syntaxError",
+      reason: "string",
+      position: { line: 0, character: 8 },
+    });
+    expect(analyzeScript("const n = 😀;", language)).toEqual({
+      status: "syntaxError",
+      reason: "character",
+      position: { line: 0, character: 10 },
+    });
+  },
+);
+
+it("rejects type annotations in JavaScript and JSX in both modes", () => {
+  const typed = "function double(n: number) { return 2 * n; }";
+  expect(analyzeScript(typed, "javascript")).toMatchObject({ status: "syntaxError" });
+  expect(outline(typed, "typescript")[0]?.label).toBe("double");
+  for (const mode of ["javascript", "typescript"] as const)
+    expect(analyzeScript("const n = <Tag />;", mode)).toMatchObject({ status: "syntaxError" });
+});
