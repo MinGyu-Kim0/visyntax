@@ -22,6 +22,8 @@ export function createTimeline(
   resolve?: (entry: Entry) => Definition | undefined,
 ) {
   const calls: ObservedCall[] = [];
+  // 진입 시점의 스택에 미래의 종료 정보를 쓰지 않고, 관측한 종료만 별도로 찾는다.
+  const exits = new Map<number, Extract<TraceEvent, { kind: "return" }>>();
   const steps: PlaybackStep[] = [{ event: null, frame: null, line: null }];
 
   // TraceOrder가 검증한 순서다. 바뀐 최상단만 만들고 이전 단계의 부모를 공유한다.
@@ -36,11 +38,14 @@ export function createTimeline(
     } else if (event.kind === "line") {
       frame = { ...frame!, lastLine: event.line };
     } else if (event.kind === "return") {
+      exits.set(event.callId, event);
       frame = frame!.parent;
     }
     // 예외는 처리될 수 있다. 프레임 종료에서만 호출자의 직전 관측 행으로 복귀한다.
     const line = event.kind === "return" ? (frame?.lastLine ?? null) : event.line;
     steps.push({ event, frame, line });
   }
-  return { calls, steps };
+  return { calls, steps, exits };
 }
+
+export type Timeline = ReturnType<typeof createTimeline>;
