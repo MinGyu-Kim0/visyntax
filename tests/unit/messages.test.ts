@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readLocation, readRequest } from "../../src/shared/messages";
+import { readLocation, readRequest, readStepPreview } from "../../src/shared/messages";
 
 const selection = { type: "selectNode", schemaVersion: 1, requestId: 2, nodeId: "line-1" };
 
@@ -86,4 +86,38 @@ it("requires only the Host state revision to start, and the active run ID to sto
   }
   expect(readRequest({ ...start, revision: 0 })).toBeUndefined();
   expect(readRequest({ ...stop, runId: -1 })).toBeUndefined();
+});
+
+it("allows only a run and a step for marks and explicit selection", () => {
+  const show = { ...ready, type: "showStep", runId: 2, seq: 0 };
+  const select = { ...show, type: "selectStep", seq: 1 };
+  expect(readRequest(show)).toEqual(show);
+  expect(readRequest(select)).toEqual(select);
+  expect(readRequest({ ...select, seq: 0 })).toBeUndefined();
+  for (const fields of [
+    { line: 1 },
+    { path: "other.py" },
+    { runId: 0 },
+    { seq: -1 },
+    { seq: 0.5 },
+    { schemaVersion: 2 },
+  ]) {
+    expect(readRequest({ ...show, ...fields })).toBeUndefined();
+    expect(readRequest({ ...select, ...fields })).toBeUndefined();
+  }
+});
+
+it("binds a bounded preview to the request, run, step and observed line", () => {
+  const preview = { ...ready, type: "stepPreview", runId: 3, seq: 5, line: 0, preview: "f()" };
+  expect(readStepPreview(preview)).toEqual(preview);
+  for (const fields of [
+    { requestId: 0 },
+    { seq: 0 },
+    { runId: -1 },
+    { line: -1 },
+    { preview: "x".repeat(241) },
+    { path: "other.py" },
+  ]) {
+    expect(readStepPreview({ ...preview, ...fields })).toBeUndefined();
+  }
 });

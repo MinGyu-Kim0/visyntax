@@ -4,6 +4,7 @@ import {
   type LineLocation,
   type LocationMessage,
   type SelectionAction,
+  type StepRequest,
 } from "../shared/messages";
 
 export interface LineTarget {
@@ -23,6 +24,7 @@ export function createSession(
     start(runId: number, revision: number): void;
     stop(runId: number): void;
   },
+  onStep?: (request: StepRequest) => void,
 ) {
   let lastRequestId = 0;
   let revision = 0;
@@ -50,6 +52,10 @@ export function createSession(
     if (request.type === "ready") {
       lastRequestId = request.requestId;
       refresh(true);
+    } else if (request.type === "showStep" || request.type === "selectStep") {
+      if (!onStep || !lastRequestId) return;
+      lastRequestId = request.requestId;
+      onStep(request);
     } else if (request.type === "startRecording" || request.type === "stopRecording") {
       if (!recording || !lastRequestId) return;
       lastRequestId = request.requestId;

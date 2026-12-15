@@ -114,3 +114,22 @@ it("requires a connected panel and rejects delayed, duplicate and malformed run 
   expect(recording.start).toHaveBeenCalledExactlyOnceWith(2, 1);
   expect(recording.stop).toHaveBeenCalledExactlyOnceWith(2);
 });
+
+it("routes only fresh step requests after ready and never treats them as run requests", () => {
+  const recording = { refresh: vi.fn(), start: vi.fn(), stop: vi.fn() };
+  const step = vi.fn();
+  const panel = createSession(() => undefined, vi.fn(), undefined, recording, step);
+  const show = { ...ready, type: "showStep", requestId: 2, runId: 5, seq: 2 };
+  const select = { ...show, type: "selectStep", requestId: 4 };
+  panel.receive(show);
+  expect(step).not.toHaveBeenCalled();
+  panel.receive(ready);
+  panel.receive({ ...show, line: 12 });
+  panel.receive(show);
+  panel.receive(show);
+  panel.receive(select);
+  panel.receive({ ...show, requestId: 3 });
+  expect(step.mock.calls).toEqual([[show], [select]]);
+  expect(recording.start).not.toHaveBeenCalled();
+  expect(recording.stop).not.toHaveBeenCalled();
+});
