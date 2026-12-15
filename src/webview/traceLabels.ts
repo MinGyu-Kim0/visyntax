@@ -27,6 +27,10 @@ export function detail(event: TraceEvent, calls: ObservedCall[]) {
   }
 }
 
+export function describeReturn(name: string, parent?: ObservedCall) {
+  return name + " 종료" + (parent ? " · " + callName(parent) + " 복귀" : "");
+}
+
 export function describeEvent({ step, calls }: Playback) {
   const { event, frame } = step;
   if (!event) return "첫 단계 전입니다.";
@@ -39,6 +43,6 @@ export function describeEvent({ step, calls }: Playback) {
     case "exception":
       return name + " · 예외 " + event.name;
     case "return":
-      return name + " 종료" + (frame ? " · " + callName(frame.call) + " 복귀" : "");
+      return describeReturn(name, frame?.call);
   }
 }

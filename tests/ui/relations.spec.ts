@@ -328,3 +328,74 @@ test("compares just one pair of overrides at a time without changing the editor"
   await expect(view.locator("[data-compare]")).toHaveCount(0);
   expect(await requests(page)).toHaveLength(1);
 });
+
+test("opens both observed child to parent paths and their real returns", async ({ page }) => {
+  const run = await showExample(page, classExample);
+  const view = page.getByRole("region", { name: "클래스 관계" });
+  const steps = page.getByRole("list", { name: "메서드 호출 순서" }).getByRole("button");
+  const path = [
+    /LoudGreeter.hello 진입/,
+    /\dGreeter.hello 진입/,
+    /Greeter.hello 종료 · LoudGreeter.hello 복귀/,
+    /LoudGreeter.hello 종료/,
+  ];
+  await expect(steps).toHaveText([...path, ...path]);
+  const frames = page
+    .getByRole("list", { name: "호출 스택" })
+    .getByRole("listitem")
+    .locator("code");
+  const calls = run.events.filter((e) => e.kind === "call" && e.name === "hello");
+  for (const i of [0, 1]) {
+    await steps.nth(4 * i).click();
+    await expect(page.getByRole("slider")).toHaveValue(String(calls[2 * i]!.seq));
+    await expect(frames.first()).toHaveText("LoudGreeter.hello");
+    await steps.nth(4 * i + 1).click();
+    await expect(page.getByRole("slider")).toHaveValue(String(calls[2 * i + 1]!.seq));
+    await expect(frames).toHaveText(["Greeter.hello", "LoudGreeter.hello", "파일 최상위"]);
+    await page.getByRole("tab", { name: "구조" }).click();
+    await expect(
+      view.getByRole("button", { name: "Greeter.hello · 2행", exact: true }),
+    ).toContainText("현재");
+    await steps.nth(4 * i + 2).click();
+    await expect(steps.nth(4 * i + 2)).toHaveAttribute("aria-current", "step");
+    await expect(frames).toHaveText(["LoudGreeter.hello", "파일 최상위"]);
+    await page.getByRole("tab", { name: "구조" }).click();
+    await expect(
+      view.getByRole("button", { name: "LoudGreeter.hello · 6행", exact: true }),
+    ).toContainText("현재");
+  }
+  await send(page, { ...idle, requestId: 2, record: { ...run, stale: true } });
+  await expect(steps).toHaveCount(0);
+  await expect(view.getByRole("button", { name: /재정의 비교/ })).toHaveCount(1);
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  await expect(steps).toHaveCount(0);
+  expect(
+    (await requests(page)).filter((m: { type: string }) => m.type === "startRecording"),
+  ).toHaveLength(0);
+});
+
+test("keeps the override with no parent execution when super is omitted", async ({ page }) => {
+  const run = await showExample(page, classExample.replace('super().hello() + "!"', '"반가워!"'));
+  const view = page.getByRole("region", { name: "클래스 관계" });
+  await expect(view).toContainText("Greeter 상속");
+  await expect(view.getByRole("button", { name: /재정의 비교/ })).toHaveCount(1);
+  await expect(view.getByRole("button", { name: /super/ })).toHaveCount(0);
+  const steps = view.getByRole("list", { name: "메서드 호출 순서" }).getByRole("button");
+  await expect(steps).toHaveCount(4);
+  await expect(steps).toHaveText(Array(4).fill(/LoudGreeter.hello/));
+  await send(page, {
+    ...idle,
+    requestId: 2,
+    record: {
+      ...run,
+      runId: 2,
+      events: run.events.slice(
+        0,
+        run.events.findIndex((e) => e.kind === "call" && e.name === "hello") + 1,
+      ),
+      outcome: { status: "timeout" },
+    },
+  });
+  await expect(view).toContainText("여기까지 관측");
+  await expect(steps).toHaveText([/LoudGreeter.hello 진입/]);
+});

@@ -46,8 +46,11 @@ export function Panel({
     () => (definitions ? decoratorFlows(definitions, playback.timeline) : []),
     [definitions, playback.timeline],
   );
-  const decoratorProps = { flows: decorators, playback, seek, status: recordStatus(recording) };
-  const relations = useMemo(() => definitions && classRelations(definitions), [definitions]);
+  const relations = useMemo(
+    () => definitions && classRelations(definitions, playback.timeline),
+    [definitions, playback.timeline],
+  );
+  const controls = { playback, seek, status: recordStatus(recording) };
   const links = {
     select: onSelect,
     activeId: structure?.status === "ready" ? structure.activeId : null,
@@ -154,8 +157,8 @@ export function Panel({
               </svg>
               편집기에서 {location.line + 1}행 선택
             </button>
-            <DecoratorView {...decoratorProps} links={links} />
-            {relations && <ClassView relations={relations} links={links} />}
+            <DecoratorView flows={decorators} {...controls} links={links} />
+            {relations && <ClassView relations={relations} links={links} {...controls} />}
             {structure && (
               <StructureView
                 structure={structure}
@@ -180,7 +183,8 @@ export function Panel({
         tabIndex={0}
       >
         <RecordingView state={recording} playback={playback}>
-          <DecoratorView {...decoratorProps} />
+          <DecoratorView flows={decorators} {...controls} />
+          {relations && <ClassView relations={relations} {...controls} />}
         </RecordingView>
       </section>
     </main>

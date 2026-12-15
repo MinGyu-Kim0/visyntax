@@ -1,18 +1,47 @@
 import { useState } from "react";
 import type { ClassRelations, MethodInfo } from "../shared/classes";
 import { SourceLink, type SourceLinks } from "./SourceLink";
+import { FlowList, type FlowControls } from "./FlowList";
+import { callName, describeReturn } from "./traceLabels";
 
-interface Props {
+interface Props extends FlowControls {
   relations: ClassRelations;
-  links: SourceLinks;
+  links?: SourceLinks;
+  status: string;
 }
 
-export function ClassView({ relations: { classes, instances }, links }: Props) {
+export function ClassView({
+  relations: { classes, instances, steps },
+  links,
+  status,
+  ...controls
+}: Props) {
   const [pair, compare] = useState<MethodInfo | null>(null);
   if (!classes.length) return null;
+  const flow = (
+    <FlowList
+      title="메서드 호출 순서"
+      steps={steps}
+      {...controls}
+      describe={({ call, kind, seq }) =>
+        kind === "call"
+          ? callName(call) + " 진입"
+          : describeReturn(callName(call), controls.playback.timeline?.steps[seq]?.frame?.call)
+      }
+    />
+  );
+  if (!links)
+    return steps.length ? (
+      <section className="relations" aria-label="메서드 흐름">
+        {flow}
+      </section>
+    ) : null;
   return (
     <section className="relations" aria-label="클래스 관계">
-      <h2>클래스 관계</h2>
+      <header>
+        <h2>클래스 관계</h2>
+        <span>{status}</span>
+      </header>
       <p>상속과 예상 타입은 이름으로 찾은 후보입니다.</p>
       {classes.map(({ node, base, methods }) => {
         const inheritance = base
@@ -52,6 +81,7 @@ export function ClassView({ relations: { classes, instances }, links }: Props) {
         );
       })}
       <Instances instances={instances} links={links} />
+      {flow}
     </section>
   );
 }
