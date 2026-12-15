@@ -1,74 +1,18 @@
-import { expect, test, type Page } from "@playwright/test";
-import { webviewHtml } from "../../src/host/html";
+import { expect, test } from "@playwright/test";
+import {
+  current,
+  done,
+  idle,
+  loadPanel,
+  moduleEntry,
+  observed,
+  origin,
+  outline,
+  requests,
+  send,
+} from "./webview";
 
-const origin = "https://visyntax.test";
-const current = {
-  schemaVersion: 1,
-  type: "location",
-  requestId: 1,
-  location: {
-    nodeId: "line-1",
-    fileName: "example.py",
-    line: 5,
-    character: 13,
-    preview: "    second = double(n + 1)",
-  },
-};
-
-const outline = {
-  type: "structure",
-  schemaVersion: 1,
-  requestId: 2,
-  structure: {
-    status: "ready",
-    nodes: [
-      { nodeId: "d", kind: "function", label: "double", line: 0, depth: 0 },
-      { nodeId: "t", kind: "function", label: "total", line: 3, depth: 0 },
-      { nodeId: "first", kind: "call", label: "double(n)", line: 4, depth: 1 },
-      { nodeId: "second", kind: "call", label: "double(n + 1)", line: 5, depth: 1 },
-    ],
-    activeId: "second",
-    definitionIds: ["d"],
-  },
-};
-
-function send(page: Page, message: unknown) {
-  return page.evaluate((data) => window.postMessage(data, "*"), message);
-}
-
-function requests(page: Page) {
-  return page.evaluate(() => Reflect.get(window, "requests"));
-}
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    const requests: unknown[] = [];
-    let state: unknown;
-    Object.assign(window, {
-      requests,
-      acquireVsCodeApi: () => ({
-        postMessage: (message: unknown) => requests.push(message),
-        getState: () => state,
-        setState: (next: unknown) => {
-          state = next;
-        },
-      }),
-    });
-  });
-  const html = webviewHtml({
-    cspSource: origin,
-    script: origin + "/webview.js",
-    style: origin + "/webview.css",
-  });
-  await page.route("**/*", (route) => {
-    const url = route.request().url();
-    if (url === origin + "/") return route.fulfill({ contentType: "text/html", body: html });
-    if (url === origin + "/webview.js") return route.fulfill({ path: "dist/webview/webview.js" });
-    if (url === origin + "/webview.css") return route.fulfill({ path: "dist/webview/webview.css" });
-    return route.abort();
-  });
-  await page.goto(origin);
-});
+test.beforeEach(loadPanel);
 
 test("connects once, shows the current Python line and sends just its ID on Enter", async ({
   page,
@@ -382,15 +326,6 @@ test("loads only the stylesheet and script and enforces the nonce in Chromium", 
   expect(await page.pageErrors()).toHaveLength(0);
 });
 
-const idle = {
-  schemaVersion: 1,
-  type: "recording",
-  requestId: 1,
-  record: null,
-  active: null,
-  notice: null,
-  blocked: null,
-};
 const running = { runId: 2, phase: "recording", stale: false, fileName: "example.py" };
 
 test("recording controls send only a revision on explicit start and a run ID on stop", async ({
@@ -467,29 +402,6 @@ test("recording controls still stop the active process after the source editor c
   await page.getByRole("button", { name: "실행 중단" }).click();
   expect((await requests(page)).at(-1)).toMatchObject({ type: "stopRecording", runId: 2 });
 });
-
-const moduleEntry = {
-  kind: "call",
-  frame: "module",
-  name: "<module>",
-  seq: 1,
-  line: null,
-  callId: 1,
-  parentCallId: null,
-};
-const done = {
-  runId: 2,
-  fileName: "example.py",
-  stale: false,
-  outcome: { status: "complete" },
-  events: [
-    moduleEntry,
-    { kind: "line", seq: 2, line: 8, callId: 1 },
-    { kind: "return", seq: 3, line: 8, callId: 1 },
-  ],
-  stdout: "14\n",
-  stderr: "",
-};
 
 test("recording history distinguishes callbacks after the module returns from file start", async ({
   page,
@@ -574,37 +486,6 @@ test("recording result distinguishes the last observed step and the origin of fa
   await expect(page.getByText("9행", { exact: false })).toHaveCount(0);
   expect(await requests(page)).toHaveLength(1);
 });
-
-const observed = [
-  moduleEntry,
-  { kind: "line", callId: 1, seq: 2, line: 8 },
-  { ...moduleEntry, frame: "function", name: "total", callId: 2, seq: 3, parentCallId: 1, line: 3 },
-  { kind: "line", callId: 2, seq: 4, line: 4 },
-  {
-    ...moduleEntry,
-    frame: "function",
-    name: "double",
-    callId: 3,
-    seq: 5,
-    parentCallId: 2,
-    line: 0,
-  },
-  { kind: "return", callId: 3, seq: 6, line: 1 },
-  { kind: "line", callId: 2, seq: 7, line: 5 },
-  {
-    ...moduleEntry,
-    frame: "function",
-    name: "double",
-    callId: 4,
-    seq: 8,
-    parentCallId: 2,
-    line: 0,
-  },
-  { kind: "return", callId: 4, seq: 9, line: 1 },
-  { kind: "line", callId: 2, seq: 10, line: 6 },
-  { kind: "return", callId: 2, seq: 11, line: 6 },
-  { kind: "return", callId: 1, seq: 12, line: 8 },
-];
 
 for (const theme of ["light", "dark", "high-contrast"]) {
   test(
