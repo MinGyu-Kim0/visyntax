@@ -433,12 +433,22 @@ async function checkPlayback(page: Page, file: string, screenshot: string) {
 const repeatExample =
   decoratorExample.replace("value = fn(n)", "value = fn(n) + fn(n)") + runMarker;
 
-async function checkLinks(page: Page, diagram: Locator, selections: [string, string][]) {
+async function checkLinks(
+  page: Page,
+  panel: Locator,
+  diagram: Locator,
+  selections: [string, string][],
+) {
   const status = page.locator('[id="status.editor.selection"]');
+  const editor = page.locator(".monaco-editor.focused");
   await expect(diagram).toBeVisible();
   for (const [title, selection] of selections) {
     const link = diagram.getByRole("button", { name: title, exact: true });
+    // 패널 활성화와 코드 선택이 겹치면 VS Code 1.100에서 선택 상태 표시가 사라질 수 있다.
+    await panel.click();
+    await expect(editor).toHaveCount(0);
     await link.click();
+    await expect(editor).toBeVisible();
     await expect(status).toContainText(selection);
     await expect(link).toHaveAttribute("aria-current", "location");
   }
@@ -446,9 +456,9 @@ async function checkLinks(page: Page, diagram: Locator, selections: [string, str
 }
 
 async function checkDecorators(page: Page, file: string, screenshot: string) {
-  const { view, fileTab } = await openPanel(page);
+  const { view, panel, fileTab } = await openPanel(page);
   const diagram = view.getByRole("region", { name: "데코레이터", exact: true });
-  const status = await checkLinks(page, diagram, [
+  const status = await checkLinks(page, panel, diagram, [
     ["@A · 23행", "Ln 23, Col 3 (2 selected)"],
     ["@B · 24행", "Ln 24, Col 3 (2 selected)"],
     ["원본 double · 25행", "Ln 25, Col 15 (14 selected)"],
@@ -496,9 +506,9 @@ async function checkDecorators(page: Page, file: string, screenshot: string) {
 }
 
 async function checkClasses(page: Page, file: string, screenshot: string) {
-  const { view, fileTab } = await openPanel(page);
+  const { view, panel, fileTab } = await openPanel(page);
   const diagram = view.getByRole("region", { name: "클래스 관계" });
-  const status = await checkLinks(page, diagram, [
+  const status = await checkLinks(page, panel, diagram, [
     ["Greeter 선언 · 1행", "Ln 1, Col 15 (14 selected)"],
     ["LoudGreeter 선언 · 5행", "Ln 5, Col 28 (27 selected)"],
     ["Greeter.hello · 2행", "Ln 2, Col 21 (20 selected)"],
