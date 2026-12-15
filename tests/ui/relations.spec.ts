@@ -465,3 +465,54 @@ test("pages long call paths by occurrence and follows the active step across bou
   await send(page, { ...idle, requestId: 2, record: { ...run, runId: 2 } });
   await expect(flow).toHaveAttribute("start", "1");
 });
+
+for (const theme of ["light", "dark", "high-contrast"]) {
+  test("keeps both diagrams readable by keyboard at 320px in " + theme, async ({ page }, info) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.emulateMedia({
+      colorScheme: theme === "light" ? "light" : "dark",
+      forcedColors: theme === "high-contrast" ? "active" : "none",
+      reducedMotion: "reduce",
+    });
+    const sample = decoratorExample + "\n" + classExample;
+    await showExample(page, sample);
+    const diagrams = page.getByRole("tabpanel", { name: "구조" });
+    const decorator = diagrams.getByRole("region", { name: "데코레이터" });
+    const classes = diagrams.getByRole("region", { name: "클래스 관계" });
+    await expect(decorator).toBeVisible();
+    const compare = classes.getByRole("button", { name: /재정의 비교/ });
+    await compare.focus();
+    await page.keyboard.press("Space");
+    await expect(compare).toHaveAttribute("aria-pressed", "true");
+    await expect(compare).toHaveCSS("outline-style", "solid");
+    const steps = classes.getByRole("list", { name: "메서드 호출 순서" }).getByRole("button");
+    await steps.first().focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("slider")).toBeFocused();
+    const selected = page
+      .getByRole("region", { name: "메서드 흐름" })
+      .locator('[aria-current="step"]');
+    await expect(selected).toContainText("현재");
+    await expect(selected).toContainText("Greeter.hello 진입");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    await page.getByRole("tab", { name: "구조" }).click();
+    await expect(steps.nth(1)).toContainText("현재");
+    await expect(classes.locator("[data-compare]")).toHaveCount(2);
+    expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(
+      theme === "high-contrast",
+    );
+    expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(
+      true,
+    );
+    await expect(decorator.getByRole("button", { name: /원본 double ·/ })).toHaveCount(1);
+    await decorator.screenshot({ path: info.outputPath("decorators-" + theme + ".png") });
+    await classes.screenshot({ path: info.outputPath("classes-" + theme + ".png") });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    expect(await diagrams.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  });
+}

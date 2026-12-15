@@ -5,6 +5,7 @@
   padding-top: 15px;
   border-top: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
+  word-break: keep-all;
 }
 
 .relations header > span,
@@ -80,7 +81,7 @@
 }
 
 @media (max-width: 380px) {
-  .source-link strong {
+  .source-link small strong {
     display: block;
     margin-right: 0;
   }
@@ -139,6 +140,10 @@
   border-top: 1px dashed var(--edge);
   margin-top: 14px;
 }
+.instances .source-link > span > bdi {
+  display: inline-block;
+  max-width: 100%;
+}
 .relations h3 {
   font-size: 1em;
   margin: 14px 0 6px;
@@ -169,6 +174,11 @@
 .flow li button small {
   color: var(--muted);
   font-size: 0.9em;
+  text-align: end;
+}
+.flow li button strong {
+  display: block;
+  color: var(--vscode-textLink-foreground, LinkText);
 }
 .flow li button:hover,
 .flow li button[aria-current] {

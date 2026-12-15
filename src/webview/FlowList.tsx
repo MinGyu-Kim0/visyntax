@@ -47,6 +47,9 @@ export function FlowList({ title, steps, playback, seek, describe }: FlowProps) 
               <span aria-hidden="true">{start + i + 1}</span>
               <bdi>{describe(step)}</bdi>
               <small>
+                {inPage === i && (
+                  <strong>{step.seq === playback.seq ? "현재" : "현재 호출"}</strong>
+                )}
                 #{step.call.callId} · {step.seq}단계
               </small>
             </button>
