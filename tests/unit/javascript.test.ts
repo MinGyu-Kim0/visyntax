@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { readAnalysis, type SourceRange } from "../../src/host/analysis";
 import { createNodeIndex } from "../../src/host/nodeIndex";
-import { analyzeScript, type ScriptLanguage } from "../../src/javascript/analyze";
+import { analyzeScript } from "../../src/javascript/analyze";
+import type { ScriptLanguage } from "../../src/shared/languages";
 import { classRelations } from "../../src/shared/classes";
 import { indexDefinitions } from "../../src/shared/definitions";
 import { schemaVersion } from "../../src/shared/messages";

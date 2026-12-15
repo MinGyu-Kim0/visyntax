@@ -24,12 +24,39 @@ it("omits paths and cuts long previews without splitting an emoji", () => {
   const { editor } = editorWith(prefix + "😀more");
   const target = lineTarget(editor, vi.fn())!;
   expect(target.location).toEqual({
+    languageId: "python",
     fileName: "example.py",
     line: 4,
     character: 2,
     preview: prefix + "…",
   });
 });
+
+it.each(["javascript", "typescript"])(
+  "uses the local %s mode for lines, never for Python replay, even on a .py file",
+  (languageId) => {
+    const { editor, document } = editorWith("double(1)");
+    document.languageId = languageId;
+    const select = vi.fn();
+    const target = lineTarget(editor, select);
+    expect(target?.location).toMatchObject({ languageId, fileName: "example.py" });
+    target?.select();
+    expect(select).toHaveBeenCalledExactlyOnceWith(editor, document.lineAt().range);
+    const mark = vi.fn();
+    const send = vi.fn();
+    const playback = createPlaybackEditor({ current: () => editor, send, mark, select });
+    playback.show(show, 4);
+    playback.select(4);
+    expect(mark).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    document.languageId = "python";
+    target?.select();
+    expect(select).toHaveBeenCalledOnce();
+    document.languageId = languageId;
+    document.uri.scheme = "vscode-remote";
+    expect(lineTarget(editor, select)).toBeUndefined();
+  },
+);
 
 it.each(["changed", "closed", "changed language"])(
   "rejects a selection after the document has %s",

@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads";
-import type { ScriptLanguage } from "../javascript/analyze";
+import type { ScriptLanguage } from "../shared/languages";
 import { maxSourceBytes, readAnalysis, type AnalysisResult, type Analyzer } from "./analysis";
 
 interface Options {

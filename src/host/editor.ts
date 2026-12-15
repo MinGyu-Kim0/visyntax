@@ -1,10 +1,17 @@
 import { basename } from "node:path";
 import type { Range, TextDocument, TextEditor } from "vscode";
+import { isLanguageId } from "../shared/languages";
 import { previewText, type StepPreview, type StepRequest } from "../shared/messages";
 import type { LineTarget } from "./session";
 
+export function localLanguage(document: TextDocument) {
+  if (!document.isClosed && document.uri.scheme === "file" && isLanguageId(document.languageId))
+    return document.languageId;
+  return undefined;
+}
+
 export function isLocalPython(document: TextDocument) {
-  return !document.isClosed && document.uri.scheme === "file" && document.languageId === "python";
+  return localLanguage(document) === "python";
 }
 
 interface PlaybackEditor {
@@ -53,14 +60,22 @@ export function lineTarget(
 ): LineTarget | undefined {
   if (!editor) return;
   const { document, selection } = editor;
-  if (!isLocalPython(document)) return;
+  const languageId = localLanguage(document);
+  if (!languageId) return;
   const { version, fileName } = document;
   const { line, character } = document.validatePosition(selection.active);
   const { text, range } = document.lineAt(line);
   return {
-    location: { fileName: basename(fileName), line, character, preview: previewText(text) },
+    location: {
+      languageId,
+      fileName: basename(fileName),
+      line,
+      character,
+      preview: previewText(text),
+    },
     select() {
-      if (isLocalPython(document) && document.version === version) select(editor, range);
+      if (localLanguage(document) === languageId && document.version === version)
+        select(editor, range);
     },
   };
 }

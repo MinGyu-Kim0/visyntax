@@ -7,6 +7,7 @@ export const current = {
   type: "location",
   requestId: 1,
   location: {
+    languageId: "python",
     nodeId: "line-1",
     fileName: "example.py",
     line: 5,

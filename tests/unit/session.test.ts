@@ -4,6 +4,7 @@ import type { LocationMessage } from "../../src/shared/messages";
 
 const ready = { type: "ready", requestId: 1, schemaVersion: 1 };
 const location = {
+  languageId: "python" as const,
   fileName: "example.py",
   line: 5,
   character: 13,
@@ -96,7 +97,7 @@ it("allows a reloaded view to request the latest location again", () => {
 
 it("requires a connected panel and rejects delayed, duplicate and malformed run requests", () => {
   const recording = { refresh: vi.fn(), start: vi.fn(), stop: vi.fn() };
-  const panel = createSession(() => undefined, vi.fn(), undefined, recording);
+  const panel = createSession(() => ({ location, select: vi.fn() }), vi.fn(), undefined, recording);
   const start = { ...ready, type: "startRecording", requestId: 2, revision: 1 };
   const stop = { ...ready, type: "stopRecording", requestId: 4, runId: 2 };
   panel.receive(start);
@@ -113,6 +114,27 @@ it("requires a connected panel and rejects delayed, duplicate and malformed run 
   panel.receive(stop);
   expect(recording.start).toHaveBeenCalledExactlyOnceWith(2, 1);
   expect(recording.stop).toHaveBeenCalledExactlyOnceWith(2);
+});
+
+it("rejects recording outside Python but keeps stop available after a switch", () => {
+  const recording = { refresh: vi.fn(), start: vi.fn(), stop: vi.fn() };
+  const { currentLine } = setup();
+  const panel = createSession(currentLine, vi.fn(), undefined, recording);
+  panel.receive(ready);
+  const start = { ...ready, type: "startRecording", revision: 1 };
+  currentLine.mockReturnValue(undefined);
+  panel.receive({ ...start, requestId: 2 });
+  const modes = ["javascript", "typescript"] as const;
+  for (const [index, languageId] of modes.entries()) {
+    currentLine.mockReturnValue({ location: { ...location, languageId }, select: vi.fn() });
+    panel.receive({ ...start, requestId: 3 + index });
+  }
+  panel.receive({ ...ready, type: "stopRecording", requestId: 5, runId: 1 });
+  expect(recording.start).not.toHaveBeenCalled();
+  expect(recording.stop).toHaveBeenCalledExactlyOnceWith(1);
+  currentLine.mockReturnValue({ location, select: vi.fn() });
+  panel.receive({ ...start, requestId: 6 });
+  expect(recording.start).toHaveBeenCalledExactlyOnceWith(6, 1);
 });
 
 it("routes only fresh step requests after ready and never treats them as run requests", () => {

@@ -2,10 +2,9 @@ import { parse } from "@babel/parser";
 import traverse, { type NodePath } from "@babel/traverse";
 import type { Class, ClassMethod, ClassPrivateMethod, File, Node } from "@babel/types";
 import type { AnalysisResult, Point, SyntaxNode } from "../host/analysis";
+import type { ScriptLanguage } from "../shared/languages";
 import { previewLimit, previewText } from "../shared/messages";
 import { maxNodes } from "../shared/structure";
-
-export type ScriptLanguage = "javascript" | "typescript";
 
 function unwrapExpression(node: Node): Node {
   while (
