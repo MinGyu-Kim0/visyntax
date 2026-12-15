@@ -19,6 +19,22 @@ const last = { ...pop, callId: 1, seq: 6 };
 const end = { ...header, end: { status: "complete" } };
 const packet = (event: object) => ({ ...header, event });
 
+it("validates returned code locations only on exit and inside this file", () => {
+  const reader = new TraceReader(9, 3);
+  const returnedFunction = { name: "wrap", line: 2 };
+  expect(reader.accept(packet(root))).toBe(true);
+  expect(reader.accept(packet({ ...call, returnedFunction }))).toBe(false);
+  expect(reader.accept(packet(call))).toBe(true);
+  const exit = { ...pop, seq: 3, returnedFunction };
+  for (const extra of [{ line: 3 }, { line: -1 }, { name: "" }, { value: "secret" }]) {
+    expect(
+      reader.accept(packet({ ...exit, returnedFunction: { ...returnedFunction, ...extra } })),
+    ).toBe(false);
+  }
+  expect(reader.accept(packet(exit))).toBe(true);
+  expect(reader.events.at(-1)).toEqual(exit);
+});
+
 it("tracks nested calls through a caught exception to a balanced end", () => {
   const reader = new TraceReader(9, 3);
   const events = [root, call, raised, resume, pop, last];

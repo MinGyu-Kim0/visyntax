@@ -85,6 +85,37 @@ class RecordingTests(unittest.TestCase):
         exits = [e["callId"] for e in self.events if e["kind"] == "return"]
         self.assertEqual(exits, [5, 4, 3, 2, 1])
 
+    def test_only_identifies_returned_functions_from_the_approved_snapshot(self):
+        self.record("""import helper
+def log(fn):
+    def wrapper():
+        return fn()
+    wrapper.__name__ = "renamed"
+    return wrapper
+@log
+def original():
+    return "private"
+def foreign():
+    return helper.other
+class LooksLikeFunction:
+    @property
+    def __code__(self):
+        raise AssertionError("attribute access")
+def instance():
+    return LooksLikeFunction()
+original()
+foreign()
+instance()
+""")
+        self.assertEqual(self.end, {"status": "complete"})
+        targets = [e for e in self.events if "returnedFunction" in e]
+        self.assertEqual(len(targets), 1)
+        self.assertEqual(targets[0]["kind"], "return")
+        self.assertEqual(targets[0]["callId"], self.calls[1]["callId"])
+        self.assertEqual(targets[0]["returnedFunction"], {"name": "wrapper", "line": 2})
+        self.assertNotIn("private", json.dumps(self.events))
+        self.assertNotIn("renamed", json.dumps(self.events))
+
     def test_runs_snapshot_as_main_in_the_file_directory_with_closed_input(self):
         self.record("""import __main__, os, sys
 assert __main__.__dict__ is globals()

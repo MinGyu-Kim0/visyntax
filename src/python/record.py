@@ -47,6 +47,15 @@ class Recorder:
         self.stack.append(self.call_id)
         return {"frame": frame_kind(code), "name": code.co_name[:120], "parentCallId": parent}
 
+    def returned_function(self, value):
+        # 래퍼가 이름을 바꿔도 진입할 때와 같은 코드 위치를 쓴다. 반환값은 보내지 않는다.
+        if type(value) is not FunctionType:
+            return None
+        code = value.__code__
+        if id(code) not in self.codes:
+            return None
+        return {"name": code.co_name[:120], "line": code.co_firstlineno - 1}
+
     def has_pending_finalizers(self):
         if not any(
             "__del__" in code.co_names or "__del__" in code.co_consts
@@ -85,6 +94,9 @@ class Recorder:
         event["callId"] = self.stack[-1]
         if kind == "return":
             self.stack.pop()
+            returned = self.returned_function(arg)
+            if returned:
+                event["returnedFunction"] = returned
         self.send(event=event)
         return self.trace
 

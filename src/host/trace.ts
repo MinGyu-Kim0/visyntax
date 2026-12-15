@@ -27,6 +27,12 @@ export class TraceReader {
     if ("event" in message) {
       const event = message.event;
       if (event.line !== null && event.line >= this.lineCount) return false;
+      if (
+        event.kind === "return" &&
+        event.returnedFunction &&
+        event.returnedFunction.line >= this.lineCount
+      )
+        return false;
       if (!this.order.append(event)) return false;
       this.events.push(event);
     } else {
