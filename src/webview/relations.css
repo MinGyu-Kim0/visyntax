@@ -1,0 +1,194 @@
+.relations {
+  --tint: color-mix(in srgb, var(--accent) 7%, transparent);
+  --edge: color-mix(in srgb, var(--accent) 55%, var(--line));
+  margin-top: 22px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+
+.relations header > span,
+.source-link small {
+  font-size: 0.92em;
+  color: var(--muted);
+}
+
+.decorated {
+  margin-top: 10px;
+}
+
+.layer,
+.original {
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: var(--tint);
+}
+
+.layer {
+  padding: 4px 8px 8px;
+}
+.layer > .layer,
+.original {
+  margin-top: 3px;
+}
+.original {
+  background: var(--vscode-editor-background, Canvas);
+  padding: 2px;
+}
+
+.source-link {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  text-align: start;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 5px;
+  min-width: 0;
+}
+
+.source-link > span {
+  min-width: 0;
+}
+
+.source-link code {
+  color: var(--vscode-textLink-foreground, LinkText);
+  font-weight: 600;
+}
+
+.source-link small {
+  flex: none;
+  text-align: end;
+}
+
+.source-link strong {
+  color: var(--vscode-textLink-foreground, LinkText);
+  margin-right: 5px;
+}
+
+.source-link:hover {
+  background: var(--vscode-list-hoverBackground, var(--tint));
+}
+.source-link[aria-current] {
+  border-color: var(--accent);
+}
+.source-link[data-current] {
+  border-inline-start: 3px solid var(--accent);
+  background: var(--tint);
+}
+
+@media (max-width: 380px) {
+  .source-link small strong {
+    display: block;
+    margin-right: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .relations {
+    --edge: CanvasText;
+  }
+  .source-link[aria-current],
+  .source-link[data-current] {
+    border-color: Highlight;
+  }
+}
+
+.class-box {
+  margin-block: 8px;
+  padding: 4px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+}
+.class-box > .source-link {
+  background: var(--tint);
+}
+.method {
+  margin: 4px 0 0 10px;
+  padding-inline-start: 6px;
+  border-inline-start: 2px solid var(--line);
+}
+.method[data-compare] {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.compare {
+  border: 1px dashed var(--edge);
+  color: var(--vscode-textLink-foreground, LinkText);
+  border-radius: 4px;
+  padding: 3px 7px;
+  margin: 2px 5px 5px;
+}
+.compare:hover,
+.compare[aria-pressed="true"] {
+  border-style: solid;
+  text-decoration: underline;
+}
+.method > .source-link:not(:first-child),
+.compare,
+.method > small {
+  font-size: 0.92em;
+}
+.method > .source-link:not(:first-child),
+.method > small {
+  color: var(--muted);
+}
+.instances {
+  border-top: 1px dashed var(--edge);
+  margin-top: 14px;
+}
+.instances .source-link > span > bdi {
+  display: inline-block;
+  max-width: 100%;
+}
+.relations h3 {
+  font-size: 1em;
+  margin: 14px 0 6px;
+}
+.flow ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.flow li button {
+  display: grid;
+  grid-template-columns: minmax(1.6em, max-content) minmax(0, 1fr) auto;
+  width: 100%;
+  text-align: start;
+  align-items: baseline;
+  border-inline-start: 3px solid transparent;
+  gap: 7px;
+  padding: 5px;
+}
+.flow li button > span {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9em;
+  color: var(--vscode-textLink-foreground, LinkText);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.flow li button small {
+  color: var(--muted);
+  font-size: 0.9em;
+  text-align: end;
+}
+.flow li button strong {
+  display: block;
+  color: var(--vscode-textLink-foreground, LinkText);
+}
+.flow li button:hover,
+.flow li button[aria-current] {
+  background: var(--tint);
+}
+.flow li button[aria-current] {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.layer small,
+.layer .wrapper {
+  color: var(--muted);
+}

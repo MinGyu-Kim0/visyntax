@@ -110,12 +110,68 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(nodes[1]["parent"], 0)
         self.assertNotIn("callee", nodes[0])
 
+    def test_class_relationships_use_syntax_not_text_or_execution(self):
+        nodes = self.analyze(
+            "class Base: pass\nclass Child(Base):\n"
+            "    def hello(self): return super().hello()\n"
+            "one = Child(); 둘: Base = Child()\n"
+            "class Mixed(Base, Child): pass\nclass Dynamic(get_base()): pass\n"
+            "obj.Child(); a = b = Child(); obj.super().hello()\n"
+            "raise AssertionError\n"
+        )["nodes"]
+        self.assertEqual(
+            [n.get("base", "-") for n in nodes if n["kind"] == "class"],
+            ["-", "Base", None, None],
+        )
+        self.assertEqual(
+            [(n["label"], n["superMethod"]) for n in nodes if "superMethod" in n],
+            [("super().hello()", "hello")],
+        )
+        self.assertEqual(
+            [n.get("assignedTo") for n in nodes if n.get("callee") == "Child"],
+            ["one", "둘", None],
+        )
+
+    def test_marks_only_the_scope_that_can_suspend(self):
+        nodes = self.analyze(
+            "def normal():\n"
+            "    def nested(): yield from ()\n"
+            "    return lambda: (yield 1)\n"
+            "class A:\n"
+            "    async def read(self): pass\n"
+            "    def values(self):\n"
+            "        for x in []: yield x\n"
+        )["nodes"]
+        self.assertEqual(
+            [n["label"] for n in nodes if n.get("suspendable")],
+            ["nested", "read", "values"],
+        )
+
     def test_decorator_includes_at_and_parentheses_but_not_trailing_comment(self):
         nodes = self.analyze('a @ b\n@(\n    mark("한😀")\n)  # tag\ndef f(): pass')["nodes"]
         self.assertEqual([node["kind"] for node in nodes], ["decorator", "call", "function"])
         self.assertEqual(nodes[0]["range"]["start"], {"line": 1, "character": 0})
         self.assertEqual(nodes[0]["range"]["end"], {"line": 3, "character": 1})
         self.assertEqual(nodes[1]["parent"], 0)
+
+    def test_decorators_link_to_their_own_definition_in_source_order(self):
+        nodes = self.analyze(
+            "@A\r\n@B\r\ndef f():\r\n"
+            "    @(\r\n        inside\r\n    )\r\n    def g(): pass\r\n"
+            "@factory(1)\r\nclass C:\r\n    @X\r\n    def m(self): pass\r\n"
+            "raise AssertionError\r\n"
+        )["nodes"]
+        self.assertEqual(
+            [n.get("decorator") for n in nodes if n["kind"] == "decorator"],
+            [
+                {"targetLine": 2, "expressionLine": 0, "name": "A"},
+                {"targetLine": 2, "expressionLine": 1, "name": "B"},
+                {"targetLine": 6, "expressionLine": 4, "name": "inside"},
+                {"targetLine": 8, "expressionLine": 7},
+                {"targetLine": 10, "expressionLine": 9, "name": "X"},
+            ],
+        )
+        self.assertEqual(nodes[3]["range"]["start"], {"line": 3, "character": 4})
 
     def test_decorator_end_uses_the_last_physical_line_of_a_multiline_token(self):
         for extra in ("", "@(other)\n"):

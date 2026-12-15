@@ -64,6 +64,15 @@ it("restores the caller and its previous line at both returns in any seek order"
   expect(steps[11]!.frame?.call.name).toBe("total");
 });
 
+it("looks up each observed exit by call ID without modifying past frames", () => {
+  const { exits } = createTimeline(events);
+  expect(exits?.get(3)).toBe(events[6]);
+  expect(exits.get(4)).toBe(events[10]);
+  const partial = createTimeline(events.slice(0, 10));
+  expect([...partial.exits.keys()]).toEqual([3]);
+  expect(partial.steps[5]).toEqual(createTimeline(events.slice(0, 5)).steps[5]);
+});
+
 it("keeps recursive frames through an exception and a partial end", () => {
   const { steps } = createTimeline([
     root,

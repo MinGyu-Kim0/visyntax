@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useRef } from "react";
 import { moveListFocus } from "./moveListFocus";
 import type { SelectionAction } from "../shared/messages";
 import type { ObservedCall } from "../shared/playback";
@@ -68,7 +68,7 @@ export const StructureView = memo(function StructureView({
       </p>
     );
   const call = currentCall?.frame === "module" ? null : currentCall;
-  const currentId = call ? definitionAtEntry(structure, call) : undefined;
+  const currentId = call?.definition?.nodeId;
   return (
     <section className="structure" aria-label="코드 구조">
       <header>
@@ -94,16 +94,6 @@ export const StructureView = memo(function StructureView({
 type Ready = Extract<Structure, { status: "ready" }>;
 const maxIndent = 3;
 
-function definitionAtEntry({ nodes }: Ready, call: ObservedCall) {
-  const matches = nodes.filter((node) => {
-    if (node.line !== call.line || node.label !== call.name) return false;
-    return call.frame === "class"
-      ? node.kind === "class"
-      : node.kind === "function" || node.kind === "method";
-  });
-  return matches.length === 1 ? matches[0]!.nodeId : undefined;
-}
-
 interface NodeProps {
   model: Ready;
   onSelect: SelectNode;
@@ -116,9 +106,6 @@ function Nodes({ model, onSelect, currentId, callId }: NodeProps) {
   const definitions = new Set(definitionIds);
   const candidates = nodes.filter((node) => definitions.has(node.nodeId));
   const list = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    list.current?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: "nearest" });
-  }, [activeId]);
 
   return (
     <ul className="nodes" ref={list}>

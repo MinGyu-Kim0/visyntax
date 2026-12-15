@@ -12,6 +12,7 @@ const request = v.variant("type", [
   v.strictObject({ ...envelope, type: v.literal("ready") }),
   v.strictObject({ ...envelope, type: v.literal("selectNode"), nodeId }),
   v.strictObject({ ...envelope, type: v.literal("selectDefinition"), nodeId }),
+  v.strictObject({ ...envelope, type: v.literal("selectDeclaration"), nodeId }),
   v.strictObject({ ...envelope, type: v.literal("startRecording"), revision: positiveId }),
   v.strictObject({ ...envelope, type: v.literal("stopRecording"), runId: positiveId }),
   v.strictObject({ ...envelope, type: v.literal("showStep"), runId: positiveId, seq: offset }),

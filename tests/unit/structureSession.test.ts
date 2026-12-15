@@ -140,6 +140,47 @@ it("limits definition jumps to the current call and keeps whole-node selections 
   expect(select).toHaveBeenCalledExactlyOnceWith(declaration);
 });
 
+it("selects the declaration line of a relationship only for a current trusted definition", async () => {
+  const { editor, env, analyze, source, messages, session, select } = setup();
+  source.getText.mockReturnValue("@A\ndef f():\n    pass");
+  const at = (line: number, character = 0) => ({ line, character });
+  const annotation = { start, end: at(0, 2) };
+  analyze.mockResolvedValueOnce({
+    status: "ready",
+    nodes: [
+      {
+        kind: "decorator",
+        label: "@A",
+        range: annotation,
+        decorator: { targetLine: 1, expressionLine: 0, name: "A" },
+      },
+      { kind: "function", label: "f", range: { start: at(1), end: at(2, 8) } },
+    ],
+  });
+  const panel = connect(session);
+  await vi.runAllTimersAsync();
+  const message = messages.at(-1);
+  if (message?.type !== "structure" || message.structure?.status !== "ready")
+    throw new Error("Missing nodes");
+  const [tag, fn] = message.structure.nodes;
+  const jump = { type: "selectDeclaration", requestId: 2, schemaVersion: 1, nodeId: fn!.nodeId };
+  panel.receive({ ...jump, nodeId: tag!.nodeId });
+  panel.receive({ ...jump, line: 0 });
+  panel.receive({ ...jump, nodeId: "unknown" });
+  expect(editor.selectLine).not.toHaveBeenCalled();
+  panel.receive(jump);
+  panel.receive(jump);
+  expect(editor.selectLine).toHaveBeenCalledExactlyOnceWith(1);
+  panel.receive({ ...jump, type: "selectNode", requestId: 3, nodeId: tag!.nodeId });
+  expect(select).toHaveBeenCalledExactlyOnceWith(annotation);
+  env.trusted = false;
+  panel.receive({ ...jump, requestId: 4 });
+  env.trusted = true;
+  source.version++;
+  panel.receive({ ...jump, requestId: 5 });
+  expect(editor.selectLine).toHaveBeenCalledOnce();
+});
+
 it("only posts highlight changes during cursor motion and restores all nodes on reload", async () => {
   const { editor, session, analyze, messages } = setup();
   const panel = connect(session);

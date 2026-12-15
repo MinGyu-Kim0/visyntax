@@ -14,7 +14,11 @@ export const traceEvent = v.variant("kind", [
     parentCallId: v.nullable(positiveId),
   }),
   v.strictObject({ ...common, kind: v.literal("line") }),
-  v.strictObject({ ...common, kind: v.literal("return") }),
+  v.strictObject({
+    ...common,
+    kind: v.literal("return"),
+    returnedFunction: v.optional(v.strictObject({ name, line: offset })),
+  }),
   v.strictObject({ ...common, kind: v.literal("exception"), name }),
 ]);
 

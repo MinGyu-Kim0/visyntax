@@ -1,16 +1,23 @@
 import { isAbsolute } from "node:path";
 import * as v from "valibot";
 import { envelope, offset } from "../shared/messages";
-import { label, maxNodes, nodeKind, syntaxReason } from "../shared/structure";
+import {
+  label,
+  maxNodes,
+  nodeKind,
+  syntaxFields,
+  syntaxReason,
+  validSyntax,
+} from "../shared/structure";
 
 const position = v.strictObject({ line: offset, character: offset });
 const range = v.strictObject({ start: position, end: position });
 const node = v.strictObject({
+  ...syntaxFields,
   kind: nodeKind,
   label,
   range,
   parent: v.optional(offset),
-  callee: v.optional(label),
 });
 const analysis = v.variant("status", [
   v.strictObject({
@@ -61,10 +68,11 @@ export function readAnalysis(
   if (result.status === "syntaxError" && !valid(result.position)) return;
   if (result.status === "ready") {
     const ancestors: { index: number; range: SourceRange }[] = [];
+    const rows = [];
     for (const [index, item] of result.nodes.entries()) {
       const { start, end } = item.range;
       if (!valid(start) || !valid(end) || compare(start, end) >= 0) return;
-      if (item.kind !== "call" && item.callee !== undefined) return;
+      if (item.decorator && item.decorator.expressionLine > end.line) return;
       const previous = result.nodes[index - 1];
       if (previous && compare(previous.range.start, start) > 0) return;
       // 가장 안쪽 구문을 찾는 인덱스가 기대하는 원문 순서와 직접 부모를 검증한다.
@@ -78,8 +86,10 @@ export function readAnalysis(
         const byEnd = compare(end, parent.range.end);
         if (byEnd > 0 || (byEnd === 0 && compare(start, parent.range.start) === 0)) return;
       }
+      rows.push({ ...item, line: start.line, depth: ancestors.length });
       ancestors.push({ index, range: item.range });
     }
+    if (!validSyntax(rows)) return;
   }
   if (result.status === "ready" && parsed.output.interpreter) {
     return { ...result, interpreter: parsed.output.interpreter };

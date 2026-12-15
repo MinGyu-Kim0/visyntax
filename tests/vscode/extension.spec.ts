@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promise
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { extensionWithProbe } from "./probe";
+import { classExample, decoratorExample } from "../examples";
 
 async function runCommand(page: Page, name = "Visyntax: Open Visualization") {
   const command = page.locator(".quick-input-widget input");
@@ -230,9 +231,8 @@ function interpreterPath() {
   }).trim();
 }
 
-const recordingExample =
-  example.slice(0, example.indexOf("open(")) +
-  'with open(__file__ + ".ran", "a") as log:\n    log.write("run\\n")\n';
+const runMarker = 'with open(__file__ + ".ran", "a") as log:\n    log.write("run\\n")\n';
+const recordingExample = example.slice(0, example.indexOf("open(")) + runMarker;
 
 async function approveRun(page: Page, run: Locator) {
   await run.click();
@@ -430,6 +430,140 @@ async function checkPlayback(page: Page, file: string, screenshot: string) {
   expect(await readFile(marker, "utf8")).toBe("run\nrun\n");
 }
 
+const repeatExample =
+  decoratorExample.replace("value = fn(n)", "value = fn(n) + fn(n)") + runMarker;
+
+async function checkLinks(
+  page: Page,
+  panel: Locator,
+  diagram: Locator,
+  selections: [string, string][],
+) {
+  const status = page.locator('[id="status.editor.selection"]');
+  const editor = page.locator(".monaco-editor.focused");
+  await expect(diagram).toBeVisible();
+  for (const [title, selection] of selections) {
+    const link = diagram.getByRole("button", { name: title, exact: true });
+    // 패널 활성화와 코드 선택이 겹치면 VS Code 1.100에서 선택 상태 표시가 사라질 수 있다.
+    await panel.click();
+    await expect(editor).toHaveCount(0);
+    await link.click();
+    await expect(editor).toBeVisible();
+    await expect(status).toContainText(selection);
+    await expect(link).toHaveAttribute("aria-current", "location");
+  }
+  return status;
+}
+
+async function checkDecorators(page: Page, file: string, screenshot: string) {
+  const { view, panel, fileTab } = await openPanel(page);
+  const diagram = view.getByRole("region", { name: "데코레이터", exact: true });
+  const status = await checkLinks(page, panel, diagram, [
+    ["@A · 23행", "Ln 23, Col 3 (2 selected)"],
+    ["@B · 24행", "Ln 24, Col 3 (2 selected)"],
+    ["원본 double · 25행", "Ln 25, Col 15 (14 selected)"],
+  ]);
+  await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
+  await approveRun(page, view.getByRole("button", { name: "실행 및 기록" }));
+  const flow = view.getByRole("region", { name: "데코레이터 흐름" });
+  await expect(flow).toContainText("원본 진입 2회");
+  const applied = flow.getByRole("list", { name: "정의할 때" }).getByRole("button");
+  await expect(applied).toHaveText([/B 적용/, /A 적용/]);
+  for (const [i, line] of ["12", "1"].entries()) {
+    await applied.nth(i).click();
+    await expect.poll(() => markedLines(page)).toEqual([line]);
+  }
+  const player = view.getByRole("region", { name: "기록 재생" });
+  const stage = player.getByRole("listitem").locator("code");
+  const original = flow.getByRole("button", { name: /원본 double/ });
+  await expect(original).toHaveCount(4);
+  for (const i of [0, 1]) {
+    await original.nth(i * 2).click();
+    await expect(stage).toHaveText(["double", "inner", "outer", "파일 최상위"]);
+    await expect(player.locator(".step-summary")).toContainText("#" + (6 + i) + " double 진입");
+    await expect.poll(() => markedLines(page)).toEqual(["23"]);
+    await player.getByRole("slider").press("ArrowRight");
+    await expect.poll(() => markedLines(page)).toEqual(["26"]);
+    await original.nth(i * 2 + 1).click();
+    await expect(stage.first()).toHaveText("inner");
+    await expect(player.locator("pre")).toHaveText("value = fn(n) + fn(n)");
+    await expect.poll(() => markedLines(page)).toEqual(["17"]);
+  }
+  await player.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: screenshot });
+  await player.getByRole("button", { name: "현재 단계로 이동" }).click();
+  await expect(status).toContainText("Ln 17, Col 30 (29 selected)");
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.insertText("# 수정\n");
+  await expect(view.locator(".stale")).toBeVisible();
+  await expect(flow).toHaveCount(0);
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  await saveEdit(page, fileTab, file, "# 수정\n" + repeatExample);
+  await view.getByRole("tab", { name: "구조" }).click();
+  await expect(diagram.getByRole("button", { name: "원본 double · 26행" })).toBeVisible();
+  await expect(diagram.getByRole("list")).toHaveCount(0);
+  expect(await readFile(file + ".ran", "utf8")).toBe("run\n");
+}
+
+async function checkClasses(page: Page, file: string, screenshot: string) {
+  const { view, panel, fileTab } = await openPanel(page);
+  const diagram = view.getByRole("region", { name: "클래스 관계" });
+  const status = await checkLinks(page, panel, diagram, [
+    ["Greeter 선언 · 1행", "Ln 1, Col 15 (14 selected)"],
+    ["LoudGreeter 선언 · 5행", "Ln 5, Col 28 (27 selected)"],
+    ["Greeter.hello · 2행", "Ln 2, Col 21 (20 selected)"],
+    ["LoudGreeter.hello · 6행", "Ln 6, Col 21 (20 selected)"],
+    ["super().hello() · 7행", "Ln 7, Col 31 (15 selected)"],
+    ["first = LoudGreeter() · 9행", "Ln 9, Col 22 (13 selected)"],
+    ["second = LoudGreeter() · 10행", "Ln 10, Col 23 (13 selected)"],
+  ]);
+  const compare = diagram.getByRole("button", { name: /재정의 비교/ });
+  await compare.click();
+  await expect(diagram.locator("[data-compare]")).toHaveCount(2);
+  await diagram.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: screenshot });
+  const marker = file + ".ran";
+  await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  await approveRun(page, run);
+  const methods = view.getByRole("region", { name: "메서드 흐름" }).getByRole("button");
+  const player = view.getByRole("region", { name: "기록 재생" });
+  const current = player.getByRole("listitem").first().locator("code");
+  const output = view.getByRole("region", { name: "표준 출력" }).locator("pre");
+  await expect(methods).toHaveCount(8);
+  expect(await output.textContent()).toBe("안녕! 안녕!\n");
+  for (const offset of [0, 4]) {
+    for (const [i, line] of ["6", "2", "7"].entries()) {
+      await methods.nth(offset + i).click();
+      await expect(current).toHaveText(i === 1 ? "Greeter.hello" : "LoudGreeter.hello");
+      await expect.poll(() => markedLines(page)).toEqual([line]);
+    }
+  }
+  expect(await readFile(marker, "utf8")).toBe("run\n");
+  await player.getByRole("button", { name: "현재 단계로 이동" }).click();
+  await expect(status).toContainText("Ln 7, Col 37 (36 selected)");
+  const replacement = '        return "반가워!"';
+  await page.keyboard.insertText(replacement);
+  await expect(view.locator(".stale")).toBeVisible();
+  await expect(methods).toHaveCount(0);
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  await saveEdit(
+    page,
+    fileTab,
+    file,
+    classExample.replace('        return super().hello() + "!"', replacement) + runMarker,
+  );
+  await view.getByRole("tab", { name: "구조" }).click();
+  await expect(diagram).toContainText("Greeter 상속");
+  await expect(compare).toBeVisible();
+  await expect(diagram.getByRole("button", { name: /super/ })).toHaveCount(0);
+  await approveRun(page, run);
+  await expect(methods).toHaveCount(4);
+  await expect(methods).toHaveText(Array(4).fill(/LoudGreeter.hello/));
+  expect(await output.textContent()).toBe("반가워! 반가워!\n");
+  expect(await readFile(marker, "utf8")).toBe("run\nrun\n");
+}
+
 const slowExample = recordingExample + "import time\ntime.sleep(8)\n";
 
 async function checkEditDuringRun(page: Page, file: string) {
@@ -506,6 +640,14 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  classes: {
+    title: "compares methods and follows both calls before and after removing super",
+    source: classExample + runMarker,
+  },
+  decorators: {
+    title: "navigates decorators and both calls on one line until an edit",
+    source: repeatExample,
+  },
   editDuringRun: {
     title: "keeps a partial recording disconnected after an edit and save during execution",
     source: slowExample,
@@ -553,6 +695,8 @@ for (const [mode, scenario] of [
   ["development", "unicode"],
   ["development", "recording"],
   ["development", "playback"],
+  ["development", "decorators"],
+  ["development", "classes"],
   ["development", "editDuringRun"],
   ["development", "replacement"],
   ["development", "cleanup"],
@@ -560,6 +704,8 @@ for (const [mode, scenario] of [
   ["VSIX", "structure"],
   ["VSIX", "recording"],
   ["VSIX", "playback"],
+  ["VSIX", "decorators"],
+  ["VSIX", "classes"],
 ] as const) {
   const restricted = mode === "VSIX" && scenario === "line";
   const { title, source } = scenarios[scenario];
@@ -621,6 +767,10 @@ for (const [mode, scenario] of [
         else if (scenario === "replacement") await checkReplacement(page, file);
         else if (scenario === "cleanup") await checkShutdown(page, file);
         else if (scenario === "editDuringRun") await checkEditDuringRun(page, file);
+        else if (scenario === "decorators")
+          await checkDecorators(page, file, testInfo.outputPath("decorators.png"));
+        else if (scenario === "classes")
+          await checkClasses(page, file, testInfo.outputPath("classes.png"));
         else if (scenario === "playback")
           await checkPlayback(page, file, testInfo.outputPath("playback.png"));
         else if (scenario === "recording")

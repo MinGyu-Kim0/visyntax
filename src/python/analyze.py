@@ -102,8 +102,65 @@ def source_order(item):
     return node.lineno, node.col_offset, -node.end_lineno, -node.end_col_offset
 
 
+def simple_name(node):
+    return node.id if isinstance(node, ast.Name) and len(node.id) <= LABEL_LIMIT else None
+
+
+def decorator_links(text, decorations):
+    # ast.walk는 너비 우선이지만 괄호가 있는 @의 토큰은 소스 순서로 나온다.
+    decorations.sort(key=source_order)
+    spans = list(decorator_spans(text, (expr for expr, _ in decorations)))
+    if len(spans) != len(decorations):
+        raise ValueError("데코레이터의 범위를 확인할 수 없습니다.")
+    links = {}
+    for span, (expr, target) in zip(spans, decorations):
+        link = {"targetLine": target.lineno - 1, "expressionLine": expr.lineno - 1}
+        name = simple_name(expr)
+        if name:
+            link["name"] = name
+        links[span] = link
+    return links
+
+
+def call_facts(node, assignments):
+    name = simple_name(node.func)
+    if name:
+        facts = {"callee": name}
+        if node in assignments:
+            facts["assignedTo"] = assignments[node]
+        return facts
+    if isinstance(node.func, ast.Attribute) and len(node.func.attr) <= LABEL_LIMIT:
+        owner = node.func.value
+        if (isinstance(owner, ast.Call) and simple_name(owner.func) == "super"
+                and not owner.args and not owner.keywords):
+            return {"superMethod": node.func.attr}
+    return {}
+
+
+def can_suspend(function):
+    if isinstance(function, ast.AsyncFunctionDef):
+        return True
+    pending = list(function.body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.Yield, ast.YieldFrom)):
+            return True
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            # 중첩 정의의 본문은 별도 프레임이다. 기본 인자와 @ 표현식은 바깥에서 평가한다.
+            pending.extend(getattr(node, "decorator_list", ()))
+            if isinstance(node, ast.ClassDef):
+                pending.extend(node.bases)
+                pending.extend(node.keywords)
+            else:
+                pending.append(node.args)
+        else:
+            pending.extend(ast.iter_child_nodes(node))
+    return False
+
+
 def structure(tree, text):
     items = []
+    assignments = {}
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             items.append((node, "function", node.name))
@@ -111,13 +168,19 @@ def structure(tree, text):
             items.append((node, "class", node.name))
         elif isinstance(node, ast.Call):
             items.append((node, "call", None))
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Call):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if len(targets) == 1 and simple_name(targets[0]):
+                assignments[node.value] = targets[0].id
         if len(items) > MAX_NODES:
             return {"status": "tooLarge"}
-    expressions = [expr for node, _, _ in items for expr in getattr(node, "decorator_list", ())]
-    if len(items) + len(expressions) > MAX_NODES:
+    decorations = [
+        (expr, node) for node, _, _ in items for expr in getattr(node, "decorator_list", ())
+    ]
+    if len(items) + len(decorations) > MAX_NODES:
         return {"status": "tooLarge"}
-    if expressions:
-        items.extend((span, "decorator", None) for span in decorator_spans(text, expressions))
+    links = decorator_links(text, decorations) if decorations else {}
+    items.extend((span, "decorator", None) for span in links)
 
     # AST 필드 순서와 원문 순서가 다를 수 있다. 시작이 같으면 바깥 호출부터 배치한다.
     items.sort(key=source_order)
@@ -133,14 +196,19 @@ def structure(tree, text):
         while parents and parents[-1][0] < end:
             parents.pop()
         entry = {"kind": kind, "label": label, "range": source.span(node)}
+        if kind == "decorator":
+            entry["decorator"] = links[node]
+        if kind == "function" and can_suspend(node):
+            entry["suspendable"] = True
         if parents:
             parent = parents[-1][1]
             entry["parent"] = parent
             if kind == "function" and nodes[parent]["kind"] == "class":
                 entry["kind"] = "method"
-        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                and len(node.func.id) <= LABEL_LIMIT):
-            entry["callee"] = node.func.id
+        if isinstance(node, ast.Call):
+            entry.update(call_facts(node, assignments))
+        elif isinstance(node, ast.ClassDef) and node.bases:
+            entry["base"] = simple_name(node.bases[0]) if len(node.bases) == 1 else None
         parents.append((end, len(nodes)))
         nodes.append(entry)
     return {"status": "ready", "nodes": nodes}

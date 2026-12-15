@@ -13,7 +13,24 @@ export const syntaxReason = v.picklist([
   "syntax",
 ]);
 
+export const syntaxFields = {
+  suspendable: v.optional(v.literal(true)),
+  // base가 없으면 부모를 적지 않은 클래스, null이면 단일 이름으로 좁힐 수 없는 부모다.
+  base: v.optional(v.nullable(label)),
+  callee: v.optional(label),
+  assignedTo: v.optional(label),
+  superMethod: v.optional(label),
+  decorator: v.optional(
+    v.strictObject({
+      targetLine: offset,
+      expressionLine: offset,
+      name: v.optional(label),
+    }),
+  ),
+};
+
 const entry = v.strictObject({
+  ...syntaxFields,
   nodeId,
   kind: nodeKind,
   label,
@@ -21,6 +38,33 @@ const entry = v.strictObject({
   character: v.optional(offset),
   depth: offset,
 });
+export type StructureNode = v.InferOutput<typeof entry>;
+
+type SyntaxRow = Omit<StructureNode, "label" | "nodeId" | "character">;
+export function validSyntax(rows: SyntaxRow[]) {
+  let target: { line: number; depth: number } | undefined;
+  for (const row of rows) {
+    const { kind, line, depth, decorator, callee, assignedTo, superMethod, base } = row;
+    if (kind !== "class" && base !== undefined) return false;
+    if (row.suspendable && kind !== "function" && kind !== "method") return false;
+    if (kind !== "call" && (callee || superMethod)) return false;
+    if ((assignedTo && !callee) || (callee && superMethod)) return false;
+    // @ 안의 호출식을 지나면 같은 깊이의 다음 정의가 장식 대상이다.
+    if ((kind === "decorator") !== Boolean(decorator)) return false;
+    if (decorator) {
+      if (decorator.expressionLine < line || decorator.expressionLine >= decorator.targetLine)
+        return false;
+      if (target && (target.line !== decorator.targetLine || target.depth !== depth)) return false;
+      target = { line: decorator.targetLine, depth };
+    } else if (target) {
+      if (kind === "call" && depth > target.depth && line < target.line) continue;
+      if (kind === "call" || kind === "decorator" || line !== target.line || depth !== target.depth)
+        return false;
+      target = undefined;
+    }
+  }
+  return !target;
+}
 const selection = {
   activeId: v.nullable(nodeId),
   definitionIds: v.pipe(v.array(nodeId), v.maxLength(maxNodes)),
@@ -35,6 +79,7 @@ const ready = v.pipe(
     const ids = new Set(nodes.map((node) => node.nodeId));
     return (
       ids.size === nodes.length &&
+      validSyntax(nodes) &&
       (activeId === null || ids.has(activeId)) &&
       definitionIds.every((id) => ids.has(id))
     );
