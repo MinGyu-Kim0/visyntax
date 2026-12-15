@@ -38,11 +38,13 @@ function setup() {
   };
   const unsubscribe = vi.fn();
   const watch = vi.fn((_fileName: string, _changed: () => void) => unsubscribe);
-  const session = createRecordingSession({ current, confirm, record, saved, send, watch });
+  const playback = { show: vi.fn(), clear: vi.fn() };
+  const session = createRecordingSession({ current, confirm, record, saved, send, watch, playback });
   const last = () => messages.at(-1)!;
   session.refresh(true);
   const start = (runId = 2) => session.start(runId, last().requestId);
   return {
+    playback,
     current,
     target,
     document,
@@ -295,4 +297,81 @@ it("watches only the approved snapshot and ignores old notifications after retry
   await start(6);
   session.dispose();
   expect(unsubscribe).toHaveBeenCalledTimes(3);
+});
+
+const show = (seq: number, runId = 2) =>
+  ({ type: "showStep", schemaVersion: 1, requestId: 8, seq, runId }) as const;
+const nested: RunResult = {
+  ...result,
+  events: [
+    result.events[0]!,
+    { kind: "line", callId: 1, seq: 2, line: 2 },
+    { kind: "call", frame: "function", callId: 2, seq: 3, name: "f", line: 0, parentCallId: 1 },
+    { kind: "return", callId: 2, seq: 4, line: 1 },
+    { kind: "return", callId: 1, seq: 5, line: 2 },
+  ],
+};
+
+it("resolves the stored step inside the Host and clears on zero, unknown line and exit", async () => {
+  const { session, start, playback, record, confirm, document, saved } = setup();
+  document.getText = () => "def f():\n    return 14\nprint(f())";
+  record.mockResolvedValue(nested);
+  session.step(show(3));
+  await start();
+  saved.mockClear();
+  session.step(show(1));
+  session.step(show(7));
+  session.step(show(3, 77));
+  expect(playback.show).not.toHaveBeenCalled();
+  session.step(show(3));
+  session.step(show(4));
+  expect(playback.show.mock.calls).toEqual([[show(3), 0], [show(4), 2]]);
+  for (const seq of [0, 1, 5]) {
+    session.step(show(3));
+    session.step(show(seq));
+  }
+  expect(playback.clear).toHaveBeenCalledTimes(3);
+  expect(record).toHaveBeenCalledOnce();
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(saved).not.toHaveBeenCalled();
+});
+
+it.each(["edit", "replace", "switch", "untrusted", "dispose"])(
+  "clears a visible step and ignores further requests after %s",
+  async (change) => {
+    const { document, start, record, playback, session, watch, saved, target, current } = setup();
+    record.mockResolvedValue(nested);
+    await start();
+    session.step(show(3));
+    expect(playback.show).toHaveBeenCalledOnce();
+    if (change === "edit") document.version++;
+    if (change === "replace") {
+      saved.mockResolvedValue("new-save");
+      await watch.mock.calls[0]![1]();
+    }
+    if (change === "switch") current.mockReturnValue({ ...target, document: { ...document } });
+    if (change === "untrusted") target.trusted = false;
+    if (change === "dispose") session.dispose();
+    session.step(show(2));
+    session.refresh();
+    expect(playback.clear).toHaveBeenCalledOnce();
+    expect(playback.show).toHaveBeenCalledOnce();
+  },
+);
+
+it("drops old marks on reload and confirmation, then accepts only the new run", async () => {
+  const { session, start, playback, record } = setup();
+  record.mockResolvedValue(nested);
+  await start();
+  session.step(show(3));
+  session.refresh(true);
+  expect(playback.clear).toHaveBeenCalledOnce();
+  session.step(show(4));
+  const next = start(10);
+  session.step(show(3));
+  expect(playback.clear).toHaveBeenCalledTimes(2);
+  await next;
+  session.step(show(2));
+  session.step(show(4, 10));
+  expect(playback.show.mock.calls).toEqual([[show(3), 0], [show(4), 2], [show(4, 10), 2]]);
 });
