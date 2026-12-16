@@ -13,10 +13,11 @@ interface LinkProps {
   node: StructureNode;
   title: string;
   description?: string | undefined;
+  tabIndex?: number;
   children: ReactNode;
 }
 
-export function SourceLink({ links, node, title, description, children }: LinkProps) {
+export function SourceLink({ links, node, title, description, children, tabIndex }: LinkProps) {
   const declaration = node.kind !== "call" && node.kind !== "decorator";
   const place =
     node.line + 1 + "행" + (node.character !== undefined ? " " + (node.character + 1) + "열" : "");
@@ -25,6 +26,7 @@ export function SourceLink({ links, node, title, description, children }: LinkPr
   return (
     <button
       className="source-link"
+      tabIndex={tabIndex}
       aria-label={title + " · " + place}
       aria-current={selected ? "location" : undefined}
       data-current={current || undefined}

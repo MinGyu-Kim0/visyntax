@@ -13,6 +13,7 @@ import { readRecording, type RecordingMessage } from "../shared/recording";
 import { Panel } from "./Panel";
 import "./main.css";
 import "./relations.css";
+import "./diagrams.css";
 
 declare function acquireVsCodeApi(): {
   getState(): number | undefined;

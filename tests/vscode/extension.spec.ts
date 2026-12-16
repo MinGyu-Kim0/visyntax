@@ -300,6 +300,9 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await page.keyboard.press("Tab");
   await expect(view.getByRole("button", { name: "편집기에서 1행 선택" })).toBeFocused();
   await page.keyboard.press("Tab");
+  const map = view.getByRole("region", { name: "호출과 정의" });
+  await expect(map.getByRole("button", { name: /double 정의 후보/ })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(definition).toBeFocused();
   for (const node of [total, first, second]) {
     await page.keyboard.press("ArrowDown");
