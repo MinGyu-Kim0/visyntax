@@ -32,21 +32,36 @@ function prepare(source: string, key: string, typescript: boolean) {
   }
 }
 
+function createSender(requestId: number) {
+  let ended = false;
+  return (packet: { event: TraceEvent } | { end: TraceEnd }) => {
+    if (ended) return;
+    ended = "end" in packet;
+    writeSync(3, JSON.stringify({ schemaVersion, requestId, ...packet }) + "\n");
+  };
+}
+
 export function recordScript() {
   const input: Input = JSON.parse(readFileSync(0, "utf8"));
   if (input.schemaVersion !== schemaVersion) throw new Error("Unknown recording version");
   const { fileName, source, requestId } = input;
-  function send(packet: { event: TraceEvent } | { end: TraceEnd }) {
-    writeSync(3, JSON.stringify({ schemaVersion, requestId, ...packet }) + "\n");
-  }
+  const send = createSender(requestId);
   const key = "__visyntax_" + randomBytes(16).toString("hex");
   const program = prepare(source, key, process.argv[2] === "typescript");
   if ("status" in program) return send({ end: program });
   const { code, originalLine, isModule } = program;
-  const events = createEvents((event) => send({ event }), originalLine);
+  let deferred = false;
+  const events = createEvents((event) => {
+    if (event.kind === "call" && event.frame !== "module" && event.parentCallId === null)
+      deferred = true;
+    send({ event });
+  }, originalLine);
   function finish() {
     events.leave();
-    send({ end: { status: "complete" } });
+    // 본문 종료와 프로세스 종료 사이에 실행되는 콜백은 별도의 관측으로 남긴다.
+    process.once("exit", () => {
+      send({ end: { status: deferred ? "deferredCallbacks" : "complete" } });
+    });
   }
   Object.defineProperty(globalThis, key, { value: { ...events, finish } });
   process.on("uncaughtException", (error) => {

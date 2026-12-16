@@ -92,6 +92,8 @@ const recovery = {
     "타입을 지우는 것만으로 실행할 수 없습니다. enum이나 생성자 매개변수 속성을 일반 코드로 바꿔 보세요.",
   unsupportedRuntime:
     "이 Node.js에는 실행 기록에 필요한 기능이 없습니다. 사용자 설정 visyntax.nodePath에 Node.js 24 실행 파일을 지정하세요.",
+  deferredCallbacks:
+    "본문 종료 후 호출된 함수가 있습니다. 예약한 코드와의 연결은 표시하지 않습니다. 동기식 부분을 따로 실행해 보세요.",
   pendingFinalizers:
     "기록이 끝난 뒤 __del__이 실행될 수 있습니다. 정리 코드를 함수나 with 문으로 옮기면 실행 순서를 확인할 수 있습니다.",
   failed: "기록 프로세스가 정상적으로 끝나지 않았습니다. 표준 오류와 실행 환경을 확인하세요.",

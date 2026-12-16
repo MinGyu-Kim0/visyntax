@@ -30,6 +30,7 @@ export const traceEnd = v.variant("status", [
   v.strictObject({ status: v.literal("unsupportedAsync") }),
   v.strictObject({ status: v.literal("unsupportedTypeScript") }),
   v.strictObject({ status: v.literal("unsupportedRuntime") }),
+  v.strictObject({ status: v.literal("deferredCallbacks") }),
 ]);
 
 export type TraceEvent = v.InferOutput<typeof traceEvent>;
@@ -41,7 +42,8 @@ export class TraceOrder {
   private seq = 0;
 
   canEnd(status: string) {
-    if (status !== "complete" && status !== "pendingFinalizers") return true;
+    if (status !== "complete" && status !== "pendingFinalizers" && status !== "deferredCallbacks")
+      return true;
     return this.calls > 0 && this.stack.length === 0;
   }
 

@@ -317,3 +317,35 @@ it("still completes when the caller catches a thrown value", async () => {
   expect(result.events.filter((e) => e.kind === "exception"))
     .toEqual([expect.objectContaining({ name: "throw", callId: 2, line: 0 })]);
 });
+
+it("never invents a return or a successful completion for process.exit", async () => {
+  const run = request("console.log(1);\nprocess.exit(0);\nconsole.log(2);");
+  const result = await scriptRecorder(script, "javascript")(run);
+  expect(result.outcome.status).toBe("interrupted");
+  expect(result.stdout).toBe("1\n");
+  expect(result.events.at(-1)).toMatchObject({ kind: "line", callId: 1, line: 1 });
+});
+
+it("keeps late callbacks distinct from the synchronous module without guessing a parent", async () => {
+  const run = request([
+    "function later() { console.log(2); }",
+    "process.on('exit', () => console.log(3));",
+    "queueMicrotask(later);",
+    "console.log(1);",
+  ].join("\n"));
+  const result = await scriptRecorder(script, "javascript")(run);
+  expect(result.stdout).toBe("1\n2\n3\n");
+  expect(result.outcome.status).toBe("deferredCallbacks");
+  const { calls, exits } = createTimeline(result.events);
+  expect(calls.map((c) => [c.name, c.parentCallId])).toEqual([
+    ["<module>", null], ["later", null], ["이름 없는 함수", null],
+  ]);
+  expect([...exits.keys()]).toEqual([1, 2, 3]);
+});
+
+it("avoids reporting success before a later callback fails", async () => {
+  const run = request("setImmediate(() => {\n  throw new Error('나중');\n});");
+  const result = await scriptRecorder(script, "javascript")(run);
+  expect(result.outcome).toEqual({ status: "exception", name: "Error", line: 1 });
+  expect(result.stderr).toBe("Error: 나중\n");
+});

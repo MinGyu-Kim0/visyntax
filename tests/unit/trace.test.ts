@@ -103,9 +103,9 @@ it("tracks calls after the module returns with no fabricated parent", () => {
   expect(reader.accept(end)).toBe(true);
 });
 
-it("reports pending finalizers only after the observed frames have returned", () => {
+it.each(["pendingFinalizers", "deferredCallbacks"])("reports %s only after observed frames return", (status) => {
   const reader = new TraceReader(9, 3);
-  const pending = { ...header, end: { status: "pendingFinalizers" } };
+  const pending = { ...header, end: { status } };
   expect(reader.accept(pending)).toBe(false);
   expect(reader.accept(packet(root))).toBe(true);
   expect(reader.accept(pending)).toBe(false);
