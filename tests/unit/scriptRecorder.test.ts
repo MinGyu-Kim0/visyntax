@@ -2,7 +2,7 @@ import { getEventListeners } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { buildAnalyzer } from "../../scripts/buildAnalyzer.mjs";
 import { createNodeIndex } from "../../src/host/nodeIndex";
 import { processRecorder } from "../../src/host/recordProcess";
@@ -348,4 +348,19 @@ it("avoids reporting success before a later callback fails", async () => {
   const result = await scriptRecorder(script, "javascript")(run);
   expect(result.outcome).toEqual({ status: "exception", name: "Error", line: 1 });
   expect(result.stderr).toBe("Error: 나중\n");
+});
+
+it("does not inherit extension variables or load modules through NODE_OPTIONS", async () => {
+  await writeFile(join(cwd, "preload.cjs"), 'console.log("자동 로드");');
+  vi.stubEnv("NODE_OPTIONS", "--require=./preload.cjs");
+  vi.stubEnv("VISYNTAX_TEST_PARENT", "fixture");
+  try {
+    const run = request('console.log("VISYNTAX_TEST_PARENT" in process.env);');
+    const result = await scriptRecorder(script, "javascript")(run);
+    expect(result.outcome.status).toBe("complete");
+    expect(result.stdout).toBe("false\n");
+    expect(result.stderr).toBe("");
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

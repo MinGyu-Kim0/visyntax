@@ -16,9 +16,10 @@ export type Recorder = (request: RecordRequest) => Promise<RunResult>;
 const useGroup = process.platform !== "win32";
 const graceMs = 250;
 
-function launch(executable: string, args: string[], cwd: string) {
+function launch(executable: string, args: string[], cwd: string, env?: NodeJS.ProcessEnv) {
   return spawn(executable, args, {
     cwd,
+    env,
     detached: useGroup,
     windowsHide: true,
     stdio: ["pipe", "pipe", "pipe", "pipe"],
@@ -93,7 +94,11 @@ function supervise(
   return stop;
 }
 
-export function processRecorder(args: string[], timeoutMs = 10_000): Recorder {
+export function processRecorder(
+  args: string[],
+  timeoutMs = 10_000,
+  env?: NodeJS.ProcessEnv,
+): Recorder {
   return async ({ executable, cwd, source, fileName, requestId, signal }) => {
     const collector = new RecordCollector(requestId, source.split(/\r\n?|\n/).length);
     if (signal.aborted) {
@@ -102,7 +107,7 @@ export function processRecorder(args: string[], timeoutMs = 10_000): Recorder {
     }
     const input = JSON.stringify({ schemaVersion, requestId, fileName, source });
     return new Promise<RunResult>((resolve) => {
-      const child = launch(executable, args, cwd);
+      const child = launch(executable, args, cwd, env);
       const stop = supervise(child, collector, signal, timeoutMs, resolve);
       function listen(stream: Readable, channel: "stdout" | "stderr" | "trace") {
         stream.on("error", () => stop("failed"));
