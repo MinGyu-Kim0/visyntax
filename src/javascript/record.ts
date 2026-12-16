@@ -4,6 +4,7 @@ import { registerHooks, runMain, stripTypeScriptTypes } from "node:module";
 import { pathToFileURL } from "node:url";
 import { getCallSites } from "node:util";
 import { schemaVersion } from "../shared/messages";
+import { maxEvents } from "../shared/recording";
 import type { TraceEnd, TraceEvent } from "../shared/trace";
 import { createEvents } from "./events";
 import { instrument, UnsupportedAsync } from "./instrument";
@@ -38,6 +39,8 @@ function createSender(requestId: number) {
     if (ended) return;
     ended = "end" in packet;
     writeSync(3, JSON.stringify({ schemaVersion, requestId, ...packet }) + "\n");
+    // Host가 마지막 패킷을 읽고 중단 신호를 보내기 전에 다음 문장에 도달할 수 있다.
+    if ("event" in packet && packet.event.seq >= maxEvents) process.exit(0);
   };
 }
 

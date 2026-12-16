@@ -1,4 +1,5 @@
 import { getEventListeners } from "node:events";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +11,7 @@ import { scriptRecorder } from "../../src/host/scriptRecorder";
 import { analyzeScript } from "../../src/javascript/analyze";
 import { indexDefinitions } from "../../src/shared/definitions";
 import { createTimeline, indexSequence } from "../../src/shared/playback";
+import { maxEvents } from "../../src/shared/recording";
 import type { TraceEvent } from "../../src/shared/trace";
 import { scriptExample } from "../examples";
 
@@ -363,4 +365,18 @@ it("does not inherit extension variables or load modules through NODE_OPTIONS", 
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it("stops at the event limit before running a following statement", async () => {
+  const run = request([
+    "let n = 0;",
+    "for (let i = 0; i < " + (maxEvents - 3) + "; i++) n++;",
+    "require('node:fs').writeFileSync('after-limit', '1');",
+  ].join("\n"));
+  const result = await scriptRecorder(script, "javascript")(run);
+  expect(result.outcome.status).toBe("eventLimit");
+  expect(result.events).toHaveLength(maxEvents);
+  expect(result.events.at(-1)).toMatchObject({ kind: "line", line: 1, seq: maxEvents });
+  expect(existsSync(join(cwd, "after-limit"))).toBe(false);
+  expect(getEventListeners(run.signal, "abort")).toHaveLength(0);
 });
