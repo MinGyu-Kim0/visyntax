@@ -5,7 +5,7 @@ import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 import * as t from "@babel/types";
 import { previewText } from "../shared/messages";
-import { editorPositions } from "./analyze";
+import { editorPositions, methodName } from "./analyze";
 
 export function instrument(source: string, key: string) {
   const tree = parse(source, { sourceType: "unambiguous", attachComment: false });
@@ -36,7 +36,9 @@ export function instrument(source: string, key: string) {
         if (node.async || node.generator) return;
         const variable = t.isVariableDeclarator(parent) && t.isIdentifier(parent.id) ? parent.id : null;
         const id = t.isFunctionDeclaration(node) || t.isFunctionExpression(node) ? node.id : null;
-        const name = variable?.name ?? id?.name ?? "이름 없는 함수";
+        const name = t.isClassMethod(node) || t.isClassPrivateMethod(node) || t.isObjectMethod(node)
+          ? methodName(node, source)
+          : variable?.name ?? id?.name ?? "이름 없는 함수";
         const body = t.isBlockStatement(node.body)
           ? node.body
           : t.blockStatement([mark("step", line(node.body)), t.returnStatement(node.body)]);

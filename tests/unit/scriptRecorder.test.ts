@@ -4,8 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { buildAnalyzer } from "../../scripts/buildAnalyzer.mjs";
+import { createNodeIndex } from "../../src/host/nodeIndex";
 import { scriptRecorder } from "../../src/host/scriptRecorder";
+import { analyzeScript } from "../../src/javascript/analyze";
+import { indexDefinitions } from "../../src/shared/definitions";
 import { createTimeline, indexSequence } from "../../src/shared/playback";
+import type { TraceEvent } from "../../src/shared/trace";
 import { scriptExample } from "../examples";
 
 let cwd: string;
@@ -139,4 +143,53 @@ it("skips type-only lines and preserves original typed call sites", async () => 
   expect(result.outcome.status).toBe("complete");
   expect(createTimeline(result.events).calls[1]).toMatchObject({ name: "read", line: 4, parentLine: 6 });
   expect(result.events.filter((e) => e.line !== null && e.line < 4)).toEqual([]);
+});
+
+function observedCalls(source: string, events: TraceEvent[]) {
+  const analysis = analyzeScript(source, "javascript");
+  if (analysis.status !== "ready") throw new Error(analysis.status);
+  const index = createNodeIndex(1, analysis.nodes);
+  return createTimeline(events, indexDefinitions(index.nodes).resolve).calls;
+}
+
+it("distinguishes inherited methods and super calls by their actual definitions", async () => {
+  const source = [
+    "class Parent {",
+    "  constructor(n) { this.n = n; }",
+    "  get value() { return this.n; }",
+    "  twice() { return this.value * 2; }",
+    "}",
+    "class Child extends Parent {",
+    "  constructor(n) { super(n); }",
+    "  twice() { return super.twice() + 1; }",
+    "  static run() { return new Child(2).twice(); }",
+    "}",
+    "console.log(Child.run());",
+  ].join("\n");
+  const result = await scriptRecorder(script, "javascript")(request(source));
+  expect(result.stdout).toBe("5\n");
+  const calls = observedCalls(source, result.events);
+  expect(calls.slice(1).map((c) => [c.definition?.label, c.line, c.parentCallId, c.parentLine])).toEqual([
+    ["Child.static run", 8, 1, 10],
+    ["Child.constructor", 6, 2, 8],
+    ["Parent.constructor", 1, 3, 6],
+    ["Child.twice", 7, 2, 8],
+    ["Parent.twice", 3, 5, 7],
+    ["Parent.get value", 2, 6, 3],
+  ]);
+});
+
+it("keeps real callback and object method names and does not guess ambiguous definitions", async () => {
+  const source = [
+    "const first = x => x + 1, last = x => x - 1;",
+    "const box = { double(n) { return first(n) + last(n); } };",
+    "console.log([1,2].map(box.double).map(n => n + 1).join(','));",
+  ].join("\n");
+  const result = await scriptRecorder(script, "javascript")(request(source));
+  expect(result.stdout).toBe("3,5\n");
+  const calls = observedCalls(source, result.events);
+  expect(calls.slice(1).map((c) => c.name)).toEqual([
+    "double", "first", "last", "double", "first", "last", "이름 없는 함수", "이름 없는 함수",
+  ]);
+  expect(calls.every((call) => !call.definition)).toBe(true);
 });

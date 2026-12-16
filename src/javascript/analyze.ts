@@ -1,6 +1,6 @@
 import { parse } from "@babel/parser";
 import traverse, { type NodePath } from "@babel/traverse";
-import type { Class, ClassMethod, ClassPrivateMethod, File, Node } from "@babel/types";
+import type { Class, ClassMethod, ClassPrivateMethod, File, Node, ObjectMethod } from "@babel/types";
 import type { AnalysisResult, Point, SyntaxNode } from "../host/analysis";
 import type { ScriptLanguage } from "../shared/languages";
 import { previewLimit, previewText } from "../shared/messages";
@@ -18,11 +18,11 @@ function unwrapExpression(node: Node): Node {
   return node;
 }
 
-function methodName(node: ClassMethod | ClassPrivateMethod, source: string) {
+export function methodName(node: ClassMethod | ClassPrivateMethod | ObjectMethod, source: string) {
   const key = source.slice(node.key.start!, node.key.end!);
   const name = node.computed ? "[" + key + "]" : key;
   const access = node.kind === "get" || node.kind === "set" ? node.kind + " " : "";
-  return (node.static ? "static " : "") + access + name;
+  return ("static" in node && node.static ? "static " : "") + access + name;
 }
 
 function superMethod(callee: Node) {
