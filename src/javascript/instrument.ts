@@ -1,10 +1,9 @@
 import { SourceMap } from "node:module";
 import generate from "@babel/generator";
-import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 import * as t from "@babel/types";
 import { previewText } from "../shared/messages";
-import { editorPositions, methodName } from "./analyze";
+import { editorPositions, methodName, parseScript } from "./analyze";
 import type { createEvents } from "./events";
 
 export class UnsupportedAsync extends Error {}
@@ -42,8 +41,22 @@ function functionBody(statements: t.Statement[]) {
   return t.blockStatement([...declarations, ...body]);
 }
 
-export function instrument(source: string, key: string) {
-  const tree = parse(source, { sourceType: "unambiguous", attachComment: false });
+function isMethod(node: t.Node) {
+  return t.isClassMethod(node) || t.isClassPrivateMethod(node) || t.isObjectMethod(node);
+}
+
+function originalMethods(source: string) {
+  // 타입 단언과 수식어가 지워져도 메서드 본문의 여는 중괄호 위치는 같다.
+  const methods = new Map<number, t.ClassMethod | t.ClassPrivateMethod | t.ObjectMethod>();
+  t.traverseFast(parseScript(source, "typescript"), (node) => {
+    if (isMethod(node)) methods.set(node.body.start!, node);
+  });
+  return methods;
+}
+
+export function instrument(source: string, key: string, original = source) {
+  const tree = parseScript(source, "javascript");
+  const methods = original === source ? undefined : originalMethods(original);
   let isModule = tree.program.sourceType === "module";
   const derivedClasses = new Set<number>();
   const position = editorPositions(source);
@@ -136,15 +149,17 @@ export function instrument(source: string, key: string) {
         if (node.async || node.generator) throw new UnsupportedAsync();
         const variable = t.isVariableDeclarator(parent) && t.isIdentifier(parent.id) ? parent.id : null;
         const id = t.isFunctionDeclaration(node) || t.isFunctionExpression(node) ? node.id : null;
-        const name = t.isClassMethod(node) || t.isClassPrivateMethod(node) || t.isObjectMethod(node)
-          ? methodName(node, source)
+        const method = methods?.get(node.body.start!);
+        const declaration = method ?? node;
+        const name = isMethod(declaration)
+          ? methodName(declaration, method ? original : source)
           : variable?.name ?? id?.name ?? "이름 없는 함수";
         const body = t.isBlockStatement(node.body)
           ? node.body
           : t.blockStatement([mark("step", line(node.body)), t.returnStatement(node.body)]);
         // 지시문은 원래 자리에 유지하고 return과 예외로 끝나는 경로를 모두 관측한다.
         body.body = [
-          mark("enter", t.stringLiteral(previewText(name)), line(variable ?? node)),
+          mark("enter", t.stringLiteral(previewText(name)), line(variable ?? declaration)),
           t.tryStatement(functionBody(body.body), rethrow(), t.blockStatement([mark("leave")])),
         ];
         node.body = body;

@@ -25,7 +25,7 @@ function prepare(source: string, key: string, typescript: boolean) {
     return { status: "unsupportedRuntime" } as const;
   try {
     const javascript = typescript ? stripTypeScriptTypes(source, { mode: "strip" }) : source;
-    return instrument(javascript, key);
+    return instrument(javascript, key, source);
   } catch (error) {
     if (error instanceof UnsupportedAsync) return { status: "unsupportedAsync" } as const;
     if (error instanceof SyntaxError && typescript) return { status: "unsupportedTypeScript" } as const;

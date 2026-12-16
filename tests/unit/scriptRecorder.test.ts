@@ -9,6 +9,7 @@ import { createNodeIndex } from "../../src/host/nodeIndex";
 import { processRecorder } from "../../src/host/recordProcess";
 import { scriptRecorder } from "../../src/host/scriptRecorder";
 import { analyzeScript } from "../../src/javascript/analyze";
+import { classRelations } from "../../src/shared/classes";
 import { indexDefinitions } from "../../src/shared/definitions";
 import { createTimeline, indexSequence } from "../../src/shared/playback";
 import { maxEvents, maxOutputBytes } from "../../src/shared/recording";
@@ -195,6 +196,31 @@ it("keeps real callback and object method names and does not guess ambiguous def
     "double", "first", "last", "double", "first", "last", "이름 없는 함수", "이름 없는 함수",
   ]);
   expect(calls.every((call) => !call.definition)).toBe(true);
+});
+
+it("links computed TypeScript methods by their original names and declaration lines", async () => {
+  const source = [
+    "class Example {",
+    '  ["foo" as const]() { return 7; }',
+    '  static ["두 번째" satisfies string](): number { return 2; }',
+    "}",
+    'console.log(new Example().foo(), Example["두 번째"]());',
+  ].join("\r\n");
+  const { stdout, events } = await scriptRecorder(script, "typescript")(request(source));
+  expect(stdout).toBe("7 2\n");
+  const analysis = analyzeScript(source, "typescript");
+  if (analysis.status !== "ready") throw new Error(analysis.status);
+  const index = indexDefinitions(createNodeIndex(1, analysis.nodes).nodes);
+  const timeline = createTimeline(events, index.resolve);
+  const first = '["foo" as const]';
+  const second = 'static ["두 번째" satisfies string]';
+  expect(timeline.calls.slice(1).map((call) => [call.name, call.line, call.parentLine]))
+    .toEqual([[first, 1, 4], [second, 2, 4]]);
+  const { steps } = classRelations(index, timeline);
+  expect(steps.map((s) => [s.kind, s.call.definition?.label])).toEqual([
+    ["call", "Example." + first], ["return", "Example." + first],
+    ["call", "Example." + second], ["return", "Example." + second],
+  ]);
 });
 
 it("runs the approved program as the CommonJS main file", async () => {

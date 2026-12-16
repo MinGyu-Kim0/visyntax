@@ -67,14 +67,18 @@ function callLabel(source: string, start: number, end: number) {
   return stop < end ? text.replace(/[\uD800-\uDBFF]$/, "") + "…" : text;
 }
 
+export function parseScript(source: string, language: ScriptLanguage) {
+  return parse(source, {
+    sourceType: "unambiguous",
+    plugins: language === "typescript" ? ["typescript"] : [],
+    attachComment: false,
+  });
+}
+
 export function analyzeScript(source: string, language: ScriptLanguage): AnalysisResult {
   const position = editorPositions(source);
   try {
-    const tree = parse(source, {
-      sourceType: "unambiguous",
-      plugins: language === "typescript" ? ["typescript"] : [],
-      attachComment: false,
-    });
+    const tree = parseScript(source, language);
     return { status: "ready", nodes: collectNodes(tree, source, position) };
   } catch (error) {
     if (error instanceof RangeError) return { status: "tooLarge" };
