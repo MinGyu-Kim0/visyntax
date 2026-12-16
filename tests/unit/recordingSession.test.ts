@@ -435,3 +435,47 @@ it("passes only the approved language and executable into the recorder", async (
   expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(approved));
   expect(last().record?.stale).toBe(false);
 });
+
+it.each(["language", "executable"])("rejects a temporary %s change while confirming the same document", async (change) => {
+  const { target, session, start, confirm, record, last } = setup();
+  target.languageId = "javascript";
+  target.executable = resolve("bin", "node");
+  session.refresh();
+  const before = { ...target };
+  confirm.mockImplementationOnce(async () => {
+    if (change === "language") target.languageId = "typescript";
+    if (change === "executable") target.executable = resolve("other", "node");
+    session.refresh();
+    Object.assign(target, before);
+    session.refresh();
+    return true;
+  });
+  await start();
+  expect(record).not.toHaveBeenCalled();
+  expect(last().notice).toBe("changed");
+  await start(3);
+  expect(last().record?.runId).toBe(3);
+});
+
+it("does not resume old highlights or accept old commands after a language round trip", async () => {
+  const { target, session, record, start, last, playback, confirm } = setup();
+  target.languageId = "javascript";
+  target.executable = resolve("bin", "node");
+  session.refresh();
+  record.mockResolvedValue(nested);
+  await start();
+  await session.step(show(3));
+  expect(playback.show).toHaveBeenCalledOnce();
+  const revision = last().requestId;
+  target.languageId = "typescript";
+  session.refresh();
+  expect(last().record?.stale).toBe(true);
+  expect(playback.clear).toHaveBeenCalledOnce();
+  target.languageId = "javascript";
+  session.refresh();
+  await session.step(show(3));
+  await session.start(4, revision);
+  expect(playback.show).toHaveBeenCalledOnce();
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(last().record?.stale).toBe(true);
+});

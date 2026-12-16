@@ -12,6 +12,9 @@ import {
 } from "./approval";
 import type { RecordRequest } from "./recordProcess";
 
+type ShownTarget = Pick<RunTarget, "document" | "languageId" | "executable"> &
+  Pick<ApprovedRun, "fileName" | "version">;
+
 interface Options extends ApprovalOptions {
   playback: {
     show(request: StepRequest, line: number): void;
@@ -33,7 +36,7 @@ export function createRecordingSession(options: Options) {
   let previous: RecordingMessage | undefined;
   let controller: AbortController | undefined;
   let disposed = false;
-  let shown: { document: RunTarget["document"]; fileName: string; version: number } | undefined;
+  let shown: ShownTarget | undefined;
   const monitor = watchSource(options, () => {
     invalidate();
     refresh();
@@ -85,11 +88,19 @@ export function createRecordingSession(options: Options) {
     const document = target?.document;
     const changed =
       shown?.document !== document ||
+      shown?.languageId !== target?.languageId ||
+      shown?.executable !== target?.executable ||
       shown?.version !== document?.version ||
       shown?.fileName !== document?.fileName;
     const blocked = blockedBy(target) ?? null;
     if (changed) {
-      shown = document && { document, version: document.version, fileName: document.fileName };
+      shown = target && {
+        document: target.document,
+        version: target.document.version,
+        fileName: target.document.fileName,
+        languageId: target.languageId,
+        executable: target.executable,
+      };
       notice = null;
     }
     if (changed || document?.isDirty || !target?.trusted) invalidate();
