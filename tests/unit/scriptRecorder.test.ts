@@ -542,3 +542,31 @@ it("does not present an implicit super call as an observed call on the class dec
     expect(timeline.steps[timeline.exits.get(call.callId)!.seq]!.line).toBeNull();
   }
 });
+
+it.each([".cjs", ".cts", ".js", ".ts"])(
+  "does not execute ESM syntax in a file explicitly marked CommonJS (%s)",
+  async (extension) => {
+    const folder = await mkdtemp(join(cwd, "common-"));
+    await writeFile(join(folder, "package.json"), '{"type":"commonjs"}');
+    const fileName = join(folder, "example" + extension);
+    const run = request("console.log('실행하면 안 됨');\nexport const value = 7;");
+    const language = extension.endsWith("ts") ? "typescript" : "javascript";
+    const result = await scriptRecorder(script, language)({ ...run, cwd: folder, fileName });
+    expect(result.stdout).toBe("");
+    expect(result.outcome).toMatchObject({ status: "exception", name: "SyntaxError" });
+    expect(result.events.filter((e) => e.kind === "line")).toHaveLength(0);
+  },
+);
+
+it.each(["javascript", "typescript"] as const)(
+  "preserves package module semantics without explicit exports in %s",
+  async (language) => {
+    const folder = await mkdtemp(join(cwd, "module-"));
+    await writeFile(join(folder, "package.json"), '{"type":"module"}');
+    const fileName = join(folder, language === "javascript" ? "example.js" : "example.ts");
+    const run = request("console.log(this === undefined, typeof require);");
+    const result = await scriptRecorder(script, language)({ ...run, cwd: folder, fileName });
+    expect(result.stdout).toBe("true undefined\n");
+    expect(result.outcome.status).toBe("complete");
+  },
+);

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeSync } from "node:fs";
-import { registerHooks, runMain, stripTypeScriptTypes } from "node:module";
+import { findPackageJSON, registerHooks, runMain, stripTypeScriptTypes } from "node:module";
 import { pathToFileURL } from "node:url";
 import { getCallSites } from "node:util";
 import { schemaVersion } from "../shared/messages";
@@ -81,10 +81,26 @@ export function recordScript() {
   execute(fileName, code + "\n" + key + ".finish();", isModule);
 }
 
+function entryFormat(url: string, hint: string | null | undefined, isModule: boolean) {
+  if (hint === "commonjs" || hint === "commonjs-typescript" || /\.c[jt]s$/.test(url))
+    return "commonjs";
+  if (hint === "module" || hint === "module-typescript" || /\.m[jt]s$/.test(url))
+    return "module";
+  // 초기 Node.js 22에서는 .ts에 형식 힌트가 없다. 이 경우에만 패키지의 명시적 설정을 본다.
+  if (!hint && url.endsWith(".ts")) {
+    const manifest = findPackageJSON("./", url);
+    if (manifest?.endsWith("package.json")) {
+      const { type }: { type?: unknown } = JSON.parse(readFileSync(manifest, "utf8").replace(/^\uFEFF/, ""));
+      if (type === "commonjs" || type === "module") return type;
+    }
+  }
+  return isModule ? "module" : "commonjs";
+}
+
 // 진입 파일만 승인한 문자열로 공급하고 의존성은 원래 파일을 기준으로 찾는다.
 function execute(fileName: string, source: string, isModule: boolean) {
   const url = pathToFileURL(fileName).href;
-  let moduleFormat = isModule || /\.m[jt]s$/.test(fileName);
+  let format: "module" | "commonjs" | undefined;
   registerHooks({
     resolve(specifier, context, next) {
       if (!context.parentURL && (specifier === "visyntax:entry" || specifier === url))
@@ -93,8 +109,9 @@ function execute(fileName: string, source: string, isModule: boolean) {
     },
     load(target, context, next) {
       if (target !== url) return next(target, context);
-      moduleFormat ||= context.format === "module" || context.format === "module-typescript";
-      return { source, format: moduleFormat ? "module" : "commonjs", shortCircuit: true };
+      // ESM으로 넘겨진 뒤에는 같은 파일이 형식 힌트 없이 다시 요청될 수 있다.
+      format ??= entryFormat(url, context.format, isModule);
+      return { source, format, shortCircuit: true };
     },
   });
   process.argv = [process.execPath, fileName];
