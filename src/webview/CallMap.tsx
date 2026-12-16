@@ -30,8 +30,6 @@ export function CallMap({ index, links, hasRelations }: Props) {
   const model = diagram(links.activeId);
   if (!model || (hasRelations && !links.activeId)) return null;
   const { sites, owner, entry, target, total, candidateCount } = model;
-  // 생성식과 장식된 함수는 각 관계 그림에서 다룬다. 특히 장식 전 원본을 호출 대상으로 단정하지 않는다.
-  if (target && (target.kind === "class" || index.layers.has(target.line))) return null;
   const focusId = links.activeId ?? sites[0]!.nodeId;
   const recursive = target && owner === target;
 

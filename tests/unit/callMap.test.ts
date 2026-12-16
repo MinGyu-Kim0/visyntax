@@ -56,6 +56,32 @@ it("never picks one of several candidates or draws a link to a missing definitio
   expect(diagram(null)).toBeUndefined();
 });
 
+it.each([
+  ["class body", "class Owner:\n    value = helper()\nOwner()"],
+  [
+    "decorated function",
+    `def replace(fn):
+    return print
+@replace
+def Owner():
+    return helper()
+Owner()`,
+  ],
+])("does not lead from an external call into the %s", async (_, source) => {
+  const { nodes } = await observe("def helper():\n    return 1\n" + source);
+  const diagram = indexCallMap(indexDefinitions(nodes));
+  const call = nodes.find((node) => node.callee === "helper")!;
+  const outer = nodes.find((node) => node.callee === "Owner")!;
+  const selected = diagram(call.nodeId);
+  expect(selected).toMatchObject({
+    owner: { label: "Owner" },
+    sites: [call],
+    target: { label: "helper" },
+  });
+  expect(selected?.entry).toBeUndefined();
+  expect(diagram(outer.nodeId)).toBeUndefined();
+});
+
 it("keeps the selected occurrence in a bounded view and does not invent a common caller", () => {
   const nodes = script(
     "function f(){} function a(){f();f()} function b(){f()} f();f()",

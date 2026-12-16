@@ -9,6 +9,9 @@ export function indexCallMap(index: DefinitionIndex) {
     const matches = index.candidates(node);
     if (matches.length !== 1) continue;
     const target = matches[0]!;
+    // 생성식과 장식된 함수 호출은 각각의 관계 그림에서 다룬다.
+    // 내부 호출을 선택해도 바깥 호출에서 클래스 본문이나 장식 전 원본으로 선을 잇지 않는다.
+    if (target.kind === "class" || index.layers.has(target.line)) continue;
     const calls = incoming.get(target) ?? [];
     calls.push(node);
     incoming.set(target, calls);
