@@ -485,3 +485,19 @@ it("reports only the escaping error when finally throws a different error", asyn
   expect(result.outcome).toEqual({ status: "exception", name: "TypeError", line: 3 });
   expect(result.events.filter((e) => e.kind === "exception").map((e) => e.line)).toEqual([1, 3]);
 });
+
+it("tracks statements in static initialization without inventing a constructor", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "class Example {",
+    "  static {",
+    "    const value = 7;",
+    "    this.result = value * 2;",
+    "  }",
+    "}",
+    "console.log(Example.result);",
+  ].join("\n")));
+  expect(result.stdout).toBe("14\n");
+  expect(result.events.filter((e) => e.kind === "line").map((e) => e.line))
+    .toEqual([0, 2, 3, 6]);
+  expect(createTimeline(result.events).calls).toHaveLength(1);
+});

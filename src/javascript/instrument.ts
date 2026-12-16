@@ -56,6 +56,10 @@ export function instrument(source: string, key: string) {
     );
   }
 
+  function markStatements({ node }: { node: t.Program | t.BlockStatement | t.StaticBlock }) {
+    node.body = statements(node.body);
+  }
+
   function branch(node: t.Statement) {
     // 레이블과 루프 사이에 블록을 끼우면 continue의 대상이 달라진다.
     // 제어문 안에서 실제로 선택된 단일 문장만 감싼다.
@@ -70,12 +74,9 @@ export function instrument(source: string, key: string) {
     ForOfStatement({ node }) {
       if (node.await) throw new UnsupportedAsync();
     },
-    Program: {
-      exit({ node }) { node.body = statements(node.body); },
-    },
-    BlockStatement: {
-      exit({ node }) { node.body = statements(node.body); },
-    },
+    Program: { exit: markStatements },
+    BlockStatement: { exit: markStatements },
+    StaticBlock: { exit: markStatements },
     IfStatement: {
       exit({ node }) {
         node.consequent = branch(node.consequent);
