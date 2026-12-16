@@ -63,7 +63,7 @@ export class RecordCollector {
   private outcome(code: number | null): RunResult["outcome"] {
     if (this.reason) return { status: this.reason };
     if (this.size) return { status: "invalidTrace" };
-    const { end } = this.trace;
+    const end = this.trace.resultOnClose();
     if (end?.status === "exception") return end;
     if (code !== 0) return { status: "failed" };
     return end ?? { status: "interrupted" };

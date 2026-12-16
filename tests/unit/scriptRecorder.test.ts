@@ -345,6 +345,27 @@ it("keeps late callbacks distinct from the synchronous module without guessing a
   expect([...exits.keys()]).toEqual([1, 2, 3]);
 });
 
+it.each([
+  ["javascript", "setImmediate(function register() {"],
+  ["typescript", "process.once('beforeExit', function register() {"],
+] as const)("observes %s exit handlers registered after the module returns", async (language, schedule) => {
+  const result = await scriptRecorder(script, language)(request([
+    "function write() { console.log('종료'); }",
+    "process.once('exit', function first() { console.log('먼저'); });",
+    schedule,
+    "  process.on('exit', function cleanup() { write(); });",
+    "});",
+  ].join("\n")));
+  expect(result.stdout).toBe("먼저\n종료\n");
+  expect(result.outcome.status).toBe("deferredCallbacks");
+  const { calls, exits } = createTimeline(result.events);
+  expect(calls.map((c) => [c.name, c.parentCallId])).toEqual([
+    ["<module>", null], ["register", null], ["first", null], ["cleanup", null], ["write", 4],
+  ]);
+  expect([...exits.keys()]).toEqual([1, 2, 3, 5, 4]);
+  expect(result.events.at(-1)).toMatchObject({ kind: "return", callId: 4, line: 3 });
+});
+
 it("avoids reporting success before a later callback fails", async () => {
   const run = request("setImmediate(() => {\n  throw new Error('나중');\n});");
   const result = await scriptRecorder(script, "javascript")(run);

@@ -35,7 +35,7 @@ function prepare(source: string, key: string, typescript: boolean) {
 
 function createSender(requestId: number) {
   let ended = false;
-  return (packet: { event: TraceEvent } | { end: TraceEnd }) => {
+  return (packet: { event: TraceEvent } | { moduleReturned: true } | { end: TraceEnd }) => {
     if (ended) return;
     ended = "end" in packet;
     writeSync(3, JSON.stringify({ schemaVersion, requestId, ...packet }) + "\n");
@@ -53,18 +53,11 @@ export function recordScript() {
   const program = prepare(source, key, process.argv[2] === "typescript");
   if ("status" in program) return send({ end: program });
   const { code, originalLine, isModule } = program;
-  let deferred = false;
-  const events = createEvents((event) => {
-    if (event.kind === "call" && event.frame !== "module" && event.parentCallId === null)
-      deferred = true;
-    send({ event });
-  }, originalLine);
+  const events = createEvents((event) => send({ event }), originalLine);
   function finish() {
     events.leave();
-    // 본문 종료와 프로세스 종료 사이에 실행되는 콜백은 별도의 관측으로 남긴다.
-    process.once("exit", () => {
-      send({ end: { status: deferred ? "deferredCallbacks" : "complete" } });
-    });
+    // 이후 등록되는 exit 처리기도 관측할 수 있도록 본문 반환만 알린다.
+    send({ moduleReturned: true });
   }
   Object.defineProperty(globalThis, key, { value: { ...events, finish } });
   process.on("uncaughtException", (error) => {
