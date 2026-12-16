@@ -17,6 +17,22 @@ function executable(node: t.Statement) {
   return !t.isFunctionDeclaration(node);
 }
 
+// 함수 선언을 그대로 try 블록에 넣으면 블록 지역 선언으로 바뀐다.
+// 변수는 원래 함수 범위에 두고, 본문이 시작되기 전에 같은 렉시컬 환경에서 초기화한다.
+function functionBody(statements: t.Statement[]) {
+  const declarations: t.Statement[] = [];
+  const body: t.Statement[] = [];
+  for (const statement of statements) {
+    if (!t.isFunctionDeclaration(statement) || !statement.id) {
+      body.push(statement);
+      continue;
+    }
+    const fn = t.functionExpression(null, statement.params, statement.body);
+    declarations.push(t.variableDeclaration("var", [t.variableDeclarator(statement.id, fn)]));
+  }
+  return t.blockStatement([...declarations, ...body]);
+}
+
 export function instrument(source: string, key: string) {
   const tree = parse(source, { sourceType: "unambiguous", attachComment: false });
   const position = editorPositions(source);
@@ -83,7 +99,7 @@ export function instrument(source: string, key: string) {
         // 지시문은 원래 자리에 유지하고 return과 예외로 끝나는 경로를 모두 관측한다.
         body.body = [
           mark("enter", t.stringLiteral(previewText(name)), line(variable ?? node)),
-          t.tryStatement(t.blockStatement(body.body), caught, t.blockStatement([mark("leave")])),
+          t.tryStatement(functionBody(body.body), caught, t.blockStatement([mark("leave")])),
         ];
         node.body = body;
       },

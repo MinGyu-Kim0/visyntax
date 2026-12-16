@@ -427,3 +427,27 @@ it("keeps the valid prefix on timeout and starts no process for an aborted reque
   expect(missing.outcome.status).toBe("noInterpreter");
   expect(missing.events).toEqual([]);
 });
+
+it("preserves function declarations sharing a var or parameter and capturing block bindings", async () => {
+  const run = request([
+    "function shared() {",
+    "  'use strict';",
+    "  var get;",
+    "  const base = 3;",
+    "  return get();",
+    "  function get() { return base + 1; }",
+    "}",
+    "function shadow(param) {",
+    "  const before = param;",
+    "  function param() { return 123; }",
+    "  return [param === arguments[0], param.name, before()];",
+    "}",
+    "console.log(shared(), ...shadow(22));",
+  ].join("\n"));
+  const result = await scriptRecorder(script, "javascript")(run);
+  expect(result.outcome.status).toBe("complete");
+  expect(result.stdout).toBe("4 true param 123\n");
+  expect(result.stderr).toBe("");
+  expect(createTimeline(result.events).calls.slice(1).map((c) => [c.name, c.line]))
+    .toEqual([["shared", 0], ["get", 5], ["shadow", 7], ["param", 9]]);
+});
