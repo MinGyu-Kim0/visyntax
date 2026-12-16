@@ -570,3 +570,27 @@ it.each(["javascript", "typescript"] as const)(
     expect(result.outcome.status).toBe("complete");
   },
 );
+
+it("checks the source name and column on the original Node.js 23.5 call site format", async () => {
+  const legacy = join(cwd, "legacy.cjs");
+  await writeFile(legacy, [
+    "const util = require('node:util');",
+    "const sites = util.getCallSites;",
+    "util.getCallSites = (n, options) => sites(n + 1, options).slice(1).map(s => ({",
+    "  scriptName: s.scriptName, functionName: s.functionName,",
+    "  lineNumber: s.lineNumber, column: s.columnNumber ?? s.column,",
+    "}));",
+  ].join("\n"));
+  await writeFile(join(cwd, "other.cjs"), "module.exports = fn =>\n  fn(5);");
+  const record = processRecorder(["--require", legacy, script, "javascript"]);
+  const result = await record(request([
+    "const invoke = require('./other.cjs');",
+    "function twice(n) { return n * 2; }",
+    "console.log(twice(",
+    "  twice(2)",
+    "), invoke(twice));",
+  ].join("\n")));
+  expect(result.stdout).toBe("8 10\n");
+  const calls = createTimeline(result.events).calls;
+  expect(calls.slice(1).map((c) => c.parentLine)).toEqual([3, 2, null]);
+});

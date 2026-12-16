@@ -1,5 +1,4 @@
 import { SourceMap } from "node:module";
-import type { CallSiteObject } from "node:util";
 import generate from "@babel/generator";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
@@ -8,6 +7,13 @@ import { previewText } from "../shared/messages";
 import { editorPositions, methodName } from "./analyze";
 
 export class UnsupportedAsync extends Error {}
+
+// Node.js 23.5는 columnNumber 대신 column만 제공한다.
+interface GeneratedPosition {
+  lineNumber: number;
+  columnNumber?: number;
+  column?: number;
+}
 
 function executable(node: t.Statement) {
   if (t.isImportDeclaration(node) || t.isEmptyStatement(node) || t.isExportAllDeclaration(node))
@@ -132,9 +138,11 @@ export function instrument(source: string, key: string) {
   for (const match of source.matchAll(/\r\n?|[\n\u2028\u2029]/g)) {
     lineStarts.push(match.index + match[0].length);
   }
-  function originalLine(site: CallSiteObject) {
+  function originalLine(site: GeneratedPosition) {
     const row = site.lineNumber - 1;
-    const entry = mapping.findEntry(row, site.columnNumber - 1);
+    const column = site.columnNumber ?? site.column;
+    if (!column) return null;
+    const entry = mapping.findEntry(row, column - 1);
     if (!("originalLine" in entry) || entry.generatedLine !== row) return null;
     const start = lineStarts[entry.originalLine];
     if (start === undefined) return null;

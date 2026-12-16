@@ -35,7 +35,10 @@ export function createEvents(
       // 현재 훅, 관측한 함수, 그 함수를 실제로 부른 위치 순이다.
       // 다른 파일의 콜백이면 이전 문장을 복귀 위치로 남기지 않는다.
       const [, callee, caller] = getCallSites(3, { sourceMap: false });
-      const site = caller && caller.scriptId === callee?.scriptId ? originalLine(caller) : null;
+      // scriptId를 제공하지 않는 버전에서도 다른 파일의 행은 제외한다.
+      const sameSource = caller?.scriptName && caller.scriptName === callee?.scriptName &&
+        caller.scriptId === callee.scriptId;
+      const site = sameSource ? originalLine(caller) : null;
       if (site !== parent.line) step(site);
     }
     const parentCallId = parent?.callId ?? null;
