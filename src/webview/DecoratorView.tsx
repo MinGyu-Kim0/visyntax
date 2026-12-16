@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import type { DecoratorFlow } from "../shared/decorators";
-import type { FlowStep } from "../shared/playback";
+import type { FlowStep, ObservedCall } from "../shared/playback";
 import { FlowList, type FlowControls } from "./FlowList";
 import { SourceLink, type SourceLinks } from "./SourceLink";
 
@@ -14,46 +14,59 @@ function Nest({
   flow,
   links,
   count,
+  current,
 }: {
   flow: DecoratorFlow;
-  links: SourceLinks;
+  links: SourceLinks | undefined;
   count: number | undefined;
+  current: ObservedCall | undefined;
 }) {
   const { target, layers } = flow;
-  function tag(layer: typeof target) {
-    const wrapper = flow.wrapperDefinitions.get(layer);
-    return (
-      <SourceLink key={layer.nodeId} node={layer} links={links} title={layer.label}>
+  const applying = flow.applications.find(({ call }) => call === current)?.layer;
+  const running = current && flow.wrapperLayers.get(current.callId);
+  function tag(node: typeof target) {
+    const original = node === target;
+    const wrapper = flow.wrapperDefinitions.get(node);
+    const active = original ? current?.definition?.nodeId === node.nodeId : running === node;
+    const phase = applying === node ? "적용 중" : active ? "실행 중" : undefined;
+    const entries = original && count !== undefined ? "원본 진입 " + count + "회" : undefined;
+    const label = (
+      <>
+        {original && "원본 "}
         <code>
-          <bdi>{layer.label}</bdi>
+          <bdi>{original ? flow.name : node.label}</bdi>
         </code>
         {wrapper && (
           <span className="wrapper">
-            {" "}
-            · <bdi>{wrapper.label}</bdi>
+            {" "}· <bdi>{wrapper.label}</bdi>
           </span>
         )}
-      </SourceLink>
+        {original && count !== undefined && <strong> · {count}회</strong>}
+        {phase && <strong className="phase">{phase}</strong>}
+      </>
+    );
+    return (
+      <div className="layer-title" key={node.nodeId} data-active-layer={phase}>
+        {links ? (
+          <SourceLink
+            node={node}
+            links={links}
+            title={original ? "원본 " + flow.name : node.label}
+            description={[entries, phase].filter(Boolean).join(" · ") || undefined}
+          >
+            {label}
+          </SourceLink>
+        ) : (
+          <div className="layer-caption">{label}</div>
+        )}
+      </div>
     );
   }
   // 좁은 패널에서는 세 겹까지만 들여쓰고 나머지 @도 원문 순서로 보인다.
   let content: ReactNode = (
     <>
       {layers.slice(3).map(tag)}
-      <div className="original">
-        <SourceLink
-          node={target}
-          links={links}
-          title={"원본 " + flow.name}
-          description={count !== undefined ? "원본 진입 " + count + "회" : undefined}
-        >
-          <span>원본</span>{" "}
-          <code>
-            <bdi>{flow.name}</bdi>
-          </code>
-          {count !== undefined && <strong> · {count}회</strong>}
-        </SourceLink>
-      </div>
+      <div className="original">{tag(target)}</div>
     </>
   );
   for (const layer of layers.slice(0, 3).reverse()) {
@@ -119,15 +132,19 @@ export function DecoratorView({ flows, links, status, ...controls }: Props) {
             role="group"
             aria-label={flow.name + place}
           >
-            {links ? (
-              <Nest flow={flow} links={links} count={count} />
-            ) : (
+            {!links && (
               <strong>
                 <bdi>{flow.name}</bdi>
                 {count !== undefined && " · 원본 진입 " + count + "회"}
                 {place}
               </strong>
             )}
+            <Nest
+              flow={flow}
+              links={links}
+              count={count}
+              current={controls.playback.step.frame?.call}
+            />
             {flow.uncertain && <p>{limitation(flow)}</p>}
             <Flow flow={flow} {...controls} />
           </div>

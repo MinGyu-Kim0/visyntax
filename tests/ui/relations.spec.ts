@@ -645,3 +645,35 @@ test("retains both raw frames without assigning stacked copies to one layer", as
   const frames = page.getByRole("list", { name: "호출 스택" }).locator("code");
   await expect(frames).toHaveText(["work", "wrapped", "wrapped", "파일 최상위"]);
 });
+
+test("moves the active layer from application to wrapper to original and back", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await showExample(page, decoratorExample);
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  const diagram = page.getByRole("region", { name: "데코레이터 흐름" });
+  const active = diagram.locator("[data-active-layer]");
+  await expect(active).toHaveCount(0);
+  const applied = diagram.getByRole("list", { name: "정의할 때" }).getByRole("button");
+  for (const [i, name] of ["@B", "@A"].entries()) {
+    await applied.nth(i).click();
+    await expect(active).toContainText(name);
+    await expect(active).toContainText("적용 중");
+  }
+  const flow = diagram.getByRole("list", { name: "호출할 때" }).getByRole("button");
+  for (const [i, name] of ["@A", "@B", "원본 double", "@B", "@A"].entries()) {
+    await flow.nth(i).click();
+    await expect(active).toHaveCount(1);
+    await expect(active).toContainText(name);
+    await expect(active).toContainText("실행 중");
+  }
+  await flow.last().click();
+  await expect(active).toHaveCount(0);
+  await flow.nth(1).click();
+  await page.getByRole("tab", { name: "구조" }).click();
+  const source = page.getByRole("region", { name: "데코레이터", exact: true });
+  await expect(source.locator("[data-active-layer]")).toContainText(/@B.*inner/);
+  await source.screenshot({ path: info.outputPath("layers.png") });
+});

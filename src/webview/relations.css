@@ -20,21 +20,27 @@
 
 .layer,
 .original {
-  border: 1px solid var(--edge);
-  border-radius: 5px;
-  background: var(--tint);
+  --ring: var(--sky);
+  border: 1px solid color-mix(in srgb, var(--ring) 68%, var(--paper));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ring) 8%, var(--paper));
 }
-
+.layer .layer {
+  --ring: var(--violet);
+}
+.layer .layer .layer {
+  --ring: var(--gold);
+}
+.original {
+  --ring: var(--teal);
+  padding: 2px;
+}
 .layer {
   padding: 4px 8px 8px;
 }
 .layer > .layer,
 .original {
   margin-top: 3px;
-}
-.original {
-  background: var(--vscode-editor-background, Canvas);
-  padding: 2px;
 }
 
 .source-link {
@@ -191,4 +197,41 @@
 .layer small,
 .layer .wrapper {
   color: var(--muted);
+}
+
+.layer-title {
+  border-radius: 7px;
+}
+.layer-title .source-link,
+.layer-caption {
+  text-align: center;
+}
+.layer-title .source-link {
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+.layer-caption {
+  padding: 5px;
+}
+.layer-title .source-link code,
+.layer-caption code,
+.layer-title .phase {
+  color: var(--ring);
+  font-weight: 600;
+}
+.layer-title .phase {
+  margin-left: 8px;
+}
+.layer-title[data-active-layer] {
+  background: color-mix(in srgb, var(--ring) 12%, transparent);
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+.layer-title[data-active-layer] .phase::before {
+  content: "▸ ";
+}
+.decorated > strong {
+  display: block;
+  margin-bottom: 6px;
 }
