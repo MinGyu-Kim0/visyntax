@@ -185,3 +185,75 @@ test("keeps all six transfers and the three active frames in view beside the edi
   await expect(page.getByRole("region", { name: "호출과 복귀" })).toBeInViewport({ ratio: 1 });
   await expect(frames.last()).toBeInViewport({ ratio: 1 });
 });
+
+for (const theme of ["light", "dark", "high-contrast"]) {
+  test("distinguishes two columns and both directions at 320px in " + theme, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 320, height: 750 });
+    await page.emulateMedia({
+      colorScheme: theme === "light" ? "light" : "dark",
+      forcedColors: theme === "high-contrast" ? "active" : "none",
+      reducedMotion: "reduce",
+    });
+    await page.locator("body").evaluate((body, name) => {
+      body.classList.add("vscode-" + name);
+      body.style.setProperty("--vscode-editor-font-size", "16px");
+    }, theme);
+    const fit = async () => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+      expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+    };
+    await send(page, current);
+    const nodes = [
+      calls[0]!,
+      calls[1]!,
+      { ...calls[2]!, character: 13 },
+      { ...calls[2]!, nodeId: "second", character: 26 },
+    ];
+    await send(page, { ...outline, structure: { ...structure, nodes } });
+    const map = page.getByRole("region", { name: "호출과 정의" });
+    const first = map.getByRole("button", { name: /5행 14열/ });
+    const second = map.getByRole("button", { name: /5행 27열/ });
+    await expect(second).toHaveAttribute("aria-current", "location");
+    await second.press("ArrowLeft");
+    await expect(first).toBeFocused();
+    await expect(first).toHaveCSS("outline-style", "solid");
+    if (theme === "high-contrast") {
+      await expect(second).toHaveCSS("border-top-style", "double");
+      await expect(first).not.toHaveCSS("border-top-style", "double");
+    }
+    await page.keyboard.press("Enter");
+    expect((await requests(page)).at(-1)).toMatchObject({ type: "selectNode", nodeId: "first" });
+    await fit();
+    await map.screenshot({ path: info.outputPath("sites-" + theme + ".png") });
+
+    const name = "아주긴이름".repeat(18);
+    const long = nodes.map((node) =>
+      node.kind === "call"
+        ? { ...node, label: name + "()", callee: name }
+        : { ...node, label: node.nodeId === "d" ? name : node.label },
+    );
+    await send(page, { ...outline, requestId: 3, structure: { ...structure, nodes: long } });
+    await expect(second).toContainText(name);
+    await fit();
+
+    await send(page, { ...idle, record: { ...done, events: observed } });
+    await page.getByRole("tab", { name: "실행 기록" }).click();
+    const sequence = page.getByRole("region", { name: "호출과 복귀" });
+    const arrows = sequence.getByRole("toolbar").getByRole("button");
+    await arrows.nth(3).press("Enter");
+    await expect(arrows.nth(3)).toHaveAttribute("aria-current", "step");
+    await expect(arrows.nth(3).locator(".arrow")).toHaveCSS("border-top-style", "solid");
+    await expect(arrows.nth(4).locator(".arrow")).toHaveCSS("border-top-style", "dashed");
+    await page.keyboard.press("ArrowRight");
+    await expect(arrows.nth(4)).toHaveAttribute("aria-current", "step");
+    await expect(arrows.nth(4)).toContainText("6행으로 복귀");
+    if (theme === "high-contrast") {
+      await expect(arrows.nth(4)).toHaveCSS("border-top-style", "double");
+      await expect(arrows.nth(3)).not.toHaveCSS("border-top-style", "double");
+    }
+    await fit();
+    await sequence.screenshot({ path: info.outputPath("arrows-" + theme + ".png") });
+  });
+}

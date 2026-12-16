@@ -13,10 +13,11 @@ body {
 }
 .vscode-high-contrast,
 .vscode-high-contrast-light {
-  --sky: var(--vscode-textLink-foreground);
-  --violet: var(--vscode-foreground);
-  --teal: var(--vscode-textLink-foreground);
-  --gold: var(--vscode-foreground);
+  --sky: var(--vscode-textLink-foreground, LinkText);
+  --violet: var(--vscode-foreground, CanvasText);
+  --teal: var(--sky);
+  --gold: var(--violet);
+  --contrast-current: 3px double var(--violet);
 }
 
 .relations code,
@@ -94,7 +95,7 @@ body {
 }
 .call-map .source-link[aria-current] {
   --ink: var(--gold);
-  border: 2px solid var(--ink);
+  border: var(--contrast-current, 2px solid var(--ink));
   background: color-mix(in srgb, var(--ink) 10%, var(--paper));
 }
 .call-map .source-link[aria-current] strong {
@@ -141,11 +142,12 @@ body {
 }
 
 @media (forced-colors: active) {
-  body {
+  :root body {
     --sky: CanvasText;
     --teal: CanvasText;
-    --gold: Highlight;
+    --gold: CanvasText;
     --violet: CanvasText;
+    --contrast-current: 3px double CanvasText;
   }
   .connector::after {
     forced-color-adjust: none;
@@ -177,7 +179,7 @@ body {
   background: var(--vscode-list-hoverBackground, color-mix(in srgb, currentColor 5%, transparent));
 }
 .sequence [data-kind][aria-current] {
-  border-color: var(--ink);
+  border: var(--contrast-current, 1px solid var(--ink));
   background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .endpoint {
