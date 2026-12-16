@@ -48,12 +48,14 @@ export class TraceOrder {
   private readonly stack: number[] = [];
   private calls = 0;
   private seq = 0;
+  private deferred = false;
 
   canEnd(status: string) {
     if (rejectedBeforeRun(status)) return this.seq === 0;
-    if (status !== "complete" && status !== "pendingFinalizers" && status !== "deferredCallbacks")
-      return true;
-    return this.calls > 0 && this.stack.length === 0;
+    if (status === "deferredCallbacks") return this.deferred && this.stack.length === 0;
+    if (status === "complete" || status === "pendingFinalizers")
+      return this.calls > 0 && this.stack.length === 0;
+    return true;
   }
 
   append(event: TraceEvent) {
@@ -64,6 +66,7 @@ export class TraceOrder {
       // 파일 본문이 반환된 뒤의 종료 콜백도 관측한 부모가 없다.
       if ((event.frame === "module") !== (this.calls === 0)) return false;
       if (event.frame === "module" && event.name !== "<module>") return false;
+      if (parent === null && this.calls !== 0) this.deferred = true;
       this.stack.push(event.callId);
       this.calls++;
     } else {

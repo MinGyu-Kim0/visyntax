@@ -74,6 +74,27 @@ for (const language of ["JavaScript", "TypeScript"] as const) {
   }
 }
 
+test("shows callbacks observed after the script body without a guessed arrow", async ({ page }) => {
+  const { run, nodes } = await observe(
+    "function later() { console.log(7); }\nqueueMicrotask(later);",
+    "javascript",
+  );
+  expect(run.outcome.status).toBe("deferredCallbacks");
+  await send(page, scriptLocation("JavaScript"));
+  await send(page, {
+    ...outline,
+    structure: { status: "ready", nodes, activeId: null, definitionIds: [] },
+  });
+  await send(page, { ...idle, record: run });
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  await expect(page.getByRole("heading", { name: "부분 기록" })).toBeVisible();
+  await expect(page.getByText(/본문 종료 후 호출된 함수/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /#2 later 파일 본문 종료 후 호출/ })).toBeVisible();
+  await expect(page.getByText(/여기까지 관측.*6단계.*1행/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "호출과 복귀" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "실행 및 기록" })).toBeEnabled();
+});
+
 test("distinguishes rejection before execution from a partial trace", async ({ page }) => {
   const script = scriptLocation("TypeScript");
   const { languageId, fileName } = script.location;

@@ -110,6 +110,12 @@ it.each(["pendingFinalizers", "deferredCallbacks"])("reports %s only after obser
   expect(reader.accept(packet(root))).toBe(true);
   expect(reader.accept(pending)).toBe(false);
   expect(reader.accept(packet({ ...last, seq: 2 }))).toBe(true);
+  if (status === "deferredCallbacks") {
+    expect(reader.accept(pending)).toBe(false);
+    expect(reader.accept(packet({ ...call, seq: 3, parentCallId: null }))).toBe(true);
+    expect(reader.accept(pending)).toBe(false);
+    expect(reader.accept(packet({ ...pop, seq: 4 }))).toBe(true);
+  }
   expect(reader.accept(pending)).toBe(true);
   expect(reader.end).toEqual(pending.end);
 });
