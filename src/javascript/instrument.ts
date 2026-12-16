@@ -35,6 +35,7 @@ function functionBody(statements: t.Statement[]) {
 
 export function instrument(source: string, key: string) {
   const tree = parse(source, { sourceType: "unambiguous", attachComment: false });
+  const derivedClasses = new Set<number>();
   const position = editorPositions(source);
   const line = (node: t.Node) => t.numericLiteral(position(node.start!).line);
   function mark(action: "enter" | "step" | "leave" | "exception", ...args: t.Expression[]) {
@@ -69,6 +70,9 @@ export function instrument(source: string, key: string) {
   }
 
   traverse(tree, {
+    Class({ node }) {
+      if (node.superClass) derivedClasses.add(node.start!);
+    },
     AwaitExpression() { throw new UnsupportedAsync(); },
     Import() { throw new UnsupportedAsync(); },
     ForOfStatement({ node }) {
@@ -124,15 +128,20 @@ export function instrument(source: string, key: string) {
   if (!map) throw new Error("Missing source map");
   // 생성된 코드의 스택 위치를 Babel 원문 행을 거쳐 편집기의 행으로 되돌린다.
   const mapping = new SourceMap({ ...map, sourceRoot: "", sourcesContent: [] });
-  const lines = [0];
+  const lineStarts = [0];
   for (const match of source.matchAll(/\r\n?|[\n\u2028\u2029]/g)) {
-    lines.push(position(match.index + match[0].length).line);
+    lineStarts.push(match.index + match[0].length);
   }
   function originalLine(site: CallSiteObject) {
     const row = site.lineNumber - 1;
     const entry = mapping.findEntry(row, site.columnNumber - 1);
     if (!("originalLine" in entry) || entry.generatedLine !== row) return null;
-    return lines[entry.originalLine] ?? null;
+    const start = lineStarts[entry.originalLine];
+    if (start === undefined) return null;
+    const offset = start + entry.originalColumn;
+    // 자동 생성된 super 호출은 V8이 가리키는 class 키워드에 실제 호출식이 없다.
+    if (derivedClasses.has(offset)) return null;
+    return position(offset).line;
   }
   return { code, originalLine, isModule: tree.program.sourceType === "module" };
 }

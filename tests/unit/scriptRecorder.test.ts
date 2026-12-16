@@ -524,3 +524,21 @@ it("leaves the choice of how to exit to a user-defined exception handler", async
   expect(result.stderr).toBe("");
   expect(result.outcome.status).toBe("interrupted");
 });
+
+it("does not present an implicit super call as an observed call on the class declaration", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "class Parent {",
+    "  constructor(n) { this.value = n; }",
+    "}",
+    "class Child extends Parent {}",
+    "const Other = class extends Parent {};",
+    "console.log(new Child(3).value, new Other(4).value);",
+  ].join("\n")));
+  expect(result.stdout).toBe("3 4\n");
+  const timeline = createTimeline(result.events);
+  expect(timeline.calls.slice(1).map(({ name, line, parentLine }) => [name, line, parentLine]))
+    .toEqual([["constructor", 1, null], ["constructor", 1, null]]);
+  for (const call of timeline.calls.slice(1)) {
+    expect(timeline.steps[timeline.exits.get(call.callId)!.seq]!.line).toBeNull();
+  }
+});
