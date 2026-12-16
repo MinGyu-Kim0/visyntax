@@ -4,17 +4,24 @@ import type { TraceEvent } from "../shared/trace";
 
 type Failure = { error: unknown; line: number | null; observedBy?: number };
 
-// 사용자가 던진 객체의 getter나 toString을 기록 때문에 호출하지 않는다.
+// 첫 속성에서 탐색을 멈춘다. 기록 때문에 getter, Proxy 트랩이나 toString을 호출하지 않는다.
+function errorText(target: object | null, key: "name" | "message") {
+  while (target && !types.isProxy(target)) {
+    const field = Object.getOwnPropertyDescriptor(target, key);
+    if (field) {
+      if (Object.hasOwn(field, "value") && typeof field.value === "string") return field.value;
+      break;
+    }
+    target = Object.getPrototypeOf(target);
+  }
+  return undefined;
+}
+
 function describeError(error: unknown) {
   if (!types.isNativeError(error)) return { name: "throw", message: "" };
-  const prototype = Object.getPrototypeOf(error);
-  const type = prototype && !types.isProxy(prototype)
-    ? Object.getOwnPropertyDescriptor(prototype, "name")?.value : undefined;
-  const name = Object.getOwnPropertyDescriptor(error, "name")?.value ?? type;
-  const message = Object.getOwnPropertyDescriptor(error, "message")?.value;
   return {
-    name: typeof name === "string" && name ? previewText(name) : "Error",
-    message: typeof message === "string" ? message : "",
+    name: previewText(errorText(error, "name") || "Error"),
+    message: errorText(error, "message") ?? "",
   };
 }
 

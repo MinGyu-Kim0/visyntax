@@ -309,6 +309,38 @@ it("distinguishes a caught exception from a later failure without inspecting thr
     .toEqual([["TypeError", 0], ["throw", 2]]);
 });
 
+it.each([
+  ["javascript", "new ValidationError('입력 오류')", "TypeError", "입력 오류"],
+  ["typescript", "new SpecificError()", "검증 오류", "다시 입력하세요"],
+] as const)("reads inherited %s error names and messages from data properties", async (language, value, name, message) => {
+  const result = await scriptRecorder(script, language)(request([
+    "class ValidationError extends TypeError {}",
+    "class DomainError extends ValidationError {}",
+    "DomainError.prototype.name = '검증 오류';",
+    "DomainError.prototype.message = '다시 입력하세요';",
+    "class SpecificError extends DomainError {}",
+    `function fail() { throw ${value}; }`,
+    "fail();",
+  ].join("\n")));
+  expect(result.outcome).toEqual({ status: "exception", name, line: 5 });
+  expect(result.stderr).toBe(name + ": " + message + "\n");
+  expect(result.events.filter((e) => e.kind === "exception").map((e) => e.name)).toEqual([name, name]);
+});
+
+it("does not invoke getters or proxy traps while following an error prototype", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "const trap = () => { console.log('부수 효과'); };",
+    "const proxy = new Proxy(Error.prototype, { getPrototypeOf: trap, getOwnPropertyDescriptor: trap });",
+    "const parent = Object.create(proxy, { name: { get: trap } });",
+    "const error = Object.setPrototypeOf(new Error(), Object.create(parent));",
+    "throw error;",
+  ].join("\n")));
+  expect(result.outcome).toEqual({ status: "exception", name: "Error", line: 4 });
+  expect(result.stderr).toBe("Error\n");
+  expect(result.stdout).toBe("");
+  expect(createTimeline(result.events).calls).toHaveLength(1);
+});
+
 it("still completes when the caller catches a thrown value", async () => {
   const result = await scriptRecorder(script, "javascript")(request([
     "function stop() { throw 42; }",
