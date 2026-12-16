@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { scriptExample } from "../examples";
+import { observe } from "../observations";
 import { current, done, idle, loadPanel, observed, outline, requests, send } from "./webview";
 
 test.beforeEach(loadPanel);
@@ -201,3 +203,80 @@ for (const language of ["JavaScript", "TypeScript"] as const) {
     ]);
   });
 }
+
+for (const language of ["JavaScript", "TypeScript"] as const) {
+  const languageId = language === "JavaScript" ? "javascript" : "typescript";
+  test(language + " connects the recorded arrows, stack and line without a new run at 320px", async ({
+    page,
+  }, info) => {
+    const { nodes, run } = await observe(scriptExample(languageId), languageId);
+    expect(run.outcome.status).toBe("complete");
+    await page.setViewportSize({ width: 320, height: 825 });
+    await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+    await send(page, scriptLocation(language));
+    await send(page, {
+      ...outline,
+      structure: { status: "ready", nodes, activeId: null, definitionIds: [] },
+    });
+    await send(page, { ...idle, record: run });
+    await page.getByRole("tab", { name: "구조" }).press("ArrowRight");
+    await expect(page.getByRole("region", { name: "표준 출력" }).locator("pre")).toHaveText("14");
+    const diagram = page.getByRole("region", { name: "호출과 복귀" });
+    const arrows = diagram.getByRole("toolbar").getByRole("button");
+    const slider = page.getByRole("slider");
+    const top = page.getByRole("list", { name: "호출 스택" }).getByRole("listitem").first();
+    await expect(arrows).toHaveCount(6);
+    for (const [index, id, line] of [[1, 3, 6], [3, 4, 7]] as const) {
+      const enter = arrows.nth(index);
+      const exit = arrows.nth(index + 1);
+      await expect(enter).toHaveAccessibleName(new RegExp(line + "행에서 double #" + id + " 진입"));
+      await enter.press("Enter");
+      await expect(enter).toHaveAttribute("aria-current", "step");
+      await expect(top).toContainText("#" + id);
+      await expect(slider).toBeFocused();
+      await slider.press("ArrowRight");
+      await expect(page.locator(".step-summary")).toContainText("현재 2행");
+      await slider.press("ArrowRight");
+      await expect(exit).toHaveAttribute("aria-current", "step");
+      await expect(top).toContainText(/#2.*total/);
+      await expect(page.locator(".step-summary")).toContainText("현재 " + line + "행");
+      const seq = Number(await slider.inputValue());
+      expect((await requests(page)).at(-1)).toMatchObject({ type: "showStep", seq, runId: 1 });
+    }
+    await expect(slider).toHaveAttribute("aria-valuetext", /7행.*total #2.*깊이 2/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.screenshot({ path: info.outputPath("observed.png"), fullPage: true });
+    await slider.press("Home");
+    await expect(slider).toHaveValue("0");
+    expect((await requests(page)).some((r: { type: string }) => r.type === "startRecording")).toBe(false);
+  });
+}
+
+test("links TypeScript overrides to observed methods and drops the parent when super is removed", async ({ page }) => {
+  const source = [
+    "class Base {",
+    "  hello(): string { return '안녕'; }",
+    "}",
+    "class Child extends Base {",
+    "  hello(): string { return super.hello() + '!'; }",
+    "}",
+    "console.log(new Child().hello());",
+  ].join("\n");
+  await send(page, scriptLocation("TypeScript"));
+  const diagram = page.getByRole("region", { name: "클래스 관계" });
+  const steps = diagram.getByRole("list", { name: "메서드 호출 순서" }).getByRole("button");
+  for (const withSuper of [true, false]) {
+    const text = withSuper ? source : source.replace("super.hello()", "'안녕'");
+    const { run, nodes } = await observe(text, "typescript");
+    const requestId = withSuper ? 2 : 3;
+    expect(run.stdout).toBe("안녕!\n");
+    await send(page, {
+      ...outline, requestId, structure: { status: "ready", nodes, activeId: null, definitionIds: [] },
+    });
+    await send(page, { ...idle, requestId, record: { ...run, runId: requestId } });
+    await expect(diagram).toContainText("Base 상속");
+    await expect(steps).toHaveText(withSuper
+      ? [/Child.hello 진입/, /Base.hello 진입/, /Base.hello 종료/, /Child.hello 종료/]
+      : [/Child.hello 진입/, /Child.hello 종료/]);
+  }
+});
