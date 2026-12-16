@@ -764,3 +764,32 @@ test("uses the actual base across unrelated classes without pointing super at a 
     type: "selectDeclaration", nodeId: nodes[0]!.nodeId,
   });
 });
+
+test("branches construction sites from their own class and keeps each source link", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  const { nodes } = await observe(classExample + "base = Greeter()\n");
+  await showSource(page, nodes);
+  const view = page.getByRole("region", { name: "클래스 관계" });
+  const parent = view.getByRole("region", { name: "인스턴스 생성 위치 · Greeter 1행" });
+  const child = view.getByRole("region", { name: "인스턴스 생성 위치 · LoudGreeter 5행" });
+  await expect(parent.getByRole("button")).toHaveAccessibleName("base = Greeter() · 12행");
+  const both = child.getByRole("button");
+  await expect(both).toHaveCount(2);
+  await expect(both.first()).toHaveAccessibleName("first = LoudGreeter() · 9행");
+  await expect(both.last()).toHaveAccessibleName("second = LoudGreeter() · 10행");
+  const first = (await both.first().boundingBox())!;
+  const second = (await both.last().boundingBox())!;
+  expect(first.y).toBe(second.y);
+  expect(first.x + first.width).toBeLessThan(second.x);
+  expect((await parent.boundingBox())!.y).toBeLessThan((await child.boundingBox())!.y);
+  await expect(view.getByRole("button", { name: "상속 대상 Greeter · 1행" })).toBeVisible();
+  await both.last().press("Enter");
+  expect((await requests(page)).at(-1)).toMatchObject({
+    type: "selectNode", nodeId: nodes.find((node) => node.assignedTo === "second")!.nodeId,
+  });
+  await view.screenshot({ path: info.outputPath("instances.png") });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

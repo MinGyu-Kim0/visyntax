@@ -19,6 +19,7 @@ export function ClassView({
 }: Props) {
   const [pair, compare] = useState<MethodInfo | null>(null);
   const edges = useMemo(() => inheritanceEdges(classes), [classes]);
+  const creations = useMemo(() => groupInstances(instances), [instances]);
   if (!classes.length) return null;
   const flow = (
     <FlowList
@@ -57,7 +58,7 @@ export function ClassView({
           <div className="class-group" key={node.nodeId}>
             <Inheritance
               edge={edge}
-              adjacent={classes[i - 1]?.node === base}
+              adjacent={!!base && classes[i - 1]?.node === base && !creations.has(base)}
               links={links}
               pair={pair}
             />
@@ -90,10 +91,11 @@ export function ClassView({
                 />
               ))}
             </div>
+            <Instances sites={creations.get(node)} links={links} />
           </div>
         );
       })}
-      <Instances instances={instances} links={links} />
+      <Instances sites={creations.get(null)} links={links} />
       {flow}
     </section>
   );
@@ -224,26 +226,43 @@ function MethodRow({ method, owner, links, pair, compare, connected }: MethodPro
   );
 }
 
-function Instances({
-  instances,
-  links,
-}: Pick<ClassRelations, "instances"> & { links: SourceLinks }) {
-  if (!instances.length) return null;
+type Sites = ClassRelations["instances"];
+
+function groupInstances(instances: Sites) {
+  const groups = new Map<StructureNode | null, Sites>();
+  for (const instance of instances) {
+    const group = groups.get(instance.target) ?? [];
+    group.push(instance);
+    groups.set(instance.target, group);
+  }
+  return groups;
+}
+
+function Instances({ sites, links }: { sites: Sites | undefined; links: SourceLinks }) {
+  if (!sites?.length) return null;
+  const { target } = sites[0]!;
+  const name = target ? target.label + " " + (target.line + 1) + "행" : "확인 불가";
+  const type = "예상 타입 " + (target?.label ?? "확인 불가");
   return (
-    <section className="instances" aria-label="인스턴스 생성 위치">
+    <section
+      className="instances"
+      aria-label={"인스턴스 생성 위치 · " + name}
+      data-linked={!!target || undefined}
+    >
       <h3>인스턴스 생성 위치</h3>
-      {instances.map(({ node, target }) => {
-        const title = node.assignedTo ? node.assignedTo + " = " + node.label : node.label;
-        const type = "예상 타입 " + (target?.label ?? "확인 불가");
-        return (
-          <SourceLink key={node.nodeId} node={node} links={links} title={title} description={type}>
-            <code>
-              <bdi>{title}</bdi>
-            </code>{" "}
-            · <bdi>{type}</bdi>
-          </SourceLink>
-        );
-      })}
+      <div className="sites">
+        {sites.map(({ node }) => {
+          const title = node.assignedTo ? node.assignedTo + " = " + node.label : node.label;
+          return (
+            <SourceLink key={node.nodeId} node={node} links={links} title={title} description={type}>
+              <code>
+                <bdi>{target && node.assignedTo ? node.assignedTo : title}</bdi>
+              </code>
+              <bdi>{type}</bdi>
+            </SourceLink>
+          );
+        })}
+      </div>
     </section>
   );
 }
