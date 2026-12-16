@@ -1,8 +1,8 @@
 import * as v from "valibot";
-import { envelope, nodeId, offset } from "./messages";
+import { envelope, nodeId, offset, previewLimit } from "./messages";
 
 export const nodeKind = v.picklist(["function", "class", "method", "call", "decorator"]);
-export const label = v.pipe(v.string(), v.minLength(1), v.maxLength(240));
+export const label = v.pipe(v.string(), v.minLength(1), v.maxLength(previewLimit));
 export const maxNodes = 2000;
 export const syntaxReason = v.picklist([
   "brackets",
@@ -15,9 +15,12 @@ export const syntaxReason = v.picklist([
 
 export const syntaxFields = {
   suspendable: v.optional(v.literal(true)),
+  canOverride: v.optional(v.literal(false)),
   // base가 없으면 부모를 적지 않은 클래스, null이면 단일 이름으로 좁힐 수 없는 부모다.
   base: v.optional(v.nullable(label)),
   callee: v.optional(label),
+  // 어댑터가 같은 파일의 선언을 하나로 좁힌 경우에만 보내는 노드 배열의 위치다.
+  definitionIndex: v.optional(offset),
   assignedTo: v.optional(label),
   superMethod: v.optional(label),
   decorator: v.optional(
@@ -40,12 +43,24 @@ const entry = v.strictObject({
 });
 export type StructureNode = v.InferOutput<typeof entry>;
 
-type SyntaxRow = Omit<StructureNode, "label" | "nodeId" | "character">;
+type SyntaxRow = Omit<StructureNode, "nodeId" | "character">;
 export function validSyntax(rows: SyntaxRow[]) {
   let target: { line: number; depth: number } | undefined;
   for (const row of rows) {
     const { kind, line, depth, decorator, callee, assignedTo, superMethod, base } = row;
     if (kind !== "class" && base !== undefined) return false;
+    if (row.canOverride !== undefined && kind !== "method") return false;
+    if (row.definitionIndex !== undefined) {
+      const target = rows[row.definitionIndex];
+      if (!target || target === row) return false;
+      if (kind === "class") {
+        if (target.kind !== "class" || target.label !== base) return false;
+      } else if (
+        kind !== "call" ||
+        (target.kind !== "class" && target.kind !== "function") ||
+        target.label !== callee
+      ) return false;
+    }
     if (row.suspendable && kind !== "function" && kind !== "method") return false;
     if (kind !== "call" && (callee || superMethod)) return false;
     if ((assignedTo && !callee) || (callee && superMethod)) return false;

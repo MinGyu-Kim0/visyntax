@@ -186,7 +186,7 @@ test("drops invalid or old locations and clears the line for unsupported editors
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
   await expect(page.getByText("example.py")).toBeVisible();
   await send(page, { ...current, requestId: 3, location: null });
-  await expect(page.getByText("Python 파일을 열어 주세요")).toBeVisible();
+  await expect(page.getByText("코드 파일을 열어 주세요")).toBeVisible();
   await expect(page.getByRole("button", { name: /선택/ })).toHaveCount(0);
 });
 
@@ -398,7 +398,7 @@ test("recording controls still stop the active process after the source editor c
     blocked: "missing",
     active: { ...running, stale: true },
   });
-  await expect(page.getByText("Python 파일을 열어 주세요")).toBeVisible();
+  await expect(page.getByText("코드 파일을 열어 주세요")).toBeVisible();
   await page.getByRole("button", { name: "실행 중단" }).click();
   expect((await requests(page)).at(-1)).toMatchObject({ type: "stopRecording", runId: 2 });
 });

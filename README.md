@@ -6,16 +6,47 @@ Visyntax는 프로그래밍을 처음 배우는 사람이 **자신이 작성한 
 
 An interactive VS Code extension that visualizes code structure, relationships, and execution flow to make programming easier to understand.
 
-> **현재 구현 · M6** — 직접 쓴 Python 코드에서 두 번 부른 함수가 각각 어디로 돌아오는지, 데코레이터와 부모·자식 메서드가 어떤 순서로 실행되는지 키보드로 따라가 보세요. 프로그램은 **실행 및 기록**을 누르고 직접 승인할 때만 실행됩니다.
+> **현재 구현 · M7** — Python, JavaScript, TypeScript 파일에서 함수를 고르고 호출 위치와 정의를 오가세요. Python에서는 직접 승인한 실행을 기록해 두 호출이 각각 어디로 돌아오는지, 데코레이터와 부모·자식 메서드가 어떤 순서로 실행되는지도 확인할 수 있습니다.
+
+| VS Code 언어 모드 | 구조와 코드 이동 | 실행 기록과 재생 |
+| --- | --- | --- |
+| Python | [함수·호출·데코레이터·클래스](#호출식과-정의-오가기) | [저장한 파일을 한 번씩 승인](#한-번-실행하고-기록-읽기) |
+| JavaScript, TypeScript | [함수·화살표 함수·호출·클래스](#javascript와-typescript에서-두-호출-찾기) | 구조만 지원 |
 
 ## 현재 줄 확인하기
 
-1. [개발용 확장](#개발용-확장-실행과-검증)을 실행하거나 [로컬 VSIX](#로컬-vsix-설치와-제거)를 설치한 뒤, VS Code에서 저장된 `.py` 파일을 엽니다.
+1. [개발용 확장](#개발용-확장-실행과-검증)을 실행하거나 [로컬 VSIX](#로컬-vsix-설치와-제거)를 설치한 뒤, VS Code에서 로컬 `.py`, `.js` 또는 `.ts` 파일을 엽니다. 오른쪽 아래의 언어 모드를 확인하세요.
 2. F1을 누르고 `Visyntax: Open Visualization`을 실행합니다. 다시 실행하면 열려 있던 패널이 나타납니다.
-3. 편집기에서 커서를 옮겨 **구조** 탭의 파일명, 행·열과 줄 내용을 확인합니다. 저장 전 변경도 반영됩니다.
-4. **편집기에서 6행 선택**처럼 행 번호가 붙은 버튼을 누르면 해당 줄 전체가 선택됩니다. Tab으로 버튼에 접근하고 Enter로 선택할 수 있습니다. 탭 사이에서는 좌우 방향키를 사용합니다.
+3. 편집기에서 커서를 옮겨 패널의 파일명, 행·열과 줄 내용을 확인합니다. 저장 전 변경도 반영됩니다.
+4. **편집기에서 6행 선택**처럼 행 번호가 붙은 버튼을 누르면 해당 줄 전체가 선택됩니다. Tab으로 버튼에 접근하고 Enter로 선택할 수 있습니다. Python의 두 탭 사이에서는 좌우 방향키를 사용합니다.
 
 현재 줄은 Python 인터프리터가 없어도 확인할 수 있습니다. VS Code의 제한 모드에서는 줄 확인과 선택만 사용할 수 있습니다.
+
+## JavaScript와 TypeScript에서 두 호출 찾기
+
+아래 코드를 `example.ts`에 저장하세요. JavaScript로 따라 하려면 두 곳의 `: number`를 지우고 `example.js`로 저장합니다. 신뢰한 작업 영역에서 패널을 열면 파일명 아래에 **TypeScript · 구조만 지원** 또는 **JavaScript · 구조만 지원**이 나타납니다. 분석기는 확장에 들어 있어 프로젝트에 설치할 패키지가 없습니다.
+
+```typescript
+function double(n: number) {
+  return n * 2;
+}
+
+const total = (n: number) => {
+  const first = double(n);
+  const second = double(n + 1);
+  return first + second;
+};
+
+console.log(total(3));
+```
+
+1. **코드 구조**에서 1행의 함수 `double`과 5행의 화살표 함수 `total`을 찾습니다. `total` 아래에 6행과 7행의 호출이 따로 보입니다.
+2. 7행의 `double(n + 1)`에 커서를 놓고 패널에서 **선택** 표시를 확인하세요. 항목을 누르면 그 식만 선택되고 **정의로 이동**을 누르면 1행이 선택됩니다. 목록에서는 위아래 방향키와 Enter를 쓰고, 선택한 호출에서 Tab으로 정의 버튼에 갑니다.
+3. 11행에서 `console.log(total(3))` 안의 `total(3)`을 고르면 5행의 정의로 이동할 수 있습니다. 괄호를 지웠다가 다시 쓰면 저장 전에도 오류 위치와 복원된 구조가 보입니다.
+
+패널은 소스에 적힌 순서대로 구문을 보여 줍니다. 파일을 열거나 편집·저장해도 코드를 실행하지 않습니다. [고정 예제를 사용한 검사](tests/unit/scriptFlow.test.ts)에서는 Node.js로 실행한 두 호출의 반환값 `6`과 `8`, 합계 `14`와 TypeScript 소스 맵의 원본 위치를 대조합니다.
+
+같은 파일에서 이름으로 직접 부른 함수와 `new`로 생성한 클래스에 정의 후보가 붙습니다. 매개변수에 가려진 이름, 다시 할당한 이름, 가져온 함수와 `obj.method()`의 대상은 추정하지 않습니다. JSX·TSX, JavaScript·TypeScript 데코레이터와 프로젝트 단위 타입 추론은 지원 범위 밖입니다.
 
 ## 호출식과 정의 오가기
 
@@ -28,7 +59,7 @@ An interactive VS Code extension that visualizes code structure, relationships, 
 
 Linux에서 편집기가 왼쪽, Visyntax가 오른쪽 두 번째 그룹에 있으면 기본 단축키 Ctrl+2로 패널에 돌아올 수 있습니다. 예를 들어 목록에서 6행의 호출을 Enter로 선택한 뒤 Ctrl+2, Tab, Enter를 차례로 누르면 첫 줄의 선언으로 이동합니다.
 
-괄호를 빠뜨리면 구조 대신 오류 위치와 수정 방법이 나타납니다. **오류 위치로 이동**을 눌러 고치면 저장하기 전에도 구조가 복원됩니다. 한 파일의 분석 한도는 UTF-8 기준 1 MiB, 구조 항목 2,000개, 분석 프로세스 3초입니다. 여러 파일을 따라가거나 `obj.method()`처럼 실행 중에 대상이 결정되는 호출의 정의를 확정하지 않습니다.
+괄호를 빠뜨리면 구조 대신 오류 위치와 수정 방법이 나타납니다. **오류 위치로 이동**을 눌러 고치면 저장하기 전에도 구조가 복원됩니다. 세 언어 모두 한 파일의 분석 한도는 UTF-8 기준 1 MiB, 구조 항목 2,000개, 분석 시간 3초입니다. 여러 파일을 따라가거나 `obj.method()`처럼 실행 중에 대상이 결정되는 호출의 정의를 확정하지 않습니다.
 
 ## 한 번 실행하고 기록 읽기
 
@@ -85,7 +116,7 @@ Linux에서 편집기가 왼쪽, Visyntax가 오른쪽 두 번째 그룹에 있�
 
 ## 개발용 확장 실행과 검증
 
-Ubuntu 24.04 x64에서 Node.js 24.23.0, pnpm 10.34.10, CPython 3.12.3, VS Code 1.100.0과 1.150.0으로 확인했습니다. 구조 분석기와 기록기는 Python 표준 라이브러리만 사용합니다. 아래 검사는 `python3`와 Corepack을 사용합니다.
+Ubuntu 24.04 x64에서 Node.js 24.23.0, pnpm 10.34.10, CPython 3.12.3, VS Code 1.100.0과 1.150.0으로 확인했습니다. Python 분석기와 기록기는 Python 표준 라이브러리만 사용합니다. JavaScript와 TypeScript는 확장에 묶은 Babel 파서를 사용합니다. 아래 검사는 `python3`와 Corepack을 사용합니다.
 
 ```sh
 corepack pnpm install --frozen-lockfile
@@ -95,7 +126,7 @@ corepack pnpm test
 corepack pnpm build
 ```
 
-빌드 후 VS Code에서 이 저장소를 열고 F5로 **Visyntax 확장 실행**을 시작합니다. 새 Extension Development Host 창에서 Python 파일을 여세요. 소스를 수정했다면 다시 빌드하고 개발 창을 다시 시작합니다.
+빌드 후 VS Code에서 이 저장소를 열고 F5로 **Visyntax 확장 실행**을 시작합니다. 새 Extension Development Host 창에서 Python, JavaScript 또는 TypeScript 파일을 여세요. 소스를 수정했다면 다시 빌드하고 개발 창을 다시 시작합니다.
 
 ### 브라우저와 실제 편집기 검사
 
@@ -119,14 +150,14 @@ Ubuntu 24.04에서 Node.js 24.23.0과 [`package.json`](package.json)의 pnpm 버
 
 ### 로컬 VSIX 설치와 제거
 
-`corepack pnpm run package`는 Host와 Webview 번들을 다시 빌드하고 Python 분석기와 기록기를 포함해 저장소 루트에 `visyntax.vsix`를 만듭니다. CPython은 별도로 설치해야 합니다. VS Code CLI가 있는 환경에서는 다음 명령을 사용합니다.
+`corepack pnpm run package`는 Host와 Webview 번들을 다시 빌드하고 Python 분석기·기록기와 JavaScript·TypeScript 분석기 및 라이선스 파일을 포함해 저장소 루트에 `visyntax.vsix`를 만듭니다. Python 구조 분석과 기록에는 CPython을 별도로 설치해야 합니다. VS Code CLI가 있는 환경에서는 다음 명령을 사용합니다.
 
 | 작업 | 명령 |
 | --- | --- |
 | 현재 프로필에 설치 | `code --install-extension ./visyntax.vsix` |
 | 현재 프로필에서 제거 | `code --uninstall-extension MinGyu-Kim0.visyntax` |
 
-`corepack pnpm test:vsix`는 별도 임시 프로필에서 설치부터 제거까지 자동으로 검사합니다. 패키지의 Python 파일 두 개와 Host, Webview의 JavaScript·CSS 파일을 빌드 결과와 대조합니다.
+`corepack pnpm test:vsix`는 별도 임시 프로필에서 설치부터 제거까지 자동으로 검사합니다. 패키지에 든 Host와 Webview, 분석기와 기록기, 분석기 라이선스 등 일곱 파일을 빌드 결과와 대조합니다.
 
 Ubuntu에서 평소 쓰는 설정과 확장을 유지한 채 직접 확인하려면 저장소 루트에서 다음 명령을 실행하세요. 빈 폴더에 사용자 데이터와 확장을 따로 둡니다.
 
@@ -165,9 +196,9 @@ print(total(3))
 
 ## 첫 버전의 범위
 
-- 로컬 VS Code에서 Python 단일 파일로 시작합니다. 여러 파일을 가로지르는 추적과 다른 언어 지원은 후속 과제입니다.
+- 로컬 VS Code에서 한 번에 파일 하나를 분석합니다. 실행 기록과 재생은 Python에서만 지원합니다. 여러 파일을 가로지르는 추적은 후속 과제입니다.
 - 기본 설계는 로컬 분석과 재생입니다. AI 서비스, API 키, 소스 업로드가 필요하지 않습니다.
-- 한 파일에서 이름으로 쓴 단순 함수 데코레이터와 단일 상속을 중심으로 설명합니다. 복잡한 팩터리, 다중 상속의 메서드 탐색 순서, 두 변수가 같은 객체를 가리키는지까지 판정하지 않습니다.
+- Python에서는 이름으로 쓴 단순 함수 데코레이터와 단일 상속을 중심으로 설명합니다. 복잡한 팩터리, 다중 상속의 메서드 탐색 순서, 두 변수가 같은 객체를 가리키는지까지 판정하지 않습니다.
 - 저장한 파일의 주 스레드에서 동기식 코드만 관측합니다. 파일 본문이 끝난 뒤 실행되는 `atexit` 함수도 호출 목록에 표시됩니다. 자식 프로세스의 호출은 추적하지 않습니다.
 - 인터프리터가 종료될 때 실행하는 `__del__`은 기록이 끝난 뒤에 출력을 남길 수 있습니다. 이런 객체가 남아 있는 것을 확인하면 **부분 기록**으로 표시합니다. 정리 순서를 보려면 함수나 `with` 문에서 명시적으로 정리하세요.
 - 표준 입력은 닫혀 있으며 `-I -S`로 시작하므로 평소 터미널에서 쓰는 환경 변수 기반 모듈 경로나 설치 패키지가 보이지 않을 수 있습니다.

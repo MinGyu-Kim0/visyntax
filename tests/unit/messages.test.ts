@@ -42,6 +42,7 @@ it.each([
 
 describe("Host → Webview", () => {
   const location = {
+    languageId: "python",
     nodeId: "line-1",
     fileName: "한글.py",
     line: 0,
@@ -55,10 +56,18 @@ describe("Host → Webview", () => {
     expect(readLocation({ ...message, location: null })?.location).toBeNull();
   });
 
+  it.each(["javascript", "typescript"])("accepts a %s location", (languageId) => {
+    const update = { ...message, location: { ...location, languageId } };
+    expect(readLocation(update)).toEqual(update);
+  });
+
   it.each([
     selection,
     { ...message, schemaVersion: 0 },
     { ...message, requestId: -1 },
+    { ...message, location: { ...location, languageId: undefined } },
+    { ...message, location: { ...location, languageId: "typescriptreact" } },
+    { ...message, location: { ...location, languageId: "constructor" } },
     { ...message, location: { ...location, line: -1 } },
     { ...message, location: { ...location, character: 1.5 } },
     { ...message, location: { ...location, preview: "x".repeat(241) } },

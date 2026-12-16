@@ -57,6 +57,12 @@ h1 svg {
   margin: 12px 0 22px;
 }
 
+.support {
+  margin: 8px 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
 button {
   background: transparent;
   font: inherit;

@@ -2,10 +2,10 @@ import { _electron, expect, test, type Locator, type Page } from "@playwright/te
 import { download, runVSCodeCommand } from "@vscode/test-electron";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { extensionWithProbe } from "./probe";
-import { classExample, decoratorExample } from "../examples";
+import { classExample, decoratorExample, scriptExample } from "../examples";
 
 async function runCommand(page: Page, name = "Visyntax: Open Visualization") {
   const command = page.locator(".quick-input-widget input");
@@ -40,9 +40,9 @@ async function changeLanguage(page: Page, name: string) {
   await expect(page.locator('[id="status.editor.mode"]')).toContainText(name);
 }
 
-async function openPanel(page: Page) {
+async function openPanel(page: Page, fileName = "example.py") {
   page.setDefaultTimeout(7000);
-  const fileTab = page.locator('.tab[aria-label*="example.py"]');
+  const fileTab = page.locator(`.tab[aria-label*="${fileName}"]`);
   await expect(fileTab).toBeVisible({ timeout: 15000 });
   await expect(page.locator(".monaco-editor.focused")).toBeVisible();
   await runCommand(page);
@@ -125,17 +125,27 @@ async function checkPanel(page: Page, file: string, screenshot: string, restrict
   await page.keyboard.insertText(" + 2");
   await expect(view.getByText("first = 1 + 2")).toBeVisible();
   await saveEdit(page, fileTab, file, "first = 1 + 2\nsecond = first + 1\n");
+  if (restricted) {
+    for (const language of ["JavaScript", "TypeScript"]) {
+      await changeLanguage(page, language);
+      await expect(view.getByText(language + " · 구조만 지원")).toBeVisible();
+      await expect(view.getByText(/제한 모드/)).toBeVisible();
+      await expect(view.getByText("first = 1 + 2")).toBeVisible();
+      await expect(view.getByRole("region", { name: "코드 구조" })).toHaveCount(0);
+      await expect(view.getByRole("button", { name: "실행 및 기록" })).toHaveCount(0);
+    }
+  }
   await changeLanguage(page, "Plain Text");
-  await expect(view.getByText("Python 파일을 열어 주세요")).toBeVisible();
+  await expect(view.getByText("코드 파일을 열어 주세요")).toBeVisible();
   await changeLanguage(page, "Python");
   await expect(view.getByText("first = 1 + 2")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+n");
-  await expect(view.getByText("Python 파일을 열어 주세요")).toBeVisible();
+  await expect(view.getByText("코드 파일을 열어 주세요")).toBeVisible();
   await expect(view.getByRole("button", { name: /선택/ })).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+w");
   await expect(view.getByText("first = 1 + 2")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+w");
-  await expect(view.getByText("Python 파일을 열어 주세요")).toBeVisible();
+  await expect(view.getByText("코드 파일을 열어 주세요")).toBeVisible();
 }
 
 const example = `def double(n):
@@ -170,6 +180,95 @@ async function clickPanelLink(panel: Locator, editor: Locator, link: Locator) {
   await expect(link).toBeFocused();
   await link.click();
   await expect(editor).toBeVisible();
+}
+
+function scriptFixture(language: "javascript" | "typescript") {
+  const marker = 'require("node:fs").writeFileSync(__filename + ".ran", "ran");\n';
+  return (scriptExample(language) + marker).replaceAll("\n", "\r\n");
+}
+
+async function checkScript(
+  page: Page,
+  file: string,
+  language: "javascript" | "typescript",
+  screenshot: string,
+) {
+  const { view, panel, fileTab } = await openPanel(page, basename(file));
+  const editor = page.locator(".monaco-editor.focused");
+  const status = page.locator('[id="status.editor.selection"]');
+  const languageName = language === "javascript" ? "JavaScript" : "TypeScript";
+  const source = scriptFixture(language);
+  const click = (button: Locator) => clickPanelLink(panel, editor, button);
+  const button = (name: string | RegExp) => view.getByRole("button", { name, exact: true });
+  await expect(view.getByText(languageName + " · 구조만 지원")).toBeVisible();
+  const definition = button("함수 double · 1행");
+  const first = button("호출 double(n) · 6행");
+  const second = button("호출 double(n + 1) · 7행");
+  await expect(definition).toHaveCount(1);
+  await expect(button("함수 total · 5행")).toBeVisible();
+  await expect(button("실행 및 기록")).toHaveCount(0);
+  await expect(view.getByRole("tab", { name: "실행 기록" })).toHaveCount(0);
+  await click(first);
+  await expect(status).toContainText("Ln 6, Col 26 (9 selected)");
+  await expect(first).toHaveAttribute("aria-current", "location");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await click(second);
+  await expect(status).toContainText("Ln 7, Col 31 (13 selected)");
+  const jump = button(/정의로 이동.*double.*1행/);
+  await expect(jump).toBeVisible();
+  await page.screenshot({ path: screenshot });
+  await click(jump);
+  const length = source.indexOf("\r\n");
+  await expect(status).toContainText(`Ln 1, Col ${length + 1} (${length} selected)`);
+  await expect(definition).toHaveAttribute("aria-current", "location");
+
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("double(");
+  await expect(view.getByText("문법 오류 · 13행 8열")).toBeVisible();
+  await expect(first).toHaveCount(0);
+  await click(button("오류 위치로 이동"));
+  await expect(status).toHaveText("Ln 13, Col 8");
+  await page.keyboard.insertText("4);");
+  const added = button("호출 double(4) · 13행");
+  await expect(added).toBeVisible();
+  await expect(button("실행 및 기록")).toHaveCount(0);
+  expect(await readFile(file, "utf8")).toBe(source);
+  await saveEdit(page, fileTab, file, source + "double(4);");
+  await expect(added).toBeVisible();
+
+  const line = 'const label = "한😀"; double(1); double(1);';
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("\r\n" + line + "\r\ntotal(\r\n  double(2)\r\n);");
+  const repeated = button(/호출 double\(1\) · 14행/);
+  await expect(repeated).toHaveCount(2);
+  const column = line.lastIndexOf("double") + 1;
+  const right = button("호출 double(1) · 14행 " + column + "열");
+  await click(right);
+  await expect(right).toHaveAttribute("aria-current", "location");
+  await page.keyboard.insertText("20");
+  const left = button("호출 double(1) · 14행");
+  await click(left);
+  await page.keyboard.insertText("10");
+  const multiline = button("호출 total( double(2) ) · 15행");
+  await click(multiline);
+  await expect(multiline).toHaveAttribute("aria-current", "location");
+  await page.keyboard.insertText("14");
+  const replaced = source + 'double(4);\r\nconst label = "한😀"; 10; 20;\r\n14;';
+  await saveEdit(page, fileTab, file, replaced);
+
+  const target = "twice = (x) => x * 2";
+  const pair = "const plus = (x) => x + 1, " + target + ";";
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("\r\n" + pair + "\r\ntwice(3);");
+  await click(button("호출 twice(3) · 17행"));
+  await click(button(/정의로 이동.*twice.*16행/));
+  await expect(status).toContainText(`Ln 16, Col ${pair.length} (${target.length} selected)`);
+  await expect(button("함수 twice · 16행")).toHaveAttribute("aria-current", "location");
+  await saveEdit(page, fileTab, file, replaced + "\r\n" + pair + "\r\ntwice(3);");
+  await expect(readFile(file + ".ran")).rejects.toHaveProperty("code", "ENOENT");
 }
 
 async function checkStructure(page: Page, file: string, screenshot: string) {
@@ -445,6 +544,70 @@ async function markedLines(page: Page) {
         );
     }),
   );
+}
+
+async function checkLanguageChange(page: Page, file: string, screenshot: string) {
+  const { view, fileTab } = await openPanel(page);
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const definition = view.getByRole("button", { name: "함수 double · 1행" });
+  const editor = page.locator(".monaco-editor.focused");
+  const marker = file + ".ran";
+  async function play() {
+    await approveRun(page, run);
+    await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+    const calls = view.getByRole("list", { name: "관측한 호출" }).getByRole("button");
+    await calls.nth(2).click();
+    await expect(view.getByRole("list", { name: "호출 스택" })).toContainText(/#3.*double/);
+    await expect.poll(() => markedLines(page)).toEqual(["1"]);
+  }
+
+  await play();
+  await fileTab.click();
+  await expect(editor).toBeVisible();
+  await changeLanguage(page, "JavaScript");
+  await expect(view.getByText("JavaScript · 구조만 지원")).toBeVisible();
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  await expect(run).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(scriptExample("javascript"));
+  await expect(definition).toBeVisible();
+  await expect(definition).not.toContainText("현재");
+  await expect(view.getByRole("tab", { name: "실행 기록" })).toHaveCount(0);
+  await changeLanguage(page, "TypeScript");
+  await expect(view.getByText("TypeScript · 구조만 지원")).toBeVisible();
+  await expect(definition).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText([
+    "class Greeter {",
+    '  hello() { return "안녕"; }',
+    "}",
+    "class LoudGreeter extends Greeter {",
+    '  hello(): string { return super.hello() + "!"; }',
+    "}",
+    "const first = new LoudGreeter();",
+    "console.log(first.hello());",
+  ].join("\n"));
+  const diagram = view.getByRole("region", { name: "클래스 관계" });
+  await expect(diagram).toContainText("Greeter 상속");
+  await expect(diagram).toContainText("예상 타입 LoudGreeter");
+  await expect(diagram).toContainText("super.hello()");
+  await expect(diagram).not.toContainText("기록");
+  const compare = diagram.getByRole("button", { name: /재정의 비교/ });
+  await compare.click();
+  await expect(compare).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: screenshot });
+  await expect(run).toHaveCount(0);
+  await fileTab.click();
+  await expect(editor).toBeVisible();
+  await runCommand(page, "File: Revert File");
+  await expect(fileTab).not.toHaveClass(/dirty/);
+  await changeLanguage(page, "Python");
+  await expect(view.getByRole("tab", { name: "구조", selected: true })).toBeVisible();
+  await expect(run).toBeEnabled();
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  expect(await readFile(marker, "utf8")).toBe("run\n");
+  await play();
+  expect(await readFile(marker, "utf8")).toBe("run\nrun\n");
 }
 
 async function checkPlayback(page: Page, file: string, screenshot: string) {
@@ -754,6 +917,18 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  modes: {
+    title: "separates Python playback across language changes and records again after approval",
+    source: recordingExample,
+  },
+  javascript: {
+    title: "links JavaScript calls and recovers after unsaved edits without execution",
+    source: scriptFixture("javascript"),
+  },
+  typescript: {
+    title: "links TypeScript calls and recovers after unsaved edits without execution",
+    source: scriptFixture("typescript"),
+  },
   recovery: {
     title: "recovers from an uncaught exception and an infinite loop after new approval",
     source: divideExample,
@@ -809,6 +984,9 @@ for (const [mode, scenario] of [
   ["development", "line"],
   ["development", "probe"],
   ["development", "structure"],
+  ["development", "javascript"],
+  ["development", "typescript"],
+  ["development", "modes"],
   ["development", "interpreter"],
   ["development", "unicode"],
   ["development", "recording"],
@@ -821,6 +999,9 @@ for (const [mode, scenario] of [
   ["development", "cleanup"],
   ["VSIX", "line"],
   ["VSIX", "structure"],
+  ["VSIX", "javascript"],
+  ["VSIX", "typescript"],
+  ["VSIX", "modes"],
   ["VSIX", "recording"],
   ["VSIX", "recovery"],
   ["VSIX", "playback"],
@@ -834,7 +1015,8 @@ for (const [mode, scenario] of [
     const executablePath = await download({ version });
     // Unix 도메인 소켓 이름에 들어가는 프로필 경로는 짧게 둔다.
     const profile = await mkdtemp(join(tmpdir(), "visyntax-"));
-    const file = join(profile, "example.py");
+    const suffix = scenario === "javascript" ? "js" : scenario === "typescript" ? "ts" : "py";
+    const file = join(profile, "example." + suffix);
     const dirs = [`--user-data-dir=${profile}`, `--extensions-dir=${join(profile, "extensions")}`];
     try {
       await mkdir(join(profile, "User"));
@@ -846,7 +1028,8 @@ for (const [mode, scenario] of [
           "window.dialogStyle": "custom",
           "editor.autoClosingBrackets": "never",
           // 여러 줄을 통째로 교체할 때 예제에 들어 있는 들여쓰기를 그대로 쓴다.
-          "editor.autoIndent": scenario === "recovery" ? "none" : undefined,
+          "editor.autoIndent":
+            scenario === "recovery" || scenario === "modes" || suffix !== "py" ? "none" : undefined,
           "telemetry.telemetryLevel": "off",
           "update.mode": "none",
           "chat.disableAIFeatures": true,
@@ -893,11 +1076,15 @@ for (const [mode, scenario] of [
           await checkDecorators(page, file, testInfo.outputPath("decorators.png"));
         else if (scenario === "classes")
           await checkClasses(page, file, testInfo.outputPath("classes.png"));
+        else if (scenario === "modes")
+          await checkLanguageChange(page, file, testInfo.outputPath("modes.png"));
         else if (scenario === "playback")
           await checkPlayback(page, file, testInfo.outputPath("playback.png"));
         else if (scenario === "recovery") await checkRecovery(page, file);
         else if (scenario === "recording")
           await checkRecording(page, file, testInfo.outputPath("recording.png"));
+        else if (scenario === "javascript" || scenario === "typescript")
+          await checkScript(page, file, scenario, testInfo.outputPath(scenario + ".png"));
         else if (scenario === "structure")
           await checkStructure(page, file, testInfo.outputPath("structure.png"));
         else await checkPanel(page, file, testInfo.outputPath("panel.png"), restricted);

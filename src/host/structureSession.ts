@@ -1,10 +1,11 @@
+import { languages, type LanguageId } from "../shared/languages";
 import { schemaVersion, type SelectionAction } from "../shared/messages";
 import type { Structure, StructureMessage } from "../shared/structure";
-import type { SourceRange } from "./analysis";
+import type { AnalysisRequest, AnalysisResult, SourceRange } from "./analysis";
 import { createNodeIndex, type EditorSelection } from "./nodeIndex";
-import type { AnalysisResult, Analyzer } from "./python";
 
 export interface SourceEditor {
+  languageId: LanguageId;
   document: { readonly version: number; getText(): string };
   selection: EditorSelection;
   select(range: SourceRange): void;
@@ -14,7 +15,7 @@ export interface SourceEditor {
 interface Options {
   current(): SourceEditor | undefined;
   isTrusted(): boolean;
-  analyze: Analyzer;
+  analyze(request: AnalysisRequest & { languageId: LanguageId }): Promise<AnalysisResult>;
   send(message: StructureMessage): void;
   schedule?(run: () => void): () => void;
 }
@@ -26,6 +27,7 @@ function afterEdits(run: () => void) {
 
 interface Snapshot {
   document: SourceEditor["document"];
+  languageId: LanguageId;
   version: number;
   requestId: number;
   abort: AbortController;
@@ -33,7 +35,11 @@ interface Snapshot {
 }
 
 function matches(snapshot: Snapshot, editor: SourceEditor | undefined): editor is SourceEditor {
-  return snapshot.document === editor?.document && snapshot.version === editor.document.version;
+  return (
+    snapshot.document === editor?.document &&
+    snapshot.languageId === editor.languageId &&
+    snapshot.version === editor.document.version
+  );
 }
 
 export function createStructureSession({
@@ -71,6 +77,7 @@ export function createStructureSession({
     let result: AnalysisResult;
     try {
       result = await analyze({
+        languageId: snapshot.languageId,
         source: snapshot.document.getText(),
         requestId: snapshot.requestId,
         signal: snapshot.abort.signal,
@@ -82,7 +89,8 @@ export function createStructureSession({
     const editor = current();
     if (!isTrusted() || !matches(snapshot, editor)) return refresh();
     if (result.status === "ready") {
-      if (result.interpreter) snapshot.interpreter = result.interpreter;
+      if (result.interpreter && languages[snapshot.languageId].recording)
+        snapshot.interpreter = result.interpreter;
       index = createNodeIndex(snapshot.requestId, result.nodes);
       publish({ status: "ready", nodes: index.nodes, ...index.focus(editor.selection) });
     } else if (result.status === "syntaxError") {
@@ -124,6 +132,7 @@ export function createStructureSession({
     invalidate();
     const snapshot = {
       document: editor.document,
+      languageId: editor.languageId,
       version: editor.document.version,
       requestId: ++requestId,
       abort: new AbortController(),
@@ -144,17 +153,17 @@ export function createStructureSession({
       range = { start: point, end: point };
     }
     if (!range) return false;
-    if (action === "selectNode") {
+    if (action === "selectDeclaration" && !index?.isDeclaration(nodeId)) return false;
+    if (
+      action === "selectDefinition" &&
+      !index?.focus(editor.selection).definitionIds.includes(nodeId)
+    )
+      return false;
+    // JS·TS에서는 한 줄에 여러 함수를 선언할 수 있다.
+    const singleLine = range.start.line === range.end.line;
+    if (action === "selectNode" || (active.languageId !== "python" && singleLine))
       editor.select(range);
-    } else {
-      if (action === "selectDeclaration" && !index?.isDeclaration(nodeId)) return false;
-      if (
-        action === "selectDefinition" &&
-        !index?.focus(editor.selection).definitionIds.includes(nodeId)
-      )
-        return false;
-      editor.selectLine(range.start.line);
-    }
+    else editor.selectLine(range.start.line);
     return true;
   }
 
@@ -165,7 +174,8 @@ export function createStructureSession({
   }
 
   function execution() {
-    if (!active || !index || !isTrusted() || !matches(active, current())) return;
+    if (!active || !index || !languages[active.languageId].recording) return;
+    if (!isTrusted() || !matches(active, current())) return;
     return { interpreter: active.interpreter };
   }
 

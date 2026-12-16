@@ -1,3 +1,4 @@
+import { languages } from "../shared/languages";
 import {
   readRequest,
   schemaVersion,
@@ -59,8 +60,12 @@ export function createSession(
     } else if (request.type === "startRecording" || request.type === "stopRecording") {
       if (!recording || !lastRequestId) return;
       lastRequestId = request.requestId;
-      if (request.type === "startRecording") recording.start(request.requestId, request.revision);
-      else recording.stop(request.runId);
+      if (request.type === "stopRecording") recording.stop(request.runId);
+      else {
+        const language = currentLine()?.location.languageId;
+        if (language && languages[language].recording)
+          recording.start(request.requestId, request.revision);
+      }
     } else if (request.type === "selectNode" && target && request.nodeId === target.nodeId) {
       lastRequestId = request.requestId;
       target.select();

@@ -44,6 +44,16 @@ export type SourceRange = v.InferOutput<typeof range>;
 export type SyntaxNode = v.InferOutput<typeof node>;
 export type Analysis = v.InferOutput<typeof analysis> & { interpreter?: string };
 
+export const maxSourceBytes = 1024 * 1024;
+export type AnalysisResult =
+  Analysis | { status: "noInterpreter" | "timeout" | "failed" | "cancelled" };
+export interface AnalysisRequest {
+  source: string;
+  requestId: number;
+  signal: AbortSignal;
+}
+export type Analyzer = (request: AnalysisRequest) => Promise<AnalysisResult>;
+
 export function compare(a: Point, b: Point) {
   return a.line - b.line || a.character - b.character;
 }

@@ -29,6 +29,10 @@ function classLookup({ nodes, parents }: DefinitionIndex) {
     byName.set(node.label, matches);
   }
   return (name: string, site: StructureNode) => {
+    if (site.definitionIndex !== undefined) {
+      const target = nodes[site.definitionIndex];
+      return target?.kind === "class" ? target : undefined;
+    }
     const matches = byName.get(name);
     if (!matches) return;
     const visible = new Set<StructureNode | undefined>([undefined]);
@@ -39,13 +43,16 @@ function classLookup({ nodes, parents }: DefinitionIndex) {
   };
 }
 
-function inherited(node: ClassInfo, name: string, classes: Map<StructureNode, ClassInfo>) {
+function inherited(node: ClassInfo, method: StructureNode, classes: Map<StructureNode, ClassInfo>) {
+  if (method.canOverride === false) return;
   const seen = new Set([node.node]);
   while (node.base) {
     if (seen.has(node.base)) return null;
     seen.add(node.base);
     node = classes.get(node.base)!;
-    const methods = node.methods.filter((m) => m.node.label === name);
+    const methods = node.methods.filter(
+      (m) => m.node.label === method.label && m.node.canOverride !== false,
+    );
     if (methods.length) return methods.length === 1 ? methods[0]!.node : null;
   }
   return node.base;
@@ -78,7 +85,7 @@ export function classRelations(index: DefinitionIndex, timeline?: Timeline) {
     }
   }
   for (const cls of classes.values()) {
-    for (const method of cls.methods) method.overrides = inherited(cls, method.node.label, classes);
+    for (const method of cls.methods) method.overrides = inherited(cls, method.node, classes);
   }
   const steps: FlowStep[] = [];
   if (timeline && methods.size) {

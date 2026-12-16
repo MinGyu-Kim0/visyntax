@@ -1,5 +1,6 @@
 import { memo, useRef } from "react";
 import { moveListFocus } from "./moveListFocus";
+import type { LanguageId } from "../shared/languages";
 import type { SelectionAction } from "../shared/messages";
 import type { ObservedCall } from "../shared/playback";
 import type { Structure } from "../shared/structure";
@@ -7,6 +8,7 @@ import type { Structure } from "../shared/structure";
 export type SelectNode = (nodeId: string, action?: SelectionAction) => void;
 
 interface Props {
+  languageId: LanguageId;
   structure: Structure;
   onSelect: SelectNode;
   currentCall: ObservedCall | null;
@@ -35,15 +37,23 @@ const notices = {
     "제한 모드에서는 현재 줄만 볼 수 있습니다. 구조 분석은 신뢰한 작업 영역에서 사용할 수 있습니다.",
   noInterpreter:
     "Python 실행 파일을 찾지 못했습니다. 설정에서 visyntax.pythonPath에 Python 3 실행 파일의 절대 경로를 지정하세요.",
-  timeout:
-    "구조 분석이 3초를 넘겨 중단됐습니다. 파일을 줄이거나 Python 설정을 확인한 뒤 다시 열어 주세요.",
+  timeout: "구조 분석이 3초를 넘겨 중단됐습니다. 파일을 더 작게 나눈 뒤 다시 열어 주세요.",
   tooLarge:
     "분석 한도를 넘었습니다. 문서를 1 MiB 이하로 줄이고 구조 항목이 2,000개를 넘지 않도록 파일을 나눠 주세요.",
+  failed:
+    "구조를 분석하지 못했습니다. 코드에 잘못된 문자가 있는지 확인한 뒤 패널을 다시 열어 주세요.",
+};
+
+const pythonNotices = {
+  ...notices,
+  timeout:
+    "구조 분석이 3초를 넘겨 중단됐습니다. 파일을 줄이거나 Python 설정을 확인한 뒤 다시 열어 주세요.",
   failed:
     "구조를 분석하지 못했습니다. Python 설정과 소스 문자를 확인한 뒤 패널을 다시 열어 주세요.",
 };
 
 export const StructureView = memo(function StructureView({
+  languageId,
   structure,
   onSelect,
   currentCall,
@@ -64,7 +74,7 @@ export const StructureView = memo(function StructureView({
   if (structure.status !== "ready")
     return (
       <p className="structure" role="status">
-        {notices[structure.status]}
+        {(languageId === "python" ? pythonNotices : notices)[structure.status]}
       </p>
     );
   const call = currentCall?.frame === "module" ? null : currentCall;

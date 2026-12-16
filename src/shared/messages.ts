@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { isLanguageId, type LanguageId } from "./languages";
 
 export const schemaVersion = 1;
 export const positiveId = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
@@ -29,6 +30,13 @@ export function readRequest(input: unknown): WebviewRequest | undefined {
 }
 
 export const previewLimit = 240;
+
+export function previewText(text: string) {
+  if (text.length <= previewLimit) return text;
+  // UTF-16 상위 서로게이트까지만 남았다면 문자 전체를 생략한다.
+  return text.slice(0, previewLimit - 1).replace(/[\uD800-\uDBFF]$/, "") + "…";
+}
+
 const preview = v.pipe(v.string(), v.maxLength(previewLimit));
 const stepPreview = v.strictObject({
   ...envelope,
@@ -47,6 +55,7 @@ export function readStepPreview(input: unknown): StepPreview | undefined {
 
 const location = v.strictObject({
   nodeId,
+  languageId: v.custom<LanguageId>(isLanguageId),
   fileName: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
   line: offset,
   character: offset,

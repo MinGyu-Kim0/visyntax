@@ -1,7 +1,7 @@
 {
   "name": "visyntax",
   "displayName": "Visyntax",
-  "description": "VS Code에서 Python 코드 구조를 살펴보고 직접 승인한 실행의 호출 순서와 출력을 확인합니다.",
+  "description": "VS Code에서 Python, JavaScript, TypeScript 코드 구조를 살펴보고 직접 승인한 Python 실행의 호출 순서와 출력을 확인합니다.",
   "version": "0.1.0",
   "private": true,
   "publisher": "MinGyu-Kim0",
@@ -19,7 +19,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "현재 줄만 표시합니다. Python 코드를 분석하거나 실행하지 않습니다."
+      "description": "현재 줄만 표시합니다. 코드를 분석하거나 실행하지 않습니다."
     }
   },
   "contributes": {
@@ -45,6 +45,8 @@
   "files": [
     "LICENSE",
     "dist/extension.cjs",
+    "dist/javascript.cjs",
+    "dist/javascript-licenses.txt",
     "dist/analyze.py",
     "dist/record.py",
     "dist/webview/webview.js",
@@ -61,7 +63,11 @@
     "package": "node scripts/build.mjs && vsce package --no-dependencies --out visyntax.vsix"
   },
   "devDependencies": {
+    "@babel/parser": "7.29.19",
+    "@babel/traverse": "7.29.18",
+    "@babel/types": "7.29.18",
     "@playwright/test": "1.66.0",
+    "@types/babel__traverse": "7.28.0",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
