@@ -2,10 +2,11 @@ import { memo, type ReactNode } from "react";
 import { TraceList } from "./TraceList";
 import { PlaybackView } from "./PlaybackView";
 import type { Playback } from "./usePlayback";
+import type { LanguageId } from "../shared/languages";
 import type { RecordingMessage, RecordedRun } from "../shared/recording";
 
 const blocks = {
-  missing: "로컬 Python 파일을 열어 주세요.",
+  missing: "로컬 코드 파일을 열어 주세요.",
   dirty: "변경한 파일을 먼저 저장하세요.",
   untrusted: "제한 모드에서는 실행할 수 없습니다. 신뢰할 수 있는 작업 영역인지 확인하세요.",
   noInterpreter: "사용자 설정에서 CPython 실행 파일을 지정하세요.",
@@ -14,7 +15,7 @@ const blocks = {
 const notices = {
   cancelled: "실행을 취소했습니다. 실행하려면 대상을 다시 확인하세요.",
   changed: "실행 환경, 언어 또는 저장본이 바뀌었습니다. 실행 파일과 UTF-8 저장본을 다시 확인하세요.",
-  failed: "실행을 시작할 수 없습니다. 파일과 Python 설정을 확인하고 다시 시도하세요.",
+  failed: "실행을 시작할 수 없습니다. 파일과 실행 환경을 확인하고 다시 시도하세요.",
 };
 const phases = {
   confirming: { button: "확인 중", text: "실행 확인 대기 중" },
@@ -41,9 +42,16 @@ export function RecordingButton({ state, onClick }: { state: RecordingMessage; o
   );
 }
 
-export function RecordingNotice({ state }: { state: RecordingMessage }) {
+const nodeHint = "사용자 설정 visyntax.nodePath에 Node.js 실행 파일의 절대 경로를 지정하세요.";
+
+export function RecordingNotice({ state, languageId }: {
+  state: RecordingMessage;
+  languageId: LanguageId | undefined;
+}) {
   const { active, blocked, notice } = state;
-  const hint = notice ? notices[notice] : blocked ? blocks[blocked] : "";
+  const missingNode = blocked === "noInterpreter" && languageId !== "python";
+  const reason = blocked ? blocks[blocked] : "";
+  const hint = notice ? notices[notice] : missingNode ? nodeHint : reason;
   return (
     <div className="run-info" role="status" id="run-info">
       {active ? (
@@ -104,8 +112,9 @@ const recovery = {
   outputLimit: "표준 출력과 표준 오류가 합계 1 MiB에 도달했습니다. 출력량을 줄여 보세요.",
 };
 
-function failure(outcome: RecordedRun["outcome"]) {
+function failure({ outcome, languageId }: RecordedRun) {
   if (outcome.status === "complete") return null;
+  if (outcome.status === "noInterpreter" && languageId !== "python") return <p>{nodeHint}</p>;
   if (outcome.status === "exception") {
     const location = outcome.line === null ? "" : " · " + (outcome.line + 1) + "행";
     return (
@@ -165,7 +174,7 @@ const RecordingResult = memo(function RecordingResult({ run, playback, children 
         ) : (
           <div>관측한 단계가 없습니다.</div>
         )}
-        {failure(run.outcome)}
+        {failure(run)}
       </div>
       {last && <PlaybackView playback={playback} />}
       {last && playback.timeline && children}

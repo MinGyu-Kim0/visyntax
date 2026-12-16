@@ -128,11 +128,11 @@ async function checkPanel(page: Page, file: string, screenshot: string, restrict
   if (restricted) {
     for (const language of ["JavaScript", "TypeScript"]) {
       await changeLanguage(page, language);
-      await expect(view.getByText(language + " · 구조만 지원")).toBeVisible();
-      await expect(view.getByText(/제한 모드/)).toBeVisible();
+      await expect(view.getByText(language + " · Node.js")).toBeVisible();
+      await expect(view.getByText(/제한 모드에서는 현재 줄만/)).toBeVisible();
       await expect(view.getByText("first = 1 + 2")).toBeVisible();
       await expect(view.getByRole("region", { name: "코드 구조" })).toHaveCount(0);
-      await expect(view.getByRole("button", { name: "실행 및 기록" })).toHaveCount(0);
+      await expect(view.getByRole("button", { name: "실행 및 기록" })).toBeDisabled();
     }
   }
   await changeLanguage(page, "Plain Text");
@@ -190,14 +190,14 @@ async function checkScript(
   const source = scriptFixture(language);
   const click = (button: Locator) => clickPanelLink(panel, editor, button);
   const button = (name: string | RegExp) => view.getByRole("button", { name, exact: true });
-  await expect(view.getByText(languageName + " · 구조만 지원")).toBeVisible();
+  await expect(view.getByText(languageName + " · Node.js")).toBeVisible();
   const definition = button("함수 double · 1행");
   const first = button("호출 double(n) · 6행");
   const second = button("호출 double(n + 1) · 7행");
   await expect(definition).toHaveCount(1);
   await expect(button("함수 total · 5행")).toBeVisible();
-  await expect(button("실행 및 기록")).toHaveCount(0);
-  await expect(view.getByRole("tab", { name: "실행 기록" })).toHaveCount(0);
+  await expect(button("실행 및 기록")).toBeEnabled();
+  await expect(view.getByRole("tab", { name: "실행 기록" })).toBeVisible();
   const map = view.getByRole("region", { name: "호출과 정의" });
   const length = source.indexOf("\r\n");
   await checkLinks(page, panel, map, [
@@ -231,7 +231,7 @@ async function checkScript(
   await page.keyboard.insertText("4);");
   const added = button("호출 double(4) · 13행");
   await expect(added).toBeVisible();
-  await expect(button("실행 및 기록")).toHaveCount(0);
+  await expect(button("실행 및 기록")).toBeDisabled();
   expect(await readFile(file, "utf8")).toBe(source);
   await saveEdit(page, fileTab, file, source + "double(4);");
   await expect(added).toBeVisible();
@@ -571,16 +571,16 @@ async function checkLanguageChange(page: Page, file: string, screenshot: string)
   await fileTab.click();
   await expect(editor).toBeVisible();
   await changeLanguage(page, "JavaScript");
-  await expect(view.getByText("JavaScript · 구조만 지원")).toBeVisible();
+  await expect(view.getByText("JavaScript · Node.js")).toBeVisible();
   await expect.poll(() => markedLines(page)).toEqual([]);
-  await expect(run).toHaveCount(0);
+  await expect(run).toBeDisabled();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText(scriptExample("javascript"));
   await expect(definition).toBeVisible();
   await expect(definition).not.toContainText("현재");
-  await expect(view.getByRole("tab", { name: "실행 기록" })).toHaveCount(0);
+  await expect(view.getByRole("tab", { name: "실행 기록" })).toBeVisible();
   await changeLanguage(page, "TypeScript");
-  await expect(view.getByText("TypeScript · 구조만 지원")).toBeVisible();
+  await expect(view.getByText("TypeScript · Node.js")).toBeVisible();
   await expect(definition).toBeVisible();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText([
@@ -602,7 +602,7 @@ async function checkLanguageChange(page: Page, file: string, screenshot: string)
   await compare.click();
   await expect(compare).toHaveAttribute("aria-pressed", "true");
   await page.screenshot({ path: screenshot });
-  await expect(run).toHaveCount(0);
+  await expect(run).toBeDisabled();
   await fileTab.click();
   await expect(editor).toBeVisible();
   await runCommand(page, "File: Revert File");

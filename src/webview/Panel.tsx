@@ -41,13 +41,11 @@ export function Panel({
   requestStep,
 }: PanelProps) {
   const language = location && languages[location.languageId];
-  const structureOnly = language?.recording === false;
-  const runControl = !structureOnly || recording?.active ? recording : null;
   const [active, setActive] = useState(0);
   const nodes = structure?.status === "ready" ? structure.nodes : undefined;
   const definitions = useMemo(() => nodes && indexDefinitions(nodes), [nodes]);
   const playback = usePlayback(
-    structureOnly ? null : recording,
+    recording,
     active === 1,
     location?.nodeId,
     requestStep,
@@ -64,7 +62,9 @@ export function Panel({
   const controls = {
     playback,
     seek,
-    status: structureOnly ? "코드에서 찾은 후보" : recordStatus(recording),
+    status: recording?.record && recording.record.languageId !== location?.languageId
+      ? "코드에서 찾은 후보"
+      : recordStatus(recording),
   };
   const links = {
     select: onSelect,
@@ -159,22 +159,18 @@ export function Panel({
           </svg>
           <bdi>{location?.fileName ?? "코드 파일을 열어 주세요"}</bdi>
         </h1>
-        {runControl && (
+        {recording && (
           <RecordingButton
-            state={runControl}
+            state={recording}
             onClick={() => {
-              if (!structureOnly) setActive(1);
+              if (!recording.active) setActive(1);
               onControl();
             }}
           />
         )}
       </header>
-      {runControl && <RecordingNotice state={runControl} />}
-      {structureOnly ? (
-        <div className="support" role="status">
-          {language.name} · 구조만 지원
-        </div>
-      ) : (
+      {recording && <RecordingNotice state={recording} languageId={location?.languageId} />}
+      <div className="view-menu">
         <div role="tablist" aria-label="보기" onKeyDown={navigate}>
           {tabs.map((title, index) => (
             <button
@@ -190,18 +186,20 @@ export function Panel({
             </button>
           ))}
         </div>
-      )}
+        {language && language.runtime === "Node.js" && (
+          <span className="support">{language.name} · {language.runtime}</span>
+        )}
+      </div>
       <section
         ref={structurePane}
         onClickCapture={(event) => {
           keyboardLink.current =
             event.detail === 0 && event.target instanceof HTMLButtonElement ? event.target : null;
         }}
-        role={structureOnly ? "region" : "tabpanel"}
+        role="tabpanel"
         id="view-0"
-        aria-label={structureOnly ? "구조" : undefined}
-        aria-labelledby={structureOnly ? undefined : "tab-0"}
-        hidden={!structureOnly && active !== 0}
+        aria-labelledby="tab-0"
+        hidden={active !== 0}
       >
         {location ? (
           <>
@@ -244,20 +242,12 @@ export function Panel({
           <p>구조를 보려면 로컬 Python, JavaScript 또는 TypeScript 파일을 여세요.</p>
         )}
       </section>
-      {!structureOnly && (
-        <section
-          role="tabpanel"
-          id="view-1"
-          aria-labelledby="tab-1"
-          hidden={active !== 1}
-          tabIndex={0}
-        >
-          <RecordingView state={recording} playback={playback}>
-            <DecoratorView flows={decorators} {...controls} />
-            {relations && <ClassView relations={relations} {...controls} />}
-          </RecordingView>
-        </section>
-      )}
+      <section role="tabpanel" id="view-1" aria-labelledby="tab-1" hidden={active !== 1} tabIndex={0}>
+        <RecordingView state={recording} playback={playback}>
+          <DecoratorView flows={decorators} {...controls} />
+          {relations && <ClassView relations={relations} {...controls} />}
+        </RecordingView>
+      </section>
     </main>
   );
 }

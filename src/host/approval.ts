@@ -1,5 +1,5 @@
 import { dirname, isAbsolute } from "node:path";
-import type { LanguageId } from "../shared/languages";
+import { languages, type LanguageId } from "../shared/languages";
 
 export interface RunTarget {
   languageId: LanguageId;
@@ -91,7 +91,7 @@ export async function approveRun(
 export function confirmationText({ fileName, executable, cwd, languageId }: RunDetails) {
   return [
     "대상 파일  " + displayPath(fileName),
-    (languageId === "python" ? "CPython  " : "Node.js  ") + displayPath(executable),
+    languages[languageId].runtime + "  " + displayPath(executable),
     "작업 폴더  " + displayPath(cwd),
     "",
     "프로그램과 가져온 모듈은 사용자 권한으로 파일을 읽거나 변경하고 네트워크에 접근할 수 있습니다. 신뢰하는 코드만 실행하세요.",

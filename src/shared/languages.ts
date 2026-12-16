@@ -1,7 +1,7 @@
 export const languages = {
-  python: { name: "Python", recording: true },
-  javascript: { name: "JavaScript", recording: false },
-  typescript: { name: "TypeScript", recording: false },
+  python: { name: "Python", runtime: "CPython" },
+  javascript: { name: "JavaScript", runtime: "Node.js" },
+  typescript: { name: "TypeScript", runtime: "Node.js" },
 } as const;
 
 export type LanguageId = keyof typeof languages;
