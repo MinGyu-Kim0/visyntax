@@ -27,6 +27,8 @@ export const traceEnd = v.variant("status", [
   v.strictObject({ status: v.literal("pendingFinalizers") }),
   v.strictObject({ status: v.literal("exception"), name, line }),
   v.strictObject({ status: v.literal("interrupted") }),
+  v.strictObject({ status: v.literal("unsupportedAsync") }),
+  v.strictObject({ status: v.literal("unsupportedTypeScript") }),
 ]);
 
 export type TraceEvent = v.InferOutput<typeof traceEvent>;

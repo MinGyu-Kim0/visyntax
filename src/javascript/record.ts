@@ -5,13 +5,24 @@ import { pathToFileURL } from "node:url";
 import { schemaVersion } from "../shared/messages";
 import type { TraceEnd, TraceEvent } from "../shared/trace";
 import { createEvents } from "./events";
-import { instrument } from "./instrument";
+import { instrument, UnsupportedAsync } from "./instrument";
 
 interface Input {
   fileName: string;
   requestId: number;
   source: string;
   schemaVersion: number;
+}
+
+function prepare(source: string, key: string, typescript: boolean) {
+  try {
+    const javascript = typescript ? stripTypeScriptTypes(source, { mode: "strip" }) : source;
+    return instrument(javascript, key);
+  } catch (error) {
+    if (error instanceof UnsupportedAsync) return { status: "unsupportedAsync" } as const;
+    if (error instanceof SyntaxError && typescript) return { status: "unsupportedTypeScript" } as const;
+    throw error;
+  }
 }
 
 export function recordScript() {
@@ -22,10 +33,9 @@ export function recordScript() {
     writeSync(3, JSON.stringify({ schemaVersion, requestId, ...packet }) + "\n");
   }
   const key = "__visyntax_" + randomBytes(16).toString("hex");
-  const javascript = process.argv[2] === "typescript"
-    ? stripTypeScriptTypes(source, { mode: "strip" })
-    : source;
-  const { code, originalLine, isModule } = instrument(javascript, key);
+  const program = prepare(source, key, process.argv[2] === "typescript");
+  if ("status" in program) return send({ end: program });
+  const { code, originalLine, isModule } = program;
   const events = createEvents((event) => send({ event }), originalLine);
   function finish() {
     events.leave();

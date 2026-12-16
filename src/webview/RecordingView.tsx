@@ -86,6 +86,10 @@ export function RecordingView({ state, playback, children }: RecordingProps) {
 const recovery = {
   invalidTrace: "잘못된 기록을 받았습니다. 추적 설정을 확인하고 다시 실행하세요.",
   interrupted: "추적이 끊겼습니다. 종료 코드와 추적 설정을 확인하세요.",
+  unsupportedAsync:
+    "비동기 코드와 제너레이터는 기록할 수 없습니다. 동기식 부분을 별도 파일로 분리해 실행하세요.",
+  unsupportedTypeScript:
+    "타입을 지우는 것만으로 실행할 수 없습니다. enum이나 생성자 매개변수 속성을 일반 코드로 바꿔 보세요.",
   pendingFinalizers:
     "기록이 끝난 뒤 __del__이 실행될 수 있습니다. 정리 코드를 함수나 with 문으로 옮기면 실행 순서를 확인할 수 있습니다.",
   failed: "기록 프로세스가 정상적으로 끝나지 않았습니다. 표준 오류와 실행 환경을 확인하세요.",

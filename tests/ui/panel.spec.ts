@@ -461,6 +461,8 @@ test("recording result distinguishes the last observed step and the origin of fa
     ["failed", "프로세스"],
     ["interrupted", "추적이 끊"],
     ["pendingFinalizers", "__del__"],
+    ["unsupportedTypeScript", "타입을 지우는"],
+    ["unsupportedAsync", "동기식"],
     ["noInterpreter", "CPython"],
     ["exception", "ZeroDivisionError · 2행"],
   ] as const) {

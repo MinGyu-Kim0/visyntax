@@ -248,3 +248,17 @@ it("observes only executed single statements, including labelled loops and switc
   expect(result.events.filter((e) => e.kind === "line").map((e) => e.line))
     .toEqual([0, 1, 2, 5, 2, 3, 2, 5, 6, 8, 9, 13, 14]);
 });
+
+it.each([
+  ["javascript", "async function later() {}", "unsupportedAsync"],
+  ["javascript", "function* later() { yield 1; }", "unsupportedAsync"],
+  ["javascript", "await Promise.resolve();", "unsupportedAsync"],
+  ["typescript", "enum Color { Red, Blue }", "unsupportedTypeScript"],
+  ["typescript", "class Box { constructor(public n: number) {} }", "unsupportedTypeScript"],
+] as const)("does not run even the first statement before rejecting %s %s", async (language, syntax, status) => {
+  const result = await scriptRecorder(script, language)(request("console.log(1);\n" + syntax));
+  expect(result.outcome).toEqual({ status });
+  expect(result.events).toEqual([]);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toBe("");
+});

@@ -7,6 +7,8 @@ import * as t from "@babel/types";
 import { previewText } from "../shared/messages";
 import { editorPositions, methodName } from "./analyze";
 
+export class UnsupportedAsync extends Error {}
+
 function executable(node: t.Statement) {
   if (t.isImportDeclaration(node) || t.isEmptyStatement(node) || t.isExportAllDeclaration(node))
     return false;
@@ -39,6 +41,11 @@ export function instrument(source: string, key: string) {
   }
 
   traverse(tree, {
+    AwaitExpression() { throw new UnsupportedAsync(); },
+    Import() { throw new UnsupportedAsync(); },
+    ForOfStatement({ node }) {
+      if (node.await) throw new UnsupportedAsync();
+    },
     Program: {
       exit({ node }) { node.body = statements(node.body); },
     },
@@ -59,7 +66,7 @@ export function instrument(source: string, key: string) {
     },
     Function: {
       exit({ node, parent }) {
-        if (node.async || node.generator) return;
+        if (node.async || node.generator) throw new UnsupportedAsync();
         const variable = t.isVariableDeclarator(parent) && t.isIdentifier(parent.id) ? parent.id : null;
         const id = t.isFunctionDeclaration(node) || t.isFunctionExpression(node) ? node.id : null;
         const name = t.isClassMethod(node) || t.isClassPrivateMethod(node) || t.isObjectMethod(node)
