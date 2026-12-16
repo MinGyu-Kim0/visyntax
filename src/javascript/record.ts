@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeSync } from "node:fs";
 import { registerHooks, runMain, stripTypeScriptTypes } from "node:module";
 import { pathToFileURL } from "node:url";
+import { getCallSites } from "node:util";
 import { schemaVersion } from "../shared/messages";
 import type { TraceEnd, TraceEvent } from "../shared/trace";
 import { createEvents } from "./events";
@@ -15,6 +16,12 @@ interface Input {
 }
 
 function prepare(source: string, key: string, typescript: boolean) {
+  if (
+    typeof registerHooks !== "function" ||
+    typeof getCallSites !== "function" ||
+    (typescript && typeof stripTypeScriptTypes !== "function")
+  )
+    return { status: "unsupportedRuntime" } as const;
   try {
     const javascript = typescript ? stripTypeScriptTypes(source, { mode: "strip" }) : source;
     return instrument(javascript, key);

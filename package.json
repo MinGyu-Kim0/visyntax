@@ -9,7 +9,7 @@
   "repository": "https://github.com/MinGyu-Kim0/visyntax.git",
   "packageManager": "pnpm@10.34.10",
   "engines": {
-    "node": ">=22.12.0",
+    "node": "^22.15.0 || >=23.5.0",
     "vscode": "^1.100.0"
   },
   "main": "./dist/extension.cjs",

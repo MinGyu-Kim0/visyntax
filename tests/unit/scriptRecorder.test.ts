@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { buildAnalyzer } from "../../scripts/buildAnalyzer.mjs";
 import { createNodeIndex } from "../../src/host/nodeIndex";
+import { processRecorder } from "../../src/host/recordProcess";
 import { scriptRecorder } from "../../src/host/scriptRecorder";
 import { analyzeScript } from "../../src/javascript/analyze";
 import { indexDefinitions } from "../../src/shared/definitions";
@@ -261,4 +262,14 @@ it.each([
   expect(result.events).toEqual([]);
   expect(result.stdout).toBe("");
   expect(result.stderr).toBe("");
+});
+
+it("reports missing Node.js features before entering the file", async () => {
+  const olderNode = join(cwd, "older.cjs");
+  await writeFile(olderNode, 'require("node:module").registerHooks = undefined;');
+  const record = processRecorder(["--require", olderNode, script, "javascript"]);
+  const result = await record(request("console.log('실행하면 안 됨');"));
+  expect(result).toEqual({
+    outcome: { status: "unsupportedRuntime" }, events: [], stdout: "", stderr: "",
+  });
 });
