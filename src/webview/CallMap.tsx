@@ -33,6 +33,7 @@ export function CallMap({ index, links, hasRelations }: Props) {
   // 생성식과 장식된 함수는 각 관계 그림에서 다룬다. 특히 장식 전 원본을 호출 대상으로 단정하지 않는다.
   if (target && (target.kind === "class" || index.layers.has(target.line))) return null;
   const focusId = links.activeId ?? sites[0]!.nodeId;
+  const recursive = target && owner === target;
 
   function source(node: StructureNode, role: string) {
     return (
@@ -69,7 +70,7 @@ export function CallMap({ index, links, hasRelations }: Props) {
           </div>
         )}
         <div className="map-scope">
-          {owner && source(owner, "포함 범위")}
+          {owner && !recursive && source(owner, "포함 범위")}
           <div className="map-sites">
             {sites.map((site) => source(site, "호출 위치"))}
           </div>
@@ -90,6 +91,7 @@ export function CallMap({ index, links, hasRelations }: Props) {
         )}
       </div>
       <p>
+        {recursive && "재귀 호출 후보 · "}
         {target
           ? "호출식 " + total + "곳 · 점선은 같은 파일의 정의 후보입니다."
           : candidateCount

@@ -65,6 +65,38 @@ test("draws two clickable sites above one definition and follows the editor", as
   await expect(diagram).toHaveCount(0);
 });
 
+test("keeps one declaration and one tab stop when the selected function calls itself", async ({
+  page,
+}) => {
+  await send(page, {
+    ...current,
+    location: { ...current.location, line: 0, character: 4, preview: "def count(n):" },
+  });
+  await send(page, {
+    ...outline,
+    structure: {
+      ...structure,
+      nodes: [
+        { nodeId: "f", kind: "function", label: "count", line: 0, depth: 0 },
+        { nodeId: "c", kind: "call", label: "count(n - 1)", callee: "count", line: 1, depth: 1 },
+      ],
+      activeId: "f",
+      definitionIds: [],
+    },
+  });
+  const diagram = page.getByRole("region", { name: "호출과 정의" });
+  await expect(diagram.locator('[aria-current="location"]')).toHaveCount(1);
+  await expect(diagram).toContainText("재귀 호출 후보");
+  await page.getByRole("button", { name: "편집기에서 1행 선택" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(diagram.getByRole("button", { name: /count 정의 후보/ })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(diagram.getByRole("button", { name: /count\(n - 1\)/ })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "함수 count · 1행" })).toBeFocused();
+});
+
 test("explains missing and ambiguous definitions without drawing an edge", async ({ page }) => {
   await send(page, current);
   const diagram = page.getByRole("region", { name: "호출과 정의" });
