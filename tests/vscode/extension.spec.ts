@@ -666,7 +666,7 @@ async function checkScriptRecovery(page: Page, file: string, profile: string) {
   await setNode(process.execPath);
   await expect(run).toBeEnabled();
   await approveRun(page, run);
-  await expect(partial).toBeVisible();
+  await expect(view.getByRole("heading", { name: "실행 전 중단" })).toBeVisible();
   await expect(view.getByText(/타입을 지우는/)).toBeVisible();
   await expect(view.getByText("관측한 단계가 없습니다.")).toBeVisible();
   await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");

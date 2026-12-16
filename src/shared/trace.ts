@@ -36,12 +36,21 @@ export const traceEnd = v.variant("status", [
 export type TraceEvent = v.InferOutput<typeof traceEvent>;
 export type TraceEnd = v.InferOutput<typeof traceEnd>;
 
+export function rejectedBeforeRun(status: string) {
+  return (
+    status === "unsupportedAsync" ||
+    status === "unsupportedTypeScript" ||
+    status === "unsupportedRuntime"
+  );
+}
+
 export class TraceOrder {
   private readonly stack: number[] = [];
   private calls = 0;
   private seq = 0;
 
   canEnd(status: string) {
+    if (rejectedBeforeRun(status)) return this.seq === 0;
     if (status !== "complete" && status !== "pendingFinalizers" && status !== "deferredCallbacks")
       return true;
     return this.calls > 0 && this.stack.length === 0;

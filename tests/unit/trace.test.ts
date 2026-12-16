@@ -114,6 +114,19 @@ it.each(["pendingFinalizers", "deferredCallbacks"])("reports %s only after obser
   expect(reader.end).toEqual(pending.end);
 });
 
+it.each(["unsupportedRuntime", "unsupportedTypeScript", "unsupportedAsync"])(
+  "rejects %s after observing any code",
+  (status) => {
+    const rejected = { ...header, end: { status } };
+    expect(new TraceReader(9, 3).accept(rejected)).toBe(true);
+    const reader = new TraceReader(9, 3);
+    expect(reader.accept(packet(root))).toBe(true);
+    expect(reader.accept(rejected)).toBe(false);
+    expect(reader.accept(packet({ ...last, seq: 2 }))).toBe(true);
+    expect(reader.accept(rejected)).toBe(false);
+  },
+);
+
 it("distinguishes a compile failure from a false empty success", () => {
   expect(new TraceReader(9, 3).accept(end)).toBe(false);
   expect(

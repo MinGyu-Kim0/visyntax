@@ -4,6 +4,7 @@ import { PlaybackView } from "./PlaybackView";
 import type { Playback } from "./usePlayback";
 import type { LanguageId } from "../shared/languages";
 import type { RecordingMessage, RecordedRun } from "../shared/recording";
+import { rejectedBeforeRun } from "../shared/trace";
 
 const blocks = {
   missing: "로컬 코드 파일을 열어 주세요.",
@@ -150,6 +151,11 @@ interface ResultProps extends Omit<RecordingProps, "state"> {
   run: RecordedRun;
 }
 
+function resultTitle(status: RecordedRun["outcome"]["status"]) {
+  if (status === "complete") return "기록 완료";
+  return rejectedBeforeRun(status) ? "실행 전 중단" : "부분 기록";
+}
+
 const RecordingResult = memo(function RecordingResult({ run, playback, children }: ResultProps) {
   const last = run.events.at(-1);
   const complete = run.outcome.status === "complete";
@@ -163,7 +169,7 @@ const RecordingResult = memo(function RecordingResult({ run, playback, children 
       )}
       <div role="status" className="result-status" data-complete={complete}>
         <header>
-          <h2>{complete ? "기록 완료" : "부분 기록"}</h2>
+          <h2>{resultTitle(run.outcome.status)}</h2>
           <span>실행 ID {run.runId}</span>
         </header>
         {last ? (

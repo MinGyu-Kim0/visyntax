@@ -74,6 +74,33 @@ for (const language of ["JavaScript", "TypeScript"] as const) {
   }
 }
 
+test("distinguishes rejection before execution from a partial trace", async ({ page }) => {
+  const script = scriptLocation("TypeScript");
+  const { languageId, fileName } = script.location;
+  await send(page, script);
+  await send(page, outline);
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  let requestId = 1;
+  for (const [status, reason] of [
+    ["unsupportedTypeScript", "타입을 지우는"],
+    ["unsupportedAsync", "동기식"],
+    ["unsupportedRuntime", "visyntax.nodePath"],
+  ] as const) {
+    await send(page, {
+      ...idle,
+      requestId: ++requestId,
+      record: {
+        ...done, languageId, fileName, runId: requestId, events: [], stdout: "", outcome: { status },
+      },
+    });
+    await expect(page.getByRole("heading", { name: "실행 전 중단" })).toBeVisible();
+    await expect(page.getByRole("tabpanel")).toContainText(reason);
+    await expect(page.getByRole("slider")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "실행 및 기록" })).toBeEnabled();
+  }
+  expect(await requests(page)).toHaveLength(1);
+});
+
 test("offers script repair hints and keeps restricted workspaces on the current line", async ({ page }) => {
   await send(page, scriptLocation("TypeScript"));
   await send(page, { ...idle, blocked: "missing" });
