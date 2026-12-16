@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pythonAnalyzer } from "../src/host/python";
@@ -30,6 +30,8 @@ export async function observe(source: string, languageId: LanguageId = "python")
   const nodes = createNodeIndex(1, result.nodes).nodes;
   const cwd = await mkdtemp(join(tmpdir(), "visyntax-example-"));
   try {
+    const entry = join(cwd, fileName);
+    if (!python) await writeFile(entry, source);
     const run: RecordedRun = {
       runId: 1,
       languageId,
@@ -39,7 +41,7 @@ export async function observe(source: string, languageId: LanguageId = "python")
         ...request,
         executable,
         cwd,
-        fileName: join(cwd, fileName),
+        fileName: entry,
       })),
     };
     return { nodes, run };

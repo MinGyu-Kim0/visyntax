@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readFileSync, writeSync } from "node:fs";
+import { readFileSync, realpathSync, writeSync } from "node:fs";
 import { findPackageJSON, registerHooks, runMain, stripTypeScriptTypes } from "node:module";
 import { pathToFileURL } from "node:url";
 import { getCallSites } from "node:util";
@@ -98,9 +98,9 @@ function entryFormat(url: string, hint: string | null | undefined, isModule: boo
   return isModule ? "module" : "commonjs";
 }
 
-// 진입 파일만 승인한 문자열로 공급하고 의존성은 원래 파일을 기준으로 찾는다.
 function execute(fileName: string, source: string, isModule: boolean) {
-  const url = pathToFileURL(fileName).href;
+  // argv는 열었던 경로를 유지한다. 모듈 형식과 의존성은 링크의 실제 대상을 기준으로 찾는다.
+  const url = pathToFileURL(realpathSync(fileName)).href;
   let format: "module" | "commonjs" | undefined;
   registerHooks({
     resolve(specifier, context, next) {

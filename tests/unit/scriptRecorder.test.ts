@@ -1,6 +1,6 @@
 import { getEventListeners } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -18,9 +18,12 @@ import { scriptExample } from "../examples";
 
 let cwd: string;
 let script: string;
+let example: string;
 beforeAll(async () => {
   cwd = await mkdtemp(join(tmpdir(), "visyntax 기록 # "));
   script = join(cwd, "javascript.cjs");
+  example = join(cwd, "두 번 (1).js");
+  await writeFile(example, "");
   await buildAnalyzer(cwd);
 });
 afterAll(() => rm(cwd, { recursive: true, force: true }));
@@ -30,7 +33,7 @@ function request(source: string) {
     source,
     cwd,
     executable: process.execPath,
-    fileName: join(cwd, "두 번 (1).js"),
+    fileName: example,
     requestId: 8,
     signal: new AbortController().signal,
   };
@@ -47,7 +50,7 @@ it("executes the approved source once in a separate Node process with independen
   const result = await scriptRecorder(script, "javascript")(run);
   expect(result.outcome.status).toBe("complete");
   expect(await readFile(join(cwd, "count"), "utf8")).toBe("1");
-  expect(result.stdout).toContain([run.fileName, run.fileName, cwd].join(" "));
+  expect(result.stdout).toContain([await realpath(run.fileName), run.fileName, await realpath(cwd)].join(" "));
   const pid = result.stdout.match(/안녕 (\d+)/)?.[1];
   expect(pid).toBeDefined();
   expect(Number(pid)).not.toBe(process.pid);
@@ -141,6 +144,7 @@ it("skips type-only lines and preserves original typed call sites", async () => 
     "console.log(num!);",
   ].join("\r\n"));
   run.fileName = join(cwd, "형식.ts");
+  await writeFile(run.fileName, run.source);
   const result = await scriptRecorder(script, "typescript")(run);
   expect(result.stdout).toBe("7\n");
   expect(result.stderr).toBe("");
@@ -249,6 +253,44 @@ it.each(["javascript", "typescript"] as const)("runs %s imports and exports from
   expect(timeline.calls).toHaveLength(2);
   expect(timeline.calls[1]).toMatchObject({ name: "name", line: 2, parentLine: 3 });
   expect(result.events.filter((e) => e.kind === "line").map((e) => e.line)).toEqual([3, 2]);
+});
+
+it.each([
+  ["javascript", "mjs"],
+  ["javascript", "cjs"],
+  ["typescript", "mts"],
+  ["typescript", "cts"],
+] as const)("resolves a symlinked %s entry from its target (.%s)", async (language, extension) => {
+  const linked = await mkdtemp(join(cwd, "링크-"));
+  const actual = await mkdtemp(join(cwd, "원본-"));
+  const fileName = join(linked, "진입." + extension);
+  const target = join(actual, "원본." + extension);
+  await writeFile(target, "throw new Error('디스크');");
+  await symlink(target, fileName, "file");
+  await writeFile(join(linked, "value.cjs"), "module.exports = '링크';");
+  await writeFile(join(actual, "value.cjs"), "module.exports = '원본';");
+  const esm = extension.startsWith("m");
+  const run = request([
+    esm ? "import value from './value.cjs';" : "const value = require('./value.cjs');",
+    esm ? "console.log(import.meta.filename);" : "console.log(__filename);",
+    "console.log(value, process.argv[1], process.cwd());",
+  ].join("\n"));
+  const result = await scriptRecorder(script, language)({ ...run, cwd: linked, fileName });
+  const paths = ["원본", fileName, await realpath(linked)].join(" ");
+  expect(result.stdout).toBe([await realpath(target), paths, ""].join("\n"));
+  expect(result.stderr).toBe("");
+  expect(result.outcome.status).toBe("complete");
+  expect(result.events.filter((e) => e.kind === "call")).toHaveLength(1);
+});
+
+it("stops before executing the entry if its symlink target disappeared", async () => {
+  const run = request("console.log('실행 금지');");
+  run.fileName = join(cwd, "사라진 파일.js");
+  await symlink(join(cwd, "없는 대상.js"), run.fileName, "file");
+  const result = await scriptRecorder(script, "javascript")(run);
+  expect(result.stdout).toBe("");
+  expect(result.outcome).toMatchObject({ status: "exception", line: null });
+  expect(result.events.some((e) => e.kind === "line")).toBe(false);
 });
 
 it("observes only executed single statements, including labelled loops and switch branches", async () => {
@@ -727,6 +769,7 @@ it.each([".cjs", ".cts", ".js", ".ts"])(
     await writeFile(join(folder, "package.json"), '{"type":"commonjs"}');
     const fileName = join(folder, "example" + extension);
     const run = request("console.log('실행하면 안 됨');\nexport const value = 7;");
+    await writeFile(fileName, run.source);
     const language = extension.endsWith("ts") ? "typescript" : "javascript";
     const result = await scriptRecorder(script, language)({ ...run, cwd: folder, fileName });
     expect(result.stdout).toBe("");
@@ -742,6 +785,7 @@ it.each(["javascript", "typescript"] as const)(
     await writeFile(join(folder, "package.json"), '{"type":"module"}');
     const fileName = join(folder, language === "javascript" ? "example.js" : "example.ts");
     const run = request("console.log(this === undefined, typeof require);");
+    await writeFile(fileName, run.source);
     const result = await scriptRecorder(script, language)({ ...run, cwd: folder, fileName });
     expect(result.stdout).toBe("true undefined\n");
     expect(result.outcome.status).toBe("complete");
