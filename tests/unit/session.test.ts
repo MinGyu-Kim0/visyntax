@@ -116,7 +116,7 @@ it("requires a connected panel and rejects delayed, duplicate and malformed run 
   expect(recording.stop).toHaveBeenCalledExactlyOnceWith(2);
 });
 
-it("rejects recording outside Python but keeps stop available after a switch", () => {
+it("forwards only explicit runs on supported local files and keeps stop available after a switch", () => {
   const recording = { refresh: vi.fn(), start: vi.fn(), stop: vi.fn() };
   const { currentLine } = setup();
   const panel = createSession(currentLine, vi.fn(), undefined, recording);
@@ -124,17 +124,22 @@ it("rejects recording outside Python but keeps stop available after a switch", (
   const start = { ...ready, type: "startRecording", revision: 1 };
   currentLine.mockReturnValue(undefined);
   panel.receive({ ...start, requestId: 2 });
+  expect(recording.start).not.toHaveBeenCalled();
   const modes = ["javascript", "typescript"] as const;
   for (const [index, languageId] of modes.entries()) {
     currentLine.mockReturnValue({ location: { ...location, languageId }, select: vi.fn() });
+    panel.refresh();
+    panel.receive({ ...start, requestId: 3 + index, languageId: "python" });
+    expect(recording.start).toHaveBeenCalledTimes(index);
     panel.receive({ ...start, requestId: 3 + index });
   }
+  currentLine.mockReturnValue(undefined);
   panel.receive({ ...ready, type: "stopRecording", requestId: 5, runId: 1 });
-  expect(recording.start).not.toHaveBeenCalled();
+  expect(recording.start.mock.calls).toEqual([[3, 1], [4, 1]]);
   expect(recording.stop).toHaveBeenCalledExactlyOnceWith(1);
   currentLine.mockReturnValue({ location, select: vi.fn() });
   panel.receive({ ...start, requestId: 6 });
-  expect(recording.start).toHaveBeenCalledExactlyOnceWith(6, 1);
+  expect(recording.start.mock.calls).toEqual([[3, 1], [4, 1], [6, 1]]);
 });
 
 it("routes only fresh step requests after ready and never treats them as run requests", () => {

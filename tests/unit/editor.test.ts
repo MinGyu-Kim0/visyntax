@@ -33,7 +33,7 @@ it("omits paths and cuts long previews without splitting an emoji", () => {
 });
 
 it.each(["javascript", "typescript"])(
-  "uses the local %s mode for lines, never for Python replay, even on a .py file",
+  "uses local %s mode for selection and replay even on a .py file",
   (languageId) => {
     const { editor, document } = editorWith("double(1)");
     document.languageId = languageId;
@@ -47,14 +47,22 @@ it.each(["javascript", "typescript"])(
     const playback = createPlaybackEditor({ current: () => editor, send, mark, select });
     playback.show(show, 4);
     playback.select(4);
-    expect(mark).not.toHaveBeenCalled();
-    expect(send).not.toHaveBeenCalled();
+    expect(mark).toHaveBeenCalledExactlyOnceWith(editor, document.lineAt().range);
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      ...show, type: "stepPreview", line: 4, preview: "double(1)",
+    });
+    expect(select).toHaveBeenCalledTimes(2);
     document.languageId = "python";
     target?.select();
-    expect(select).toHaveBeenCalledOnce();
+    expect(select).toHaveBeenCalledTimes(2);
     document.languageId = languageId;
     document.uri.scheme = "vscode-remote";
     expect(lineTarget(editor, select)).toBeUndefined();
+    playback.show(show, 4);
+    playback.select(4);
+    expect(mark).toHaveBeenLastCalledWith(editor, undefined);
+    expect(send).toHaveBeenCalledOnce();
+    expect(select).toHaveBeenCalledTimes(2);
   },
 );
 

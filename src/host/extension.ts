@@ -5,13 +5,14 @@ import type { LocationMessage, StepPreview } from "../shared/messages";
 import type { StructureMessage } from "../shared/structure";
 import type { RecordingMessage, RunResult } from "../shared/recording";
 import { confirmationText, type RunDetails } from "./approval";
-import { createPlaybackEditor, isLocalPython, lineTarget, localLanguage } from "./editor";
+import { createPlaybackEditor, lineTarget, localLanguage } from "./editor";
 import { nodeExecutable } from "./nodeExecutable";
 import { pythonAnalyzer } from "./python";
 import { pythonRecorder } from "./pythonRecorder";
 import { createRecordingSession } from "./recordingSession";
 import { executableId, savedSourceId } from "./savedSource";
 import { scriptAnalyzer } from "./scriptAnalyzer";
+import { scriptRecorder } from "./scriptRecorder";
 import { createSession } from "./session";
 import { createStructureSession, type SourceEditor } from "./structureSession";
 import { webviewHtml } from "./html";
@@ -127,16 +128,15 @@ function connectEditor(
   function send(message: LocationMessage | StructureMessage | RecordingMessage | StepPreview) {
     void webview.postMessage(message);
   }
+  const script = join(dist, "javascript.cjs");
   const structure = createStructureSession({
     current: () => sourceEditor(editor),
     isTrusted: () => vscode.workspace.isTrusted,
     scriptExecutable: async () => nodeExecutable(userPath("nodePath")),
     executionChanged: () => recording.refresh(),
     async analyze(request) {
-      if (request.languageId !== "python") {
-        const script = join(dist, "javascript.cjs");
+      if (request.languageId !== "python")
         return scriptAnalyzer({ script, language: request.languageId })(request);
-      }
       const executable = pythonExecutable();
       if (!executable) return { status: "noInterpreter" };
       return pythonAnalyzer({ executable, script: join(dist, "analyze.py") })(request);
@@ -146,7 +146,11 @@ function connectEditor(
       if (message.type === "structure") queueMicrotask(() => recording.refresh());
     },
   });
-  const record = pythonRecorder(join(dist, "record.py"));
+  const recorders = {
+    python: pythonRecorder(join(dist, "record.py")),
+    javascript: scriptRecorder(script, "javascript"),
+    typescript: scriptRecorder(script, "typescript"),
+  };
   const stepMark = vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
     backgroundColor: new vscode.ThemeColor("editor.stackFrameHighlightBackground"),
@@ -166,16 +170,13 @@ function connectEditor(
       },
     }),
     current() {
-      if (
-        !editor ||
-        !isLocalPython(editor.document) ||
-        !vscode.window.visibleTextEditors.includes(editor)
-      )
-        return;
+      if (!editor || !vscode.window.visibleTextEditors.includes(editor)) return;
+      const languageId = localLanguage(editor.document);
+      if (!languageId) return;
       const analyzed = structure.execution();
       return {
         document: editor.document,
-        languageId: "python",
+        languageId,
         trusted: vscode.workspace.isTrusted,
         ready: Boolean(analyzed),
         executable: analyzed?.interpreter,
@@ -186,7 +187,7 @@ function connectEditor(
     runtimeId: executableId,
     watch: watchSaved,
     record(request) {
-      const pending = record(request);
+      const pending = recorders[request.languageId](request);
       running.add(pending);
       return pending.finally(() => running.delete(pending));
     },
