@@ -643,6 +643,30 @@ it("does not present an implicit super call as an observed call on the class dec
   }
 });
 
+it.each([
+  "const require = 7;",
+  "let module;",
+  "const { exports } = {};",
+  "class __filename {}",
+  "const [__dirname] = [];",
+])("detects an ES module from a top-level CommonJS name in %s", async (declaration) => {
+  const run = request(declaration + "\nconsole.log(this === undefined);");
+  const result = await scriptRecorder(script, "javascript")(run);
+  expect(result.stdout).toBe("true\n");
+  expect(result.outcome.status).toBe("complete");
+});
+
+it("keeps CommonJS for local, var and function bindings of wrapper names", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "var module;",
+    "function require() { return 7; }",
+    "{ const exports = 2; }",
+    "console.log(require(), this === module.exports);",
+  ].join("\n")));
+  expect(result.stdout).toBe("7 true\n");
+  expect(result.outcome.status).toBe("complete");
+});
+
 it.each([".cjs", ".cts", ".js", ".ts"])(
   "does not execute ESM syntax in a file explicitly marked CommonJS (%s)",
   async (extension) => {

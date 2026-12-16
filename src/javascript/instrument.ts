@@ -9,6 +9,8 @@ import type { createEvents } from "./events";
 
 export class UnsupportedAsync extends Error {}
 
+const commonJSParameters = ["exports", "require", "module", "__filename", "__dirname"];
+
 // Node.js 23.5는 columnNumber 대신 column만 제공한다.
 interface GeneratedPosition {
   lineNumber: number;
@@ -42,6 +44,7 @@ function functionBody(statements: t.Statement[]) {
 
 export function instrument(source: string, key: string) {
   const tree = parse(source, { sourceType: "unambiguous", attachComment: false });
+  let isModule = tree.program.sourceType === "module";
   const derivedClasses = new Set<number>();
   const position = editorPositions(source);
   const line = (node: t.Node) => t.numericLiteral(position(node.start!).line);
@@ -89,7 +92,16 @@ export function instrument(source: string, key: string) {
     ForOfStatement({ node }) {
       if (node.await) throw new UnsupportedAsync();
     },
-    Program: { exit: markStatements },
+    Program: {
+      enter({ scope }) {
+        // Node.js의 CommonJS 래퍼 매개변수와 충돌하는 최상위 선언은 모듈로 해석한다.
+        isModule ||= commonJSParameters.some((name) => {
+          const kind = scope.getOwnBinding(name)?.kind;
+          return kind === "let" || kind === "const";
+        });
+      },
+      exit: markStatements,
+    },
     BlockStatement: { exit: markStatements },
     StaticBlock: { exit: markStatements },
     IfStatement: {
@@ -162,5 +174,5 @@ export function instrument(source: string, key: string) {
     if (derivedClasses.has(offset)) return null;
     return position(offset).line;
   }
-  return { code, originalLine, isModule: tree.program.sourceType === "module" };
+  return { code, originalLine, isModule };
 }
