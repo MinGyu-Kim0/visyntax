@@ -1,7 +1,7 @@
 {
   "name": "visyntax",
   "displayName": "Visyntax",
-  "description": "VS Code에서 Python, JavaScript, TypeScript 코드 구조를 살펴보고 직접 승인한 Python 실행의 호출 순서와 출력을 확인합니다.",
+  "description": "VS Code에서 Python, JavaScript, TypeScript 코드 구조를 살펴보고 직접 승인한 실행의 호출과 복귀를 단계별로 재생합니다.",
   "version": "0.1.0",
   "private": true,
   "publisher": "MinGyu-Kim0",

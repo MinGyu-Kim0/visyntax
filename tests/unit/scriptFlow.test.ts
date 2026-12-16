@@ -12,7 +12,7 @@ import { createTimeline } from "../../src/shared/playback";
 import { TraceOrder, type TraceEvent } from "../../src/shared/trace";
 import { scriptExample } from "../examples";
 
-// 로드맵의 실행 실험은 이 고정 예제에만 계측을 넣는다. 확장에는 실행기를 포함하지 않는다.
+// M7의 고정 예제 실험이다. 확장의 실제 기록기는 scriptRecorder.test.ts에서 별도로 검사한다.
 function fixture(language: ScriptLanguage) {
   const types = language === "typescript" ? "type Value = number;\n" : "";
   const body = scriptExample(language)
