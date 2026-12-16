@@ -22,8 +22,8 @@ export function recordScript() {
     writeSync(3, JSON.stringify({ schemaVersion, requestId, ...packet }) + "\n");
   }
   const key = "__visyntax_" + randomBytes(16).toString("hex");
-  const code = instrument(source, key);
-  const events = createEvents((event) => send({ event }));
+  const { code, originalLine } = instrument(source, key);
+  const events = createEvents((event) => send({ event }), originalLine);
   Object.defineProperty(globalThis, key, { value: events });
   events.enter("<module>", null);
   execute(fileName, code);

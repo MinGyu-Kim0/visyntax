@@ -86,3 +86,37 @@ it("tracks recursive concise arrows and only the branch taken without changing s
   ]);
   expect([...exits.keys()]).toEqual([2, 6, 5, 4, 3, 1]);
 });
+
+it("returns to each observed call site, even across lines or twice on a line", async () => {
+  const source = [
+    'const title = "위치";\u2028function twice(n) { return n * 2; }',
+    "const answer =",
+    "  twice(",
+    "    twice(2)",
+    "  );",
+    "console.log(twice(answer), twice(3));",
+  ].join("\r\n");
+  const result = await processRecorder([script])(request(source));
+  expect(result.stdout).toBe("16 6\n");
+  const timeline = createTimeline(result.events);
+  expect(timeline.calls.slice(1).map(({ callId, line, parentLine }) => [callId, line, parentLine]))
+    .toEqual([[2, 0, 3], [3, 0, 2], [4, 0, 5], [5, 0, 5]]);
+  for (const call of timeline.calls.slice(1)) {
+    const exit = timeline.exits.get(call.callId)!;
+    expect(timeline.steps[exit.seq]!.line).toBe(call.parentLine);
+  }
+});
+
+it("keeps the caller location unknown when a dependency invokes a callback", async () => {
+  await writeFile(join(cwd, "invoke.cjs"), "module.exports = fn => fn(5);");
+  const result = await processRecorder([script])(request([
+    'const invoke = require("./invoke.cjs");',
+    "function double(n) { return n * 2; }",
+    "console.log(invoke(double));",
+  ].join("\n")));
+  expect(result.stdout).toBe("10\n");
+  const timeline = createTimeline(result.events);
+  expect(timeline.calls).toHaveLength(2);
+  expect(timeline.calls[1]).toMatchObject({ name: "double", line: 1, parentLine: null });
+  expect(timeline.steps[timeline.exits.get(2)!.seq]!.line).toBeNull();
+});

@@ -1,3 +1,5 @@
+import { SourceMap } from "node:module";
+import type { CallSiteObject } from "node:util";
 import generate from "@babel/generator";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
@@ -47,5 +49,21 @@ export function instrument(source: string, key: string) {
       },
     },
   });
-  return generate(tree, { comments: false }).code;
+  const { code, map } = generate(tree, {
+    comments: false, sourceMaps: true, sourceFileName: "entry.js",
+  }, source);
+  if (!map) throw new Error("Missing source map");
+  // 생성된 코드의 스택 위치를 Babel 원문 행을 거쳐 편집기의 행으로 되돌린다.
+  const mapping = new SourceMap({ ...map, sourceRoot: "", sourcesContent: [] });
+  const lines = [0];
+  for (const match of source.matchAll(/\r\n?|[\n\u2028\u2029]/g)) {
+    lines.push(position(match.index + match[0].length).line);
+  }
+  function originalLine(site: CallSiteObject) {
+    const row = site.lineNumber - 1;
+    const entry = mapping.findEntry(row, site.columnNumber - 1);
+    if (!("originalLine" in entry) || entry.generatedLine !== row) return null;
+    return lines[entry.originalLine] ?? null;
+  }
+  return { code, originalLine };
 }
