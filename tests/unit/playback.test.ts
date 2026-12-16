@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createTimeline, type StackFrame } from "../../src/shared/playback";
+import { createTimeline, indexSequence, type StackFrame } from "../../src/shared/playback";
 import type { TraceEvent } from "../../src/shared/trace";
 
 const root = {
@@ -110,4 +110,43 @@ it("shares unchanged parents for every step up to the event limit", () => {
   const { steps } = createTimeline([root, ...deep]);
   expect(steps[10000]!.frame?.depth).toBe(10000);
   expect(steps[10000]!.frame?.parent).toBe(steps[9999]!.frame);
+});
+
+it("orders entries and exits by observation and locates the same arrow after a rewind", () => {
+  const sequence = indexSequence(createTimeline(events));
+  expect(sequence.arrows.map(({ seq, kind, parent, call }) =>
+    [seq, kind, parent.callId, call.callId, call.parentLine],
+  )).toEqual([
+    [3, "call", 1, 2, 8],
+    [5, "call", 2, 3, 4],
+    [7, "return", 2, 3, 4],
+    [9, "call", 2, 4, 5],
+    [11, "return", 2, 4, 5],
+    [12, "return", 1, 2, 8],
+  ]);
+  expect(sequence.at(11)).toEqual({ index: 4, current: "transfer" });
+  expect(sequence.at(0).index).toBe(-1);
+  expect(sequence.at(6)).toEqual({ index: 1, current: "inside" });
+  expect(sequence.at(7)).toEqual({ index: 2, current: "transfer" });
+  expect(sequence.at(8).current).toBeUndefined();
+  expect(sequence.at(11)).toEqual({ index: 4, current: "transfer" });
+  expect(sequence.at(13).current).toBeUndefined();
+});
+
+it("draws only real parent edges for recursion, exceptions and interrupted callbacks", () => {
+  const sequence = indexSequence(createTimeline([
+    root,
+    { seq: 2, kind: "return", callId: 1, line: 3 },
+    enter(3, 2, null, "f", 1),
+    enter(4, 3, 2, "f", 1),
+    { seq: 5, kind: "exception", callId: 3, line: 2, name: "ValueError" },
+    { seq: 6, kind: "return", callId: 3, line: 2 },
+    enter(7, 4, 2, "f", 1),
+  ]));
+  expect(sequence.arrows.map(({ kind, parent, call }) =>
+    [kind, parent.callId, call.callId, call.parentLine],
+  )).toEqual([["call", 2, 3, null], ["return", 2, 3, null], ["call", 2, 4, null]]);
+  expect(sequence.at(5)).toEqual({ index: 0, current: "inside" });
+  expect(sequence.at(7)).toEqual({ index: 2, current: "transfer" });
+  expect(indexSequence(createTimeline([])).arrows).toEqual([]);
 });

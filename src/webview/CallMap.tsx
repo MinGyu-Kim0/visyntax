@@ -1,0 +1,102 @@
+import { useMemo } from "react";
+import { focusNeighbor } from "./focusNeighbor";
+import { indexCallMap } from "../shared/callMap";
+import type { DefinitionIndex } from "../shared/definitions";
+import type { StructureNode } from "../shared/structure";
+import { SourceLink, type SourceLinks } from "./SourceLink";
+
+function Connector({ split, active }: { split: boolean; active: boolean }) {
+  return (
+    <span className="connector" data-active={active || undefined} aria-hidden="true">
+      <svg viewBox="0 0 100 32" preserveAspectRatio="none">
+        <path
+          d={split ? "M50 0 V5 C50 23 85 9 85 26 V30" : "M50 0 V30"}
+          vectorEffect="non-scaling-stroke"
+          strokeDasharray="4 4"
+        />
+      </svg>
+    </span>
+  );
+}
+
+interface Props {
+  index: DefinitionIndex;
+  links: SourceLinks;
+  hasRelations: boolean;
+}
+
+export function CallMap({ index, links, hasRelations }: Props) {
+  const diagram = useMemo(() => indexCallMap(index), [index]);
+  const model = diagram(links.activeId);
+  if (!model || (hasRelations && !links.activeId)) return null;
+  const { sites, owner, entry, target, total, candidateCount } = model;
+  const focusId = links.activeId ?? sites[0]!.nodeId;
+  const recursive = target && owner === target;
+
+  function source(node: StructureNode, role: string) {
+    return (
+      <SourceLink
+        key={node.nodeId}
+        node={node}
+        links={links}
+        title={"그림 · " + node.label + " " + role}
+        tabIndex={node.nodeId === focusId ? 0 : -1}
+      >
+        <code>
+          <bdi>{node.label}</bdi>
+        </code>
+      </SourceLink>
+    );
+  }
+
+  return (
+    <section className="relations call-map" aria-label="호출과 정의">
+      <header>
+        <h2>호출과 정의</h2>
+        <span>정적 분석</span>
+      </header>
+      <div
+        role="toolbar"
+        aria-label="호출 위치와 정의 탐색"
+        aria-description="방향키로 이동하고 Enter로 원문을 엽니다."
+        onKeyDown={focusNeighbor}
+      >
+        {entry && (
+          <div className="map-entry">
+            {source(entry, "호출 위치")}
+            <Connector split={false} active={false} />
+          </div>
+        )}
+        <div className="map-scope">
+          {owner && !recursive && source(owner, "포함 범위")}
+          <div className="map-sites">
+            {sites.map((site) => source(site, "호출 위치"))}
+          </div>
+        </div>
+        {target && (
+          <>
+            <div className="map-edges">
+              {sites.map((site) => (
+                <Connector
+                  key={site.nodeId}
+                  split={sites.length > 1}
+                  active={site.nodeId === links.activeId || target.nodeId === links.activeId}
+                />
+              ))}
+            </div>
+            <div className="map-target">{source(target, "정의 후보")}</div>
+          </>
+        )}
+      </div>
+      <p>
+        {recursive && "재귀 호출 후보 · "}
+        {target
+          ? "호출식 " + total + "곳 · 점선은 같은 파일의 정의 후보입니다."
+          : candidateCount
+            ? "정의 후보가 " + candidateCount + "개입니다. 코드 구조에서 각각 확인하세요."
+            : "같은 파일에서 정의 후보를 찾지 못했습니다."}
+        {total > sites.length && " 다른 호출은 코드 구조에서 선택하세요."}
+      </p>
+    </section>
+  );
+}

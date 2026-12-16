@@ -3,6 +3,7 @@ import { languages } from "../shared/languages";
 import { indexDefinitions } from "../shared/definitions";
 import { classRelations } from "../shared/classes";
 import { ClassView } from "./ClassView";
+import { CallMap } from "./CallMap";
 import { decoratorFlows } from "../shared/decorators";
 import { DecoratorView } from "./DecoratorView";
 import type { LineLocation } from "../shared/messages";
@@ -71,6 +72,22 @@ export function Panel({
     currentId: playback.step.frame?.call.definition?.nodeId,
   };
   const structurePane = useRef<HTMLElement>(null);
+  const keyboardLink = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    function returnToLink() {
+      const link = keyboardLink.current;
+      keyboardLink.current = null;
+      // 스크롤한 Webview로 돌아올 때 VS Code가 본문까지만 초점을 복원할 수 있다.
+      if (document.activeElement === document.body && link?.ariaCurrent === "location") {
+        link.focus();
+      }
+    }
+    window.addEventListener("focus", returnToLink);
+    return () => {
+      keyboardLink.current = null;
+      window.removeEventListener("focus", returnToLink);
+    };
+  }, [nodes]);
   useEffect(() => {
     if (!links.activeId || !structurePane.current) return;
     // 같은 위치가 여러 번 보이면 화면에 있는 항목을 유지하고, 모두 벗어나면 코드 구조로 간다.
@@ -176,6 +193,10 @@ export function Panel({
       )}
       <section
         ref={structurePane}
+        onClickCapture={(event) => {
+          keyboardLink.current =
+            event.detail === 0 && event.target instanceof HTMLButtonElement ? event.target : null;
+        }}
         role={structureOnly ? "region" : "tabpanel"}
         id="view-0"
         aria-label={structureOnly ? "구조" : undefined}
@@ -184,19 +205,26 @@ export function Panel({
       >
         {location ? (
           <>
-            <header>
+            <header className="location-bar">
               <h2>현재 위치</h2>
               <span role="status">
                 {location.line + 1}행 · {location.character + 1}열
               </span>
+              <button onClick={() => onSelect(location.nodeId)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 12H4m7-7-7 7 7 7" />
+                </svg>
+                편집기에서 {location.line + 1}행 선택
+              </button>
             </header>
             <pre>{location.preview.trim() ? <code>{location.preview}</code> : <em>빈 줄</em>}</pre>
-            <button className="select" onClick={() => onSelect(location.nodeId)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M20 12H4m7-7-7 7 7 7" />
-              </svg>
-              편집기에서 {location.line + 1}행 선택
-            </button>
+            {definitions && (
+              <CallMap
+                index={definitions}
+                links={links}
+                hasRelations={!!decorators.length || !!relations?.classes.length}
+              />
+            )}
             <DecoratorView flows={decorators} {...controls} links={links} />
             {relations && <ClassView relations={relations} links={links} {...controls} />}
             {structure && (

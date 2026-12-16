@@ -1,3 +1,4 @@
+import { indexDefinitions } from "../shared/definitions";
 import { compare, type Point, type SourceRange, type SyntaxNode } from "./analysis";
 
 export interface EditorSelection extends SourceRange {
@@ -21,22 +22,6 @@ function selectedIndex(nodes: SyntaxNode[], selection: EditorSelection) {
   return containing;
 }
 
-function candidates(nodes: SyntaxNode[], index: number) {
-  const call = nodes[index];
-  if (!call?.callee) return [];
-  if (call.definitionIndex !== undefined) return [call.definitionIndex];
-  const visible = new Set<number | undefined>([undefined]);
-  let parent = call.parent;
-  while (parent !== undefined) {
-    visible.add(parent);
-    parent = nodes[parent]!.parent;
-  }
-  return nodes.flatMap((node, i) => {
-    const declaration = node.kind === "function" || node.kind === "class";
-    return declaration && node.label === call.callee && visible.has(node.parent) ? [i] : [];
-  });
-}
-
 export function createNodeIndex(sourceId: number, input: SyntaxNode[]) {
   const ranges = new Map<string, SourceRange>();
   const depths: number[] = [];
@@ -52,11 +37,14 @@ export function createNodeIndex(sourceId: number, input: SyntaxNode[]) {
     return counts.get(labels[i]!) === 1 ? node : { ...node, character: range.start.character };
   });
 
+  const definitions = indexDefinitions(nodes);
+
   function focus(selection: EditorSelection) {
-    const index = selectedIndex(input, selection);
+    const active = nodes[selectedIndex(input, selection)];
+    const candidates = active?.kind === "call" ? definitions.candidates(active) : [];
     return {
-      activeId: nodes[index]?.nodeId ?? null,
-      definitionIds: candidates(input, index).map((i) => nodes[i]!.nodeId),
+      activeId: active?.nodeId ?? null,
+      definitionIds: candidates.map((node) => node.nodeId),
     };
   }
 

@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promise
 import { basename, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { extensionWithProbe } from "./probe";
-import { classExample, decoratorExample, scriptExample } from "../examples";
+import { classExample, decoratorExample, doubleExample, scriptExample } from "../examples";
 
 async function runCommand(page: Page, name = "Visyntax: Open Visualization") {
   const command = page.locator(".quick-input-widget input");
@@ -148,17 +148,7 @@ async function checkPanel(page: Page, file: string, screenshot: string, restrict
   await expect(view.getByText("코드 파일을 열어 주세요")).toBeVisible();
 }
 
-const example = `def double(n):
-    return n * 2
-
-def total(n):
-    first = double(n)
-    second = double(n + 1)
-    return first + second
-
-print(total(3))
-open(__file__ + ".ran", "w").close()
-`;
+const example = doubleExample + 'open(__file__ + ".ran", "w").close()\n';
 
 async function clickPanelLink(panel: Locator, editor: Locator, link: Locator) {
   await panel.click();
@@ -208,6 +198,13 @@ async function checkScript(
   await expect(button("함수 total · 5행")).toBeVisible();
   await expect(button("실행 및 기록")).toHaveCount(0);
   await expect(view.getByRole("tab", { name: "실행 기록" })).toHaveCount(0);
+  const map = view.getByRole("region", { name: "호출과 정의" });
+  const length = source.indexOf("\r\n");
+  await checkLinks(page, panel, map, [
+    ["그림 · double(n) 호출 위치 · 6행", "Ln 6, Col 26 (9 selected)"],
+    ["그림 · double(n + 1) 호출 위치 · 7행", "Ln 7, Col 31 (13 selected)"],
+    ["그림 · double 정의 후보 · 1행", `Ln 1, Col ${length + 1} (${length} selected)`],
+  ]);
   await click(first);
   await expect(status).toContainText("Ln 6, Col 26 (9 selected)");
   await expect(first).toHaveAttribute("aria-current", "location");
@@ -215,13 +212,13 @@ async function checkScript(
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
   await expect(second).toHaveAttribute("aria-current", "location");
+  await expect(map.getByRole("button", { name: /7행/ })).toHaveAttribute("aria-current", "location");
   await click(second);
   await expect(status).toContainText("Ln 7, Col 31 (13 selected)");
   const jump = button(/정의로 이동.*double.*1행/);
   await expect(jump).toBeVisible();
   await page.screenshot({ path: screenshot });
   await click(jump);
-  const length = source.indexOf("\r\n");
   await expect(status).toContainText(`Ln 1, Col ${length + 1} (${length} selected)`);
   await expect(definition).toHaveAttribute("aria-current", "location");
 
@@ -280,6 +277,12 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   const second = view.getByRole("button", { name: "호출 double(n + 1) · 6행" });
   await expect(definition).toBeVisible();
   await expect(total).toBeVisible();
+  const map = view.getByRole("region", { name: "호출과 정의" });
+  await checkLinks(page, panel, map, [
+    ["그림 · double(n) 호출 위치 · 5행", "Ln 5, Col 22 (9 selected)"],
+    ["그림 · double(n + 1) 호출 위치 · 6행", "Ln 6, Col 27 (13 selected)"],
+    ["그림 · double 정의 후보 · 1행", "Ln 1, Col 15 (14 selected)"],
+  ]);
   await clickPanelLink(panel, page.locator(".monaco-editor.focused"), first);
   await expect(status).toContainText("Ln 5, Col 22 (9 selected)");
   await expect(first).toHaveAttribute("aria-current", "location");
@@ -287,6 +290,7 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
   await expect(second).toHaveAttribute("aria-current", "location");
+  await expect(map.getByRole("button", { name: /6행/ })).toHaveAttribute("aria-current", "location");
   await second.click();
   await expect(status).toContainText("Ln 6, Col 27 (13 selected)");
   const jump = view.getByRole("button", { name: /정의로 이동.*double.*1행/ });
@@ -299,6 +303,8 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await view.getByRole("tab", { name: "구조" }).focus();
   await page.keyboard.press("Tab");
   await expect(view.getByRole("button", { name: "편집기에서 1행 선택" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(map.getByRole("button", { name: /double 정의 후보/ })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(definition).toBeFocused();
   for (const node of [total, first, second]) {
@@ -385,7 +391,7 @@ function interpreterPath() {
 }
 
 const runMarker = 'with open(__file__ + ".ran", "a") as log:\n    log.write("run\\n")\n';
-const recordingExample = example.slice(0, example.indexOf("open(")) + runMarker;
+const recordingExample = doubleExample + runMarker;
 
 async function approveRun(page: Page, run: Locator) {
   await run.click();
@@ -646,18 +652,37 @@ async function checkPlayback(page: Page, file: string, screenshot: string) {
     await page.keyboard.press(fromStart ? "ArrowRight" : "ArrowLeft");
     await expect(slider).toHaveValue(fromStart ? "1" : String(end - 1));
   }
+  const arrows = player.getByRole("region", { name: "호출과 복귀" });
   for (const id of [3, 4]) {
+    const line = id === 3 ? "5" : "6";
+    const entry = arrows.getByRole("button", {
+      name: new RegExp(line + "행에서 double #" + id + " 진입"),
+    });
+    const exit = arrows.getByRole("button", {
+      name: new RegExp("double #" + id + " 종료.*" + line + "행 복귀"),
+    });
     await calls.nth(id - 1).click();
+    await expect(entry).toHaveAttribute("aria-current", "step");
     await expect(current).toContainText(new RegExp("현재.*#" + id + ".*double"));
     await expect(preview).toHaveText("def double(n):");
     await expect.poll(() => markedLines(page)).toEqual(["1"]);
     await expect(slider).toBeFocused();
     await slider.press("ArrowRight");
     await expect(preview).toHaveText("return n * 2");
+    await expect(entry).toHaveAttribute("aria-current", "true");
     await slider.press("ArrowRight");
     await expect(current).toContainText(/현재.*#2.*total/);
     await expect(preview).toHaveText(id === 3 ? "first = double(n)" : "second = double(n + 1)");
-    await expect.poll(() => markedLines(page)).toEqual([id === 3 ? "5" : "6"]);
+    await expect.poll(() => markedLines(page)).toEqual([line]);
+    await expect(slider).toBeFocused();
+    await expect(exit).toHaveAttribute("aria-current", "step");
+    await entry.click();
+    await expect.poll(() => markedLines(page)).toEqual(["1"]);
+    await expect(current).toContainText(new RegExp("#" + id + ".*double"));
+    await expect(slider).toBeFocused();
+    await exit.press("Enter");
+    await expect.poll(() => markedLines(page)).toEqual([line]);
+    await expect(current).toContainText(/현재.*#2.*total/);
     await expect(slider).toBeFocused();
   }
   await player.scrollIntoViewIfNeeded();
@@ -682,6 +707,7 @@ async function checkPlayback(page: Page, file: string, screenshot: string) {
   await expect(stale).toBeVisible();
   await expect(play).toBeDisabled();
   await expect.poll(() => markedLines(page)).toEqual([]);
+  await expect(arrows).toHaveCount(0);
   await saveEdit(page, fileTab, file, prefix + recordingExample);
   await calls.nth(2).click();
   await expect(current).toContainText(/현재.*#3.*double/);
@@ -748,6 +774,7 @@ async function checkDecorators(page: Page, file: string, screenshot: string) {
   await expect(applied).toHaveText([/B 적용/, /A 적용/]);
   for (const [i, line] of ["12", "1"].entries()) {
     await applied.nth(i).click();
+    await expect(flow.locator("[data-active-layer]")).toContainText(i ? "@A" : "@B");
     await expect.poll(() => markedLines(page)).toEqual([line]);
   }
   const player = view.getByRole("region", { name: "기록 재생" });
@@ -757,12 +784,14 @@ async function checkDecorators(page: Page, file: string, screenshot: string) {
   for (const i of [0, 1]) {
     await original.nth(i * 2).click();
     await expect(stage).toHaveText(["double", "inner", "outer", "파일 최상위"]);
+    await expect(flow.locator("[data-active-layer]")).toContainText("원본 double");
     await expect(player.locator(".step-summary")).toContainText("#" + (6 + i) + " double 진입");
     await expect.poll(() => markedLines(page)).toEqual(["23"]);
     await player.getByRole("slider").press("ArrowRight");
     await expect.poll(() => markedLines(page)).toEqual(["26"]);
     await original.nth(i * 2 + 1).click();
     await expect(stage.first()).toHaveText("inner");
+    await expect(flow.locator("[data-active-layer]")).toContainText("@B");
     await expect(player.locator("pre")).toHaveText("value = fn(n) + fn(n)");
     await expect.poll(() => markedLines(page)).toEqual(["17"]);
   }
@@ -794,6 +823,8 @@ async function checkClasses(page: Page, file: string, screenshot: string) {
     ["first = LoudGreeter() · 9행", "Ln 9, Col 22 (13 selected)"],
     ["second = LoudGreeter() · 10행", "Ln 10, Col 23 (13 selected)"],
   ]);
+  const edge = diagram.getByRole("group", { name: "LoudGreeter에서 Greeter 상속" });
+  await expect(edge.getByRole("button", { name: /super/ })).toBeVisible();
   const compare = diagram.getByRole("button", { name: /재정의 비교/ });
   await compare.click();
   await expect(diagram.locator("[data-compare]")).toHaveCount(2);
@@ -833,6 +864,7 @@ async function checkClasses(page: Page, file: string, screenshot: string) {
   await view.getByRole("tab", { name: "구조" }).click();
   await expect(diagram).toContainText("Greeter 상속");
   await expect(compare).toBeVisible();
+  await expect(edge).toBeVisible();
   await expect(diagram.getByRole("button", { name: /super/ })).toHaveCount(0);
   await approveRun(page, run);
   await expect(methods).toHaveCount(4);

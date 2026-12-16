@@ -1,4 +1,15 @@
 // docs/PRD.md의 예제와 행 번호를 맞춘다.
+export const doubleExample = `def double(n):
+    return n * 2
+
+def total(n):
+    first = double(n)
+    second = double(n + 1)
+    return first + second
+
+print(total(3))
+`;
+
 export const decoratorExample = `def A(fn):
     print("A 적용")
 

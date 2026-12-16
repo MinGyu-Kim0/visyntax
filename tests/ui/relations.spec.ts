@@ -290,6 +290,7 @@ test("does not infer the parent or expected type from a repeated class name", as
   );
   const view = page.getByRole("region", { name: "클래스 관계" });
   await expect(view).toContainText("상속 대상 확인 불가");
+  await expect(view.getByRole("group", { name: /에서 .* 상속/ })).toHaveCount(0);
   const instances = view.getByRole("region", { name: "인스턴스 생성 위치" }).getByRole("button");
   await expect(instances).toHaveText([
     /x.*예상 타입 확인 불가.*5행 5열/,
@@ -377,6 +378,7 @@ test("opens both observed child to parent paths and their real returns", async (
 test("keeps the override with no parent execution when super is omitted", async ({ page }) => {
   const run = await showExample(page, classExample.replace('super().hello() + "!"', '"반가워!"'));
   const view = page.getByRole("region", { name: "클래스 관계" });
+  await expect(view.getByRole("group", { name: "LoudGreeter에서 Greeter 상속" })).toBeVisible();
   await expect(view).toContainText("Greeter 상속");
   await expect(view.getByRole("button", { name: /재정의 비교/ })).toHaveCount(1);
   await expect(view.getByRole("button", { name: /super/ })).toHaveCount(0);
@@ -644,4 +646,163 @@ test("retains both raw frames without assigning stacked copies to one layer", as
   await steps.first().click();
   const frames = page.getByRole("list", { name: "호출 스택" }).locator("code");
   await expect(frames).toHaveText(["work", "wrapped", "wrapped", "파일 최상위"]);
+});
+
+test("moves the active layer from application to wrapper to original and back", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await showExample(page, decoratorExample);
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  const diagram = page.getByRole("region", { name: "데코레이터 흐름" });
+  const active = diagram.locator("[data-active-layer]");
+  await expect(active).toHaveCount(0);
+  const applied = diagram.getByRole("list", { name: "정의할 때" }).getByRole("button");
+  for (const [i, name] of ["@B", "@A"].entries()) {
+    await applied.nth(i).click();
+    await expect(active).toContainText(name);
+    await expect(active).toContainText("적용 중");
+  }
+  const flow = diagram.getByRole("list", { name: "호출할 때" }).getByRole("button");
+  for (const [i, name] of ["@A", "@B", "원본 double", "@B", "@A"].entries()) {
+    await flow.nth(i).click();
+    await expect(active).toHaveCount(1);
+    await expect(active).toContainText(name);
+    await expect(active).toContainText("실행 중");
+  }
+  await flow.last().click();
+  await expect(active).toHaveCount(0);
+  await flow.nth(1).click();
+  await page.getByRole("tab", { name: "구조" }).click();
+  const source = page.getByRole("region", { name: "데코레이터", exact: true });
+  await expect(source.locator("[data-active-layer]")).toContainText(/@B.*inner/);
+  await source.screenshot({ path: info.outputPath("layers.png") });
+});
+
+test("connects application, entry and exit steps in reading order even at 320px", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await showExample(page, decoratorExample);
+  const view = page.getByRole("region", { name: "데코레이터", exact: true });
+  const apply = view.getByRole("list", { name: "정의할 때" }).getByRole("button");
+  await expect(apply).toHaveText([/B 적용/, /A 적용/]);
+  const b = (await apply.first().boundingBox())!;
+  const a = (await apply.last().boundingBox())!;
+  expect(b.x + b.width).toBeLessThan(a.x);
+  const flow = view.getByRole("list", { name: "호출할 때" });
+  const buttons = flow.getByRole("button");
+  await expect(buttons).toHaveCount(6);
+  const points = await buttons.evaluateAll((buttons) => buttons.map((button) => {
+    const { x, y } = button.getBoundingClientRect();
+    return { x, y };
+  }));
+  const [outer, inner, original, exit, back, end] = points;
+  expect(outer!.x).toBeLessThan(inner!.x);
+  expect(inner!.x).toBeLessThan(original!.x);
+  expect(original!.x).toBe(exit!.x);
+  expect(outer!.x).toBe(end!.x);
+  expect(inner!.x).toBe(back!.x);
+  expect(exit!.y).toBeGreaterThan(original!.y);
+  await expect(flow.locator("[data-next]")).toHaveCount(5);
+  await expect(flow.locator('[data-next="down"]')).toContainText("원본 double 진입");
+  await buttons.first().focus();
+  for (let i = 1; i < 6; i++) {
+    await page.keyboard.press("ArrowDown");
+    await expect(buttons.nth(i)).toBeFocused();
+  }
+  await view.screenshot({ path: info.outputPath("path.png") });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".step-summary")).toContainText("outer 종료");
+});
+
+test("connects the parent above the override and links the super expression independently", async ({
+  page,
+}) => {
+  const { nodes } = await observe(classExample);
+  await showSource(page, nodes);
+  const view = page.getByRole("region", { name: "클래스 관계" });
+  const edge = view.getByRole("group", { name: "LoudGreeter에서 Greeter 상속" });
+  const call = edge.getByRole("button", { name: "super().hello() · 7행" });
+  const parent = view.getByRole("button", { name: "Greeter.hello · 2행", exact: true });
+  const child = view.getByRole("button", { name: "LoudGreeter.hello · 6행" });
+  await expect(edge).toBeVisible();
+  await expect(edge).toContainText("상속");
+  await expect(call).toHaveAccessibleDescription("상위 구현 호출 구문");
+  const [above, middle, below] = await Promise.all([parent, call, child].map((b) => b.boundingBox()));
+  expect(above!.y).toBeLessThan(middle!.y);
+  expect(middle!.y).toBeLessThan(below!.y);
+  await call.press("Enter");
+  expect((await requests(page)).at(-1)).toMatchObject({
+    type: "selectNode",
+    nodeId: nodes.find((n) => n.superMethod === "hello")!.nodeId,
+  });
+  await view.getByRole("button", { name: /재정의 비교/ }).click();
+  await expect(edge).toContainText("2행과 6행 비교");
+  await expect(parent).toHaveAccessibleDescription("부모 메서드");
+  await expect(child).toHaveAccessibleDescription("자식 메서드");
+});
+
+test("uses the actual base across unrelated classes without pointing super at a different method", async ({
+  page,
+}) => {
+  const { nodes } = await observe(
+    "class Base:\n    def go(self): pass\nclass Other: pass\n" +
+    "class Child(Base):\n    def go(self): return super().other()\n",
+  );
+  await showSource(page, nodes);
+  const edge = page.getByRole("group", { name: "Child에서 Base 상속" });
+  const base = edge.getByRole("button", { name: "상속 대상 Base · 1행" });
+  await expect(base).toBeVisible();
+  await expect(edge.getByRole("button", { name: /super/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "super().other() · 5행", exact: true })).toBeVisible();
+  await base.press("Enter");
+  expect((await requests(page)).at(-1)).toMatchObject({
+    type: "selectDeclaration", nodeId: nodes[0]!.nodeId,
+  });
+});
+
+test("branches construction sites from their own class and keeps each source link", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  const { nodes } = await observe(classExample + "base = Greeter()\n");
+  await showSource(page, nodes);
+  const view = page.getByRole("region", { name: "클래스 관계" });
+  const parent = view.getByRole("region", { name: "인스턴스 생성 위치 · Greeter 1행" });
+  const child = view.getByRole("region", { name: "인스턴스 생성 위치 · LoudGreeter 5행" });
+  await expect(parent.getByRole("button")).toHaveAccessibleName("base = Greeter() · 12행");
+  const both = child.getByRole("button");
+  await expect(both).toHaveCount(2);
+  await expect(both.first()).toHaveAccessibleName("first = LoudGreeter() · 9행");
+  await expect(both.last()).toHaveAccessibleName("second = LoudGreeter() · 10행");
+  const first = (await both.first().boundingBox())!;
+  const second = (await both.last().boundingBox())!;
+  expect(first.y).toBe(second.y);
+  expect(first.x + first.width).toBeLessThan(second.x);
+  expect((await parent.boundingBox())!.y).toBeLessThan((await child.boundingBox())!.y);
+  await expect(view.getByRole("button", { name: "상속 대상 Greeter · 1행" })).toBeVisible();
+  await both.last().press("Enter");
+  expect((await requests(page)).at(-1)).toMatchObject({
+    type: "selectNode", nodeId: nodes.find((node) => node.assignedTo === "second")!.nodeId,
+  });
+  await view.screenshot({ path: info.outputPath("instances.png") });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("fits the current line and the complete two-layer path in a split editor", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 760 });
+  await page
+    .locator("body")
+    .evaluate((body) => body.style.setProperty("--vscode-editor-font-size", "16px"));
+  await showExample(page, decoratorExample);
+  const actions = page.getByRole("list", { name: "호출할 때" }).getByRole("button");
+  await expect(actions).toHaveCount(6);
+  await expect(page.getByRole("button", { name: "실행 및 기록" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "편집기에서 6행 선택" })).toBeInViewport({ ratio: 1 });
+  await expect(actions.last()).toBeInViewport({ ratio: 1 });
 });

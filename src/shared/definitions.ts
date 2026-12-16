@@ -3,6 +3,7 @@ import type { StructureNode } from "./structure";
 type Entry = { frame: "function" | "class" | "module"; name: string; line: number | null };
 
 export function indexDefinitions(nodes: readonly StructureNode[]) {
+  const byName = new Map<string, StructureNode[]>();
   const parents = new Map<StructureNode, StructureNode>();
   const stack: StructureNode[] = [];
   const layers = new Map<number, StructureNode[]>();
@@ -19,11 +20,30 @@ export function indexDefinitions(nodes: readonly StructureNode[]) {
       layers.set(target, group);
     }
     if (node.kind === "decorator" || node.kind === "call") continue;
+    if (node.kind === "class" || node.kind === "function") {
+      const matches = byName.get(node.label) ?? [];
+      matches.push(node);
+      byName.set(node.label, matches);
+    }
     // 데코레이터가 있으면 첫 표현식의 행에서 원본 프레임이 시작될 수 있다.
     const first = layers.get(node.line)?.[0]?.decorator?.expressionLine;
     for (const line of first === undefined ? [node.line] : [first, node.line]) {
       entries.set(line, entries.has(line) ? null : node);
     }
+  }
+
+  function candidates(site: StructureNode) {
+    const name = site.kind === "class" ? site.base : site.callee;
+    if (!name) return [];
+    if (site.definitionIndex !== undefined) {
+      const target = nodes[site.definitionIndex];
+      return target ? [target] : [];
+    }
+    const matches = byName.get(name);
+    if (!matches) return [];
+    const visible = new Set<StructureNode | undefined>([undefined]);
+    for (let parent = parents.get(site); parent; parent = parents.get(parent)) visible.add(parent);
+    return matches.filter((node) => node !== site && visible.has(parents.get(node)));
   }
 
   function at({ frame, name, line }: Entry) {
@@ -45,7 +65,7 @@ export function indexDefinitions(nodes: readonly StructureNode[]) {
     return node && { nodeId: node.nodeId, label: nameOf(node) };
   }
 
-  return { nodes, parents, layers, at, nameOf, resolve };
+  return { nodes, parents, layers, candidates, at, nameOf, resolve };
 }
 
 export type DefinitionIndex = ReturnType<typeof indexDefinitions>;

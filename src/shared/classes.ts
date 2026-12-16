@@ -20,27 +20,10 @@ interface Creation {
   target: StructureNode | null;
 }
 
-function classLookup({ nodes, parents }: DefinitionIndex) {
-  const byName = new Map<string, StructureNode[]>();
-  for (const node of nodes) {
-    if (node.kind !== "class" && node.kind !== "function") continue;
-    const matches = byName.get(node.label) ?? [];
-    matches.push(node);
-    byName.set(node.label, matches);
-  }
-  return (name: string, site: StructureNode) => {
-    if (site.definitionIndex !== undefined) {
-      const target = nodes[site.definitionIndex];
-      return target?.kind === "class" ? target : undefined;
-    }
-    const matches = byName.get(name);
-    if (!matches) return;
-    const visible = new Set<StructureNode | undefined>([undefined]);
-    for (let parent = parents.get(site); parent; parent = parents.get(parent)) visible.add(parent);
-    const candidates = matches.filter((n) => n !== site && visible.has(parents.get(n)));
-    if (!candidates.some((n) => n.kind === "class")) return;
-    return candidates.length === 1 ? candidates[0]! : null;
-  };
+function classCandidate(index: DefinitionIndex, site: StructureNode) {
+  const candidates = index.candidates(site);
+  if (!candidates.some((node) => node.kind === "class")) return;
+  return candidates.length === 1 ? candidates[0]! : null;
 }
 
 function inherited(node: ClassInfo, method: StructureNode, classes: Map<StructureNode, ClassInfo>) {
@@ -59,13 +42,12 @@ function inherited(node: ClassInfo, method: StructureNode, classes: Map<Structur
 }
 
 export function classRelations(index: DefinitionIndex, timeline?: Timeline) {
-  const lookup = classLookup(index);
   const classes = new Map<StructureNode, ClassInfo>();
   const methods = new Map<string, MethodInfo>();
   const instances: Creation[] = [];
   for (const node of index.nodes) {
     if (node.kind === "class") {
-      const base = typeof node.base === "string" ? (lookup(node.base, node) ?? null) : node.base;
+      const base = typeof node.base === "string" ? (classCandidate(index, node) ?? null) : node.base;
       classes.set(node, { node, base, methods: [] });
     }
     if (node.kind === "method") {
@@ -80,7 +62,7 @@ export function classRelations(index: DefinitionIndex, timeline?: Timeline) {
       if (parent) methods.get(parent.nodeId)?.superCalls.push(node);
     }
     if (node.callee) {
-      const target = lookup(node.callee, node);
+      const target = classCandidate(index, node);
       if (target !== undefined) instances.push({ node, target });
     }
   }

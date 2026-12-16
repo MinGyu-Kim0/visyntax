@@ -1,6 +1,6 @@
 # Visyntax 로드맵
 
-M1부터 M6까지 `dev`에 병합했다. **M7 JavaScript와 TypeScript 구조 탐색**에서는 [수용 기준](PRD.md#수용-기준) AC11·AC12에 따라 두 언어의 구조와 코드 이동을 검증한다. [검증 기록](TESTING.md#m7-로컬-검증-결과)에 환경과 남은 제한을 정리했다.
+M1부터 M7까지 `dev`에 병합했다. **M8 시각화 개선**에서는 [수용 기준](PRD.md#수용-기준) AC13·AC14에 따라 호출 위치와 실제 실행 단계를 그림에서 고른다. [로컬 검증 결과](TESTING.md#m8-로컬-검증-결과)에 확인한 환경과 제한을 정리했다.
 
 ## 의존 관계
 
@@ -13,6 +13,7 @@ M1부터 M6까지 `dev`에 병합했다. **M7 JavaScript와 TypeScript 구조 �
 | M5 · 데코레이터와 클래스 | M2, M4 | 코드 구조와 관측 결과를 나란히 설명한다. |
 | M6 · 접근성 및 로컬 패키징 | M1~M5 | 새 VS Code 프로필에서 설치와 전체 흐름을 재현한다. |
 | M7 · JavaScript와 TypeScript 구조 탐색 | M6 | 두 언어의 코드와 노드를 오가고 구조 분석과 실행 권한을 구분한다. |
+| M8 · 시각화 개선 | M7 | 세 언어의 호출 위치와 정의 후보를 비교하고 Python의 진입·복귀를 단계별로 따라간다. |
 
 각 단계는 검증 가능한 작업 단위로 나눈다. [이슈 기반 작업 절차](../AGENTS.md#이슈-기반-작업-절차)에 따라 작업마다 기존 GitHub 이슈를 확인하고, 없으면 승인 범위에서 먼저 생성한다. `dev` 병합과 이슈 종료 여부를 확인하고 결과를 기록한 뒤, 승인된 범위에서 선행 조건을 충족한 다음 티켓을 하나씩 진행한다.
 
@@ -22,7 +23,7 @@ M1부터 M6까지 `dev`에 병합했다. **M7 JavaScript와 TypeScript 구조 �
 
 ### M1 · 확장 뼈대와 메시지
 
-[이슈 #6](https://github.com/MinGyu-Kim0/visyntax/issues/6)에서 현재 줄 표시와 선택을 구현하고 [PR #7](https://github.com/MinGyu-Kim0/visyntax/pull/7)로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10에서 [자동 검사](TESTING.md#m1부터-m7까지-자동-검사)를 실행했다. VS Code 1.100.0과 1.150.0에서 패널 재열기, 한 번의 선택에 한 번의 위치 갱신, 새 프로필의 로컬 VSIX 설치와 제거를 확인했다.
+[이슈 #6](https://github.com/MinGyu-Kim0/visyntax/issues/6)에서 현재 줄 표시와 선택을 구현하고 [PR #7](https://github.com/MinGyu-Kim0/visyntax/pull/7)로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10에서 [자동 검사](TESTING.md#m1부터-m8까지-자동-검사)를 실행했다. VS Code 1.100.0과 1.150.0에서 패널 재열기, 한 번의 선택에 한 번의 위치 갱신, 새 프로필의 로컬 VSIX 설치와 제거를 확인했다.
 
 - pnpm으로 의존성을 고정하고 TypeScript 검사, Vitest 테스트, esbuild의 Extension Host 번들, Vite의 React Webview 빌드를 빈 작업 환경에서 재현한다. 실제 사용한 명령을 README에 남긴다.
 - 개발용 VS Code에서 `Visyntax: Open Visualization`으로 오른쪽 패널을 열고 닫았다가 다시 열어도 한 번의 선택에 한 번만 응답한다.
@@ -41,7 +42,7 @@ M1부터 M6까지 `dev`에 병합했다. **M7 JavaScript와 TypeScript 구조 �
 
 ### M3 · 실행 기록 수집
 
-[이슈 #12](https://github.com/MinGyu-Kim0/visyntax/issues/12)의 실행 기록 수집을 [PR #13](https://github.com/MinGyu-Kim0/visyntax/pull/13)으로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10, CPython 3.12.3으로 [자동 검사](TESTING.md#m1부터-m7까지-자동-검사)를 통과했다. VS Code 1.100.0과 1.150.0에서 개발용 확장과 설치한 VSIX로 실행 취소·승인·중단·재시도를 확인했다. Linux에서 같은 그룹의 하위 프로세스까지 중단을 검사했다. [실행 경계](ARCHITECTURE.md#실행-경계와-실패-처리) 밖의 자식 프로세스와 다른 운영체제는 후속 확인이 필요하다.
+[이슈 #12](https://github.com/MinGyu-Kim0/visyntax/issues/12)의 실행 기록 수집을 [PR #13](https://github.com/MinGyu-Kim0/visyntax/pull/13)으로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10, CPython 3.12.3으로 [자동 검사](TESTING.md#m1부터-m8까지-자동-검사)를 통과했다. VS Code 1.100.0과 1.150.0에서 개발용 확장과 설치한 VSIX로 실행 취소·승인·중단·재시도를 확인했다. Linux에서 같은 그룹의 하위 프로세스까지 중단을 검사했다. [실행 경계](ARCHITECTURE.md#실행-경계와-실패-처리) 밖의 자식 프로세스와 다른 운영체제는 후속 확인이 필요하다.
 
 - [실행 기록 테스트](TESTING.md#실행-기록)에서 저장 전 변경, 신뢰 제한, 확인 취소, 확인 직후 파일 변경을 각각 재현한다. Host가 네 경우 모두 실행을 막고 정상 확인 한 번에만 CPython이 예제 출력 `14`를 한 번 남긴다. **AC3**
 - 반복 호출과 재귀에서 호출 ID가 중복되지 않고 부모가 맞는지 검사한다. 표준 출력에 이벤트처럼 보이는 JSON을 써도 해당 문자열이 추적 이벤트로 추가되지 않는다. 오류 출력은 별도로 읽는다. **AC4의 데이터 검증**
@@ -49,7 +50,7 @@ M1부터 M6까지 `dev`에 병합했다. **M7 JavaScript와 TypeScript 구조 �
 
 ### M4 · 기록 재생
 
-[이슈 #14](https://github.com/MinGyu-Kim0/visyntax/issues/14)의 기록 재생을 [PR #15](https://github.com/MinGyu-Kim0/visyntax/pull/15)로 병합했다. M3와 같은 환경에서 [자동 검사](TESTING.md#m1부터-m7까지-자동-검사)를 실행했다. 두 VS Code 버전의 개발용 확장과 설치한 VSIX에서 [반복 호출과 복귀](../README.md#두-호출을-앞뒤로-재생하기), 실제 줄 강조, 한 줄 삽입·저장 후 재승인과 파일 전환을 확인했다. Linux의 Chromium과 두 버전의 VSIX 설치본에서 [GNOME Orca 46.1](TESTING.md#재생과-ui)으로 단계·함수·깊이와 오래된 기록 안내를 확인했다.
+[이슈 #14](https://github.com/MinGyu-Kim0/visyntax/issues/14)의 기록 재생을 [PR #15](https://github.com/MinGyu-Kim0/visyntax/pull/15)로 병합했다. M3와 같은 환경에서 [자동 검사](TESTING.md#m1부터-m8까지-자동-검사)를 실행했다. 두 VS Code 버전의 개발용 확장과 설치한 VSIX에서 [반복 호출과 복귀](../README.md#두-호출을-앞뒤로-재생하기), 실제 줄 강조, 한 줄 삽입·저장 후 재승인과 파일 전환을 확인했다. Linux의 Chromium과 두 버전의 VSIX 설치본에서 [GNOME Orca 46.1](TESTING.md#재생과-ui)으로 단계·함수·깊이와 오래된 기록 안내를 확인했다.
 
 - [재생과 UI 테스트](TESTING.md#재생과-ui)에서 고정된 기록으로 스택 복원을 먼저 검증한다. 동일한 단계에 순차 재생, 이전·다음, 타임라인 탐색으로 도달했을 때 호출 스택과 강조 범위가 일치한다. 두 `double` 호출이 반환할 때마다 `total`로 돌아온다. **AC4**
 - Playwright로 0단계와 마지막 단계, 재생·일시정지·정지, 0.5×·1×·2×를 검사한다. 모든 조작 뒤에 실행 횟수와 출력은 그대로다. **AC5**
@@ -57,7 +58,7 @@ M1부터 M6까지 `dev`에 병합했다. **M7 JavaScript와 TypeScript 구조 �
 
 ### M5 · 데코레이터와 클래스
 
-[이슈 #16](https://github.com/MinGyu-Kim0/visyntax/issues/16)에서 M2와 M4를 바탕으로 [두 예제의 구조와 실제 실행 순서](../README.md#데코레이터와-클래스-따라가기)를 연결하고 [PR #17](https://github.com/MinGyu-Kim0/visyntax/pull/17)로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10, CPython 3.12.3에서 [자동 검사](TESTING.md#m1부터-m7까지-자동-검사)를 통과했다. VS Code 1.100.0과 1.150.0의 개발용 확장과 설치한 VSIX에서 구문 선택, 반복 진입과 복귀, 편집 후 연결 해제와 부모 호출 제거를 확인했다. 다른 운영체제는 확인하지 않았다.
+[이슈 #16](https://github.com/MinGyu-Kim0/visyntax/issues/16)에서 M2와 M4를 바탕으로 [두 예제의 구조와 실제 실행 순서](../README.md#데코레이터와-클래스-따라가기)를 연결하고 [PR #17](https://github.com/MinGyu-Kim0/visyntax/pull/17)로 병합했다. Ubuntu 24.04 x64, Node.js 24.23.0, pnpm 10.34.10, CPython 3.12.3에서 [자동 검사](TESTING.md#m1부터-m8까지-자동-검사)를 통과했다. VS Code 1.100.0과 1.150.0의 개발용 확장과 설치한 VSIX에서 구문 선택, 반복 진입과 복귀, 편집 후 연결 해제와 부모 호출 제거를 확인했다. 다른 운영체제는 확인하지 않았다.
 
 - [데코레이터 예제](PRD.md#예제-1-두-겹의-데코레이터)에서 B, A 순으로 적용되고 호출 시 A, B, 원본, B, A 순서가 보인다. 호출문 제거, 래퍼의 호출 생략, 반복 호출 변형의 원본 진입 횟수는 각각 0회, 0회, 2회다. **AC7**
 - [반복 호출 회귀 테스트](TESTING.md#데코레이터-순서와-반복-호출)에서 같은 줄의 두 호출을 각각 선택한다. 부분 기록에서 관측하지 못한 호출은 0회로 단정하지 않는다. **AC7**
@@ -74,15 +75,23 @@ M1부터 M6까지 `dev`에 병합했다. **M7 JavaScript와 TypeScript 구조 �
 
 ### M7 · JavaScript와 TypeScript 구조 탐색
 
-[이슈 #20](https://github.com/MinGyu-Kim0/visyntax/issues/20)에서 [공통 분석기와 언어 어댑터](ARCHITECTURE.md#javascript와-typescript-어댑터)의 경계를 적용한다. [M7 검증 결과](TESTING.md#m7-로컬-검증-결과)는 개발용 확장과 새 프로필에 설치한 VSIX에서 확인한 범위다.
+[이슈 #20](https://github.com/MinGyu-Kim0/visyntax/issues/20)에서 [공통 분석기와 언어 어댑터](ARCHITECTURE.md#javascript와-typescript-어댑터)의 경계를 적용하고 [PR #21](https://github.com/MinGyu-Kim0/visyntax/pull/21)로 병합했다. [M7 검증 결과](TESTING.md#m7-로컬-검증-결과)는 개발용 확장과 새 프로필에 설치한 VSIX에서 확인한 범위다.
 
 - [같은 예제](../README.md#javascript와-typescript에서-두-호출-찾기)로 함수와 두 호출, 화살표 함수, 중첩 호출을 구분한다. 클래스·메서드와 생성 위치, 직접 이름으로 부른 정의 후보를 연결한다.
 - 저장 전 편집과 문법 오류 복구, 같은 줄의 반복 호출과 여러 줄 구문, 제한 모드와 언어 전환을 검증한다. 두 언어에서 **구조만 지원**을 표시하고 Python 실행 승인과 재생을 유지한다.
 - [고정 예제 실험](../tests/unit/scriptFlow.test.ts)에서 Node.js가 보고한 호출 위치와 TypeScript 소스 맵의 원본 위치를 대조하고 공통 재생 규칙으로 복귀 행을 확인한다.
 
+### M8 · 시각화 개선
+
+[이슈 #22](https://github.com/MinGyu-Kim0/visyntax/issues/22)에서는 [코드 옆 그림](../README.md#그림으로-호출-따라가기)에서 원문과 실행 단계로 이동한다. 기존 분석 결과와 실행 기록을 사용한다.
+
+- 세 언어에서 두 호출 위치를 하나의 정의 후보와 연결한다. 원문 선택과 커서 이동을 반영하고 후보가 모호할 때는 선을 긋지 않는다.
+- Python에서 부모와 자식 사이의 진입과 복귀를 구별한다. 데코레이터의 적용과 호출, 상속과 실제 상위 메서드 호출을 각각 비교한다.
+- 개발용 확장과 설치본에서 왕복 이동, 되감기와 편집 후 연결 해제를 확인한다. 긴 이름과 반복 호출, 320 CSS 픽셀과 세 테마에서 키보드로 탐색한다.
+
 ## Python MVP 이후
 
-M7에서는 첫 후보의 구조 분석과 양방향 이동을 다룬다. 다음 후보의 순서와 실제 지원 범위는 언어별 실험 결과에 따라 정한다.
+M7에서 JavaScript와 TypeScript 구조 분석과 양방향 이동을 지원했다. M8에서도 실행 기록은 Python에 한정한다. 다음 후보의 순서와 실제 지원 범위는 언어별 실험 결과에 따라 정한다.
 
 | 후보 | 선행 조사 | 다음 단계로 넘어갈 근거 |
 | --- | --- | --- |

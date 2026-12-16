@@ -495,7 +495,13 @@ test("playback bounds the visible stack while keeping current and root frames at
   });
   const stack = player.getByRole("list", { name: "호출 스택", exact: true });
   await player.getByRole("slider").press("End");
-  await expect(player.getByRole("status")).toContainText("호출 깊이 10000");
+  await expect(player.getByRole("status", { name: "재생 위치 안내" })).toContainText("호출 깊이 10000");
+  const diagram = player.getByRole("region", { name: "호출과 복귀" });
+  const arrows = diagram.getByRole("toolbar").getByRole("button");
+  await expect(arrows.last()).toHaveAttribute("aria-current", "step");
+  await expect(arrows.last()).toContainText("#10000");
+  await expect(diagram.getByRole("group", { name: "호출과 복귀 묶음" })).toContainText("9,999");
+  expect(await arrows.count()).toBeLessThanOrEqual(6);
   expect(await stack.getByRole("listitem").count()).toBeLessThanOrEqual(6);
   await expect(stack.getByRole("listitem").first()).toContainText(/현재.*#10000.*재귀/);
   await expect(stack.getByRole("listitem").last()).toContainText(/시작.*#1.*파일 최상위/);
