@@ -17,7 +17,7 @@ body {
 }
 
 main {
-  padding: 18px clamp(14px, 4vw, 28px);
+  padding: 12px clamp(14px, 4vw, 28px);
   overflow-wrap: anywhere;
 }
 
@@ -54,12 +54,12 @@ h1 svg {
   display: flex;
   gap: 18px;
   border-bottom: 1px solid var(--line);
-  margin: 12px 0 22px;
+  margin: 6px 0 12px;
 }
 
 .support {
-  margin: 8px 0 18px;
-  padding-bottom: 10px;
+  margin: 6px 0 12px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -128,6 +128,26 @@ pre {
 pre,
 code {
   font: var(--vscode-editor-font-size, 13px)/1.6 var(--vscode-editor-font-family, monospace);
+}
+
+.location-bar {
+  justify-content: flex-start;
+  gap: 6px 10px;
+}
+.location-bar button {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--vscode-textLink-foreground, LinkText);
+  padding: 3px 0;
+}
+.location-bar button:hover {
+  text-decoration: underline;
+}
+.location-bar + pre {
+  margin: 6px 0;
+  padding: 7px 10px;
 }
 
 .select {
@@ -325,7 +345,7 @@ li[data-depth="3"] {
   color: inherit;
   border-inline-start: 3px solid var(--vscode-editorWarning-foreground, #bc7715);
   padding-inline-start: 11px;
-  margin-bottom: 18px;
+  margin-bottom: 10px;
 }
 
 .result-status[data-complete="true"] {
@@ -452,16 +472,16 @@ li[data-depth="3"] {
 
 .playback {
   border-block: 1px solid var(--line);
-  padding-block: 14px;
-  margin-block: 14px;
+  padding-block: 10px;
+  margin-block: 10px;
 }
 
 .playback-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
 .transport,
@@ -545,7 +565,8 @@ li[data-depth="3"] {
     --vscode-textCodeBlock-background,
     color-mix(in srgb, currentColor 5%, transparent)
   );
-  margin-bottom: 14px;
+  gap: 4px 8px;
+  margin-bottom: 10px;
   flex-wrap: wrap;
 }
 

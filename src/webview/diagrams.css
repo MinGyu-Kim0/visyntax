@@ -19,6 +19,13 @@ body {
   --gold: var(--vscode-foreground);
 }
 
+.relations code,
+.playback code {
+  background: transparent;
+  padding: 0;
+  line-height: 1.35;
+}
+
 .call-map [role="toolbar"] {
   max-width: 38rem;
   margin: 12px auto 0;
@@ -146,11 +153,11 @@ body {
 }
 
 .sequence {
-  margin: 14px 0;
+  margin: 10px 0;
   font-variant-numeric: tabular-nums;
 }
 .sequence [role="toolbar"] {
-  margin: 8px auto;
+  margin: 6px auto;
   max-width: 42rem;
 }
 .sequence [data-kind] {
@@ -174,7 +181,7 @@ body {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .endpoint {
-  padding: 3px;
+  padding: 1px 3px;
   min-width: 0;
   word-break: keep-all;
 }
@@ -191,7 +198,7 @@ body {
   align-content: center;
   align-self: stretch;
   gap: 4px;
-  padding-block: 4px;
+  padding-block: 3px;
   border-inline: 1px dashed var(--muted);
   line-height: 1.25;
   font-size: 0.93em;

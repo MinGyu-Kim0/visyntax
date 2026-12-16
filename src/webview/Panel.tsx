@@ -205,19 +205,19 @@ export function Panel({
       >
         {location ? (
           <>
-            <header>
+            <header className="location-bar">
               <h2>현재 위치</h2>
               <span role="status">
                 {location.line + 1}행 · {location.character + 1}열
               </span>
+              <button onClick={() => onSelect(location.nodeId)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 12H4m7-7-7 7 7 7" />
+                </svg>
+                편집기에서 {location.line + 1}행 선택
+              </button>
             </header>
             <pre>{location.preview.trim() ? <code>{location.preview}</code> : <em>빈 줄</em>}</pre>
-            <button className="select" onClick={() => onSelect(location.nodeId)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M20 12H4m7-7-7 7 7 7" />
-              </svg>
-              편집기에서 {location.line + 1}행 선택
-            </button>
             {definitions && (
               <CallMap
                 index={definitions}

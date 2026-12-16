@@ -1,8 +1,8 @@
 .relations {
   --tint: color-mix(in srgb, var(--accent) 7%, transparent);
   --edge: color-mix(in srgb, var(--accent) 55%, var(--line));
-  margin-top: 22px;
-  padding-top: 15px;
+  margin-top: 14px;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
   word-break: keep-all;

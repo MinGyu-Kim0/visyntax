@@ -793,3 +793,16 @@ test("branches construction sites from their own class and keeps each source lin
   await view.screenshot({ path: info.outputPath("instances.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test("fits the current line and the complete two-layer path in a split editor", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 760 });
+  await page
+    .locator("body")
+    .evaluate((body) => body.style.setProperty("--vscode-editor-font-size", "16px"));
+  await showExample(page, decoratorExample);
+  const actions = page.getByRole("list", { name: "호출할 때" }).getByRole("button");
+  await expect(actions).toHaveCount(6);
+  await expect(page.getByRole("button", { name: "실행 및 기록" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "편집기에서 6행 선택" })).toBeInViewport({ ratio: 1 });
+  await expect(actions.last()).toBeInViewport({ ratio: 1 });
+});

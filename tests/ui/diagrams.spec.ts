@@ -164,3 +164,24 @@ test("never adds a return arrow after the last recorded entry", async ({ page })
   await expect(diagram.getByRole("button")).toHaveCount(2);
   await expect(diagram.getByRole("button", { name: /복귀/ })).toHaveCount(0);
 });
+
+test("keeps all six transfers and the three active frames in view beside the editor", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 480, height: 760 });
+  await page
+    .locator("body")
+    .evaluate((body) => body.style.setProperty("--vscode-editor-font-size", "16px"));
+  await send(page, current);
+  await send(page, { ...idle, record: { ...done, events: observed } });
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  await page.getByRole("slider").fill("8");
+  const request = (await requests(page)).at(-1);
+  await send(page, { ...request, type: "stepPreview", line: 0, preview: "def double(n):" });
+  await expect(page.locator(".step-summary pre")).toHaveText("def double(n):");
+  const frames = page.getByRole("list", { name: "호출 스택" }).getByRole("listitem");
+  await expect(frames).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "실행 및 기록" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("region", { name: "호출과 복귀" })).toBeInViewport({ ratio: 1 });
+  await expect(frames.last()).toBeInViewport({ ratio: 1 });
+});
