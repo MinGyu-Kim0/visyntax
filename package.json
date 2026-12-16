@@ -26,6 +26,12 @@
     "configuration": {
       "title": "Visyntax",
       "properties": {
+        "visyntax.nodePath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "승인한 JavaScript와 TypeScript 파일을 실행할 Node.js 실행 파일의 절대 경로입니다. 비워 두면 PATH에서 node를 찾습니다. Node.js 24를 권장합니다."
+        },
         "visyntax.pythonPath": {
           "type": "string",
           "scope": "machine",

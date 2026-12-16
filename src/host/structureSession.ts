@@ -1,4 +1,4 @@
-import { languages, type LanguageId } from "../shared/languages";
+import type { LanguageId } from "../shared/languages";
 import { schemaVersion, type SelectionAction } from "../shared/messages";
 import type { Structure, StructureMessage } from "../shared/structure";
 import type { AnalysisRequest, AnalysisResult, SourceRange } from "./analysis";
@@ -16,6 +16,8 @@ interface Options {
   current(): SourceEditor | undefined;
   isTrusted(): boolean;
   analyze(request: AnalysisRequest & { languageId: LanguageId }): Promise<AnalysisResult>;
+  scriptExecutable(): Promise<string | undefined>;
+  executionChanged(): void;
   send(message: StructureMessage): void;
   schedule?(run: () => void): () => void;
 }
@@ -31,7 +33,7 @@ interface Snapshot {
   version: number;
   requestId: number;
   abort: AbortController;
-  interpreter?: string;
+  execution?: { interpreter: string | undefined };
 }
 
 function matches(snapshot: Snapshot, editor: SourceEditor | undefined): editor is SourceEditor {
@@ -46,6 +48,8 @@ export function createStructureSession({
   current,
   isTrusted,
   analyze,
+  scriptExecutable,
+  executionChanged,
   send,
   schedule = afterEdits,
 }: Options) {
@@ -70,6 +74,14 @@ export function createStructureSession({
     index = undefined;
   }
 
+  async function findNode(snapshot: Snapshot) {
+    // 분석 스레드가 보낸 경로는 사용하지 않는다. 환경이 없어도 구조는 유지한다.
+    const interpreter = await scriptExecutable().catch(() => undefined);
+    if (active !== snapshot || !isTrusted() || !matches(snapshot, current())) return;
+    snapshot.execution = { interpreter };
+    executionChanged();
+  }
+
   async function run(snapshot: Snapshot) {
     if (active !== snapshot) return;
     cancelDelay = undefined;
@@ -89,10 +101,10 @@ export function createStructureSession({
     const editor = current();
     if (!isTrusted() || !matches(snapshot, editor)) return refresh();
     if (result.status === "ready") {
-      if (result.interpreter && languages[snapshot.languageId].recording)
-        snapshot.interpreter = result.interpreter;
+      if (snapshot.languageId === "python") snapshot.execution = { interpreter: result.interpreter };
       index = createNodeIndex(snapshot.requestId, result.nodes);
       publish({ status: "ready", nodes: index.nodes, ...index.focus(editor.selection) });
+      if (snapshot.languageId !== "python") void findNode(snapshot);
     } else if (result.status === "syntaxError") {
       publish({
         status: "syntaxError",
@@ -174,9 +186,9 @@ export function createStructureSession({
   }
 
   function execution() {
-    if (!active || !index || !languages[active.languageId].recording) return;
+    if (!active || !index) return;
     if (!isTrusted() || !matches(active, current())) return;
-    return { interpreter: active.interpreter };
+    return active.execution;
   }
 
   return { refresh, select, invalidate, dispose, execution };

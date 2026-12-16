@@ -6,6 +6,7 @@ import type { StructureMessage } from "../shared/structure";
 import type { RecordingMessage, RunResult } from "../shared/recording";
 import { confirmationText, type RunDetails } from "./approval";
 import { createPlaybackEditor, isLocalPython, lineTarget, localLanguage } from "./editor";
+import { nodeExecutable } from "./nodeExecutable";
 import { pythonAnalyzer } from "./python";
 import { pythonRecorder } from "./pythonRecorder";
 import { createRecordingSession } from "./recordingSession";
@@ -85,10 +86,13 @@ function sourceEditor(editor: vscode.TextEditor | undefined): SourceEditor | und
   };
 }
 
+function userPath(key: "pythonPath" | "nodePath") {
+  // 분석과 실행에 사용할 프로그램을 작업 영역 설정으로 바꾸지 못하게 한다.
+  return vscode.workspace.getConfiguration("visyntax").inspect<string>(key)?.globalValue ?? "";
+}
+
 function pythonExecutable() {
-  // 분석에 사용할 실행 파일을 작업 영역 설정으로 바꾸지 못하게 한다.
-  const configured =
-    vscode.workspace.getConfiguration("visyntax").inspect<string>("pythonPath")?.globalValue ?? "";
+  const configured = userPath("pythonPath");
   if (configured === "") return process.platform === "win32" ? "python" : "python3";
   return typeof configured === "string" && isAbsolute(configured) ? configured : undefined;
 }
@@ -126,6 +130,8 @@ function connectEditor(
   const structure = createStructureSession({
     current: () => sourceEditor(editor),
     isTrusted: () => vscode.workspace.isTrusted,
+    scriptExecutable: async () => nodeExecutable(userPath("nodePath")),
+    executionChanged: () => recording.refresh(),
     async analyze(request) {
       if (request.languageId !== "python") {
         const script = join(dist, "javascript.cjs");
@@ -199,8 +205,10 @@ function connectEditor(
     structure,
     vscode.workspace.onDidGrantWorkspaceTrust(() => session.refresh()),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (!event.affectsConfiguration("visyntax.pythonPath")) return;
-      if (!editor || !isLocalPython(editor.document)) return;
+      const language = editor && localLanguage(editor.document);
+      if (!language) return;
+      const setting = language === "python" ? "visyntax.pythonPath" : "visyntax.nodePath";
+      if (!event.affectsConfiguration(setting)) return;
       structure.invalidate();
       session.refresh();
     }),

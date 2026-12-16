@@ -32,14 +32,18 @@ function setup() {
   };
   const env: { editor?: SourceEditor | undefined; trusted: boolean } = { editor, trusted: true };
   const analyze = vi.fn<Analyzer>().mockResolvedValue(ready);
+  const scriptExecutable = vi.fn<() => Promise<string | undefined>>().mockResolvedValue(undefined);
+  const executionChanged = vi.fn();
   const messages: StructureMessage[] = [];
   const session = createStructureSession({
     current: () => env.editor,
     isTrusted: () => env.trusted,
     analyze,
+    scriptExecutable,
+    executionChanged,
     send: (message) => messages.push(message),
   });
-  return { editor, env, source, select, analyze, messages, session };
+  return { editor, env, source, select, analyze, scriptExecutable, executionChanged, messages, session };
 }
 
 function connect(session: ReturnType<typeof createStructureSession>) {
@@ -80,7 +84,7 @@ it("invalidates a snapshot on language changes even with the same document and v
   await vi.runAllTimersAsync();
   expect(messages.at(-1)).toBe(last);
   expect(last).toMatchObject({ structure: { status: "ready" } });
-  expect(session.execution()).toBeUndefined();
+  expect(session.execution()).toEqual({ interpreter: undefined });
   expect(session.select(pythonNode, "selectNode")).toBe(false);
   expect(select).not.toHaveBeenCalled();
   editor.languageId = "python";
@@ -90,24 +94,50 @@ it("invalidates a snapshot on language changes even with the same document and v
 });
 
 it.each(["javascript", "typescript"] as const)(
-  "checks trust before reading %s and never provides an execution target",
+  "checks trust before reading %s and uses only the Host executable",
   async (languageId) => {
-    const { editor, env, source, analyze, messages, session } = setup();
+    const { editor, env, source, analyze, messages, session, scriptExecutable } = setup();
     editor.languageId = languageId;
     env.trusted = false;
     session.refresh();
     await vi.runAllTimersAsync();
     expect(source.getText).not.toHaveBeenCalled();
     expect(analyze).not.toHaveBeenCalled();
+    expect(scriptExecutable).not.toHaveBeenCalled();
     expect(messages.at(-1)).toMatchObject({ structure: { status: "untrusted" } });
     env.trusted = true;
+    scriptExecutable.mockResolvedValue(resolve("bin", "node"));
     analyze.mockResolvedValueOnce({ status: "ready", nodes: [], interpreter: resolve("python") });
     session.refresh();
     await vi.runAllTimersAsync();
     expect(messages.at(-1)).toMatchObject({ structure: { status: "ready" } });
-    expect(session.execution()).toBeUndefined();
+    expect(session.execution()).toEqual({ interpreter: resolve("bin", "node") });
+    expect(scriptExecutable).toHaveBeenCalledOnce();
+    expect(JSON.stringify(messages)).not.toContain("interpreter");
   },
 );
+
+it("publishes structure before Node.js lookup and discards a late result for the previous mode", async () => {
+  const { session, scriptExecutable, executionChanged, messages, editor } = setup();
+  let finish!: (path: string) => void;
+  scriptExecutable.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  editor.languageId = "javascript";
+  session.refresh();
+  await vi.runAllTimersAsync();
+  expect(messages.at(-1)).toMatchObject({ structure: { status: "ready" } });
+  expect(scriptExecutable).toHaveBeenCalledOnce();
+  expect(session.execution()).toBeUndefined();
+  editor.languageId = "typescript";
+  session.refresh();
+  await vi.runAllTimersAsync();
+  expect(session.execution()).toEqual({ interpreter: undefined });
+  expect(executionChanged).toHaveBeenCalledOnce();
+  finish(resolve("previous", "node"));
+  await vi.runAllTimersAsync();
+  expect(executionChanged).toHaveBeenCalledOnce();
+  expect(session.execution()).toEqual({ interpreter: undefined });
+  expect(messages.at(-1)).toMatchObject({ structure: { status: "ready" } });
+});
 
 it("binds the analyzer interpreter only to the current trusted version, outside the panel", async () => {
   const { session, messages, env, analyze, source } = setup();
