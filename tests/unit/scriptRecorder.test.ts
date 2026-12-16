@@ -221,3 +221,30 @@ it.each(["javascript", "typescript"] as const)("runs %s imports and exports from
   expect(timeline.calls[1]).toMatchObject({ name: "name", line: 2, parentLine: 3 });
   expect(result.events.filter((e) => e.kind === "line").map((e) => e.line)).toEqual([3, 2]);
 });
+
+it("observes only executed single statements, including labelled loops and switch branches", async () => {
+  const source = [
+    "let total = 0;",
+    "outer: for (let n = 1; n <= 3; n++)",
+    "  if (n === 2)",
+    "    continue outer;",
+    "  else",
+    "    total += n;",
+    "switch (total) {",
+    "  case 4:",
+    "    total++;",
+    "    break;",
+    "  default:",
+    "    total = -1;",
+    "}",
+    "if (total > 0)",
+    "  console.log(total);",
+    "else",
+    "  console.log('다른 가지');",
+  ].join("\n");
+  const result = await scriptRecorder(script, "javascript")(request(source));
+  expect(result.stdout).toBe("5\n");
+  expect(result.outcome.status).toBe("complete");
+  expect(result.events.filter((e) => e.kind === "line").map((e) => e.line))
+    .toEqual([0, 1, 2, 5, 2, 3, 2, 5, 6, 8, 9, 13, 14]);
+});

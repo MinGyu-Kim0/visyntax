@@ -30,12 +30,32 @@ export function instrument(source: string, key: string) {
     );
   }
 
+  function branch(node: t.Statement) {
+    // 레이블과 루프 사이에 블록을 끼우면 continue의 대상이 달라진다.
+    // 제어문 안에서 실제로 선택된 단일 문장만 감싼다.
+    return t.isBlockStatement(node) || !executable(node)
+      ? node
+      : t.blockStatement([mark("step", line(node)), node]);
+  }
+
   traverse(tree, {
     Program: {
       exit({ node }) { node.body = statements(node.body); },
     },
     BlockStatement: {
       exit({ node }) { node.body = statements(node.body); },
+    },
+    IfStatement: {
+      exit({ node }) {
+        node.consequent = branch(node.consequent);
+        if (node.alternate) node.alternate = branch(node.alternate);
+      },
+    },
+    Loop: {
+      exit({ node }) { node.body = branch(node.body); },
+    },
+    SwitchCase: {
+      exit({ node }) { node.consequent = statements(node.consequent); },
     },
     Function: {
       exit({ node, parent }) {
