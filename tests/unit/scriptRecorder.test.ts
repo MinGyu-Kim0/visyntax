@@ -501,3 +501,26 @@ it("tracks statements in static initialization without inventing a constructor",
     .toEqual([0, 2, 3, 6]);
   expect(createTimeline(result.events).calls).toHaveLength(1);
 });
+
+it("stops queued work on an uncaught error, preserving only the exit handler", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "process.on('exit', () => console.log('종료'));",
+    "queueMicrotask(() => console.log('예약'));",
+    "setTimeout(() => console.log('나중'), 10);",
+    "throw new Error('실패');",
+  ].join("\n")));
+  expect(result.outcome).toEqual({ status: "exception", name: "Error", line: 3 });
+  expect(result.stdout).toBe("종료\n");
+  expect(result.stderr).toBe("Error: 실패\n");
+});
+
+it("leaves the choice of how to exit to a user-defined exception handler", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "process.on('uncaughtException', e => console.log(e.message));",
+    "queueMicrotask(() => console.log('예약'));",
+    "throw new Error('처리');",
+  ].join("\n")));
+  expect(result.stdout).toBe("처리\n예약\n");
+  expect(result.stderr).toBe("");
+  expect(result.outcome.status).toBe("interrupted");
+});

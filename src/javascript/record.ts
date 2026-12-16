@@ -72,8 +72,9 @@ export function recordScript() {
     if (process.listenerCount("uncaughtException") > 1) return;
     const { name, message, line } = events.exception(error);
     send({ end: { status: "exception", name, line } });
-    process.exitCode = 1;
     process.stderr.write(name + (message ? ": " + message : "") + "\n");
+    // 종료 코드만 바꾸면 일반 Node.js 실행과 달리 예약한 작업까지 실행된다.
+    process.exit(1);
   });
   events.enter("<module>", null);
   // ES 모듈은 runMain이 반환된 뒤 평가될 수 있어 본문 끝에서 종료를 관측한다.
