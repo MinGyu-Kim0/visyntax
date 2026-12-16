@@ -133,7 +133,9 @@ export function createRecordingSession(options: Options) {
     refresh();
     const target = options.current();
     if (!target || previous.blocked || revision !== expected) return;
-    const run = { runId, fileName: basename(target.document.fileName), stale: false };
+    const run = {
+      runId, languageId: target.languageId, fileName: basename(target.document.fileName), stale: false,
+    };
     const abort = new AbortController();
     controller = abort;
     notice = null;

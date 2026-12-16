@@ -91,6 +91,7 @@ export const moduleEntry = {
 };
 export const done = {
   runId: 2,
+  languageId: "python",
   fileName: "example.py",
   stale: false,
   outcome: { status: "complete" },

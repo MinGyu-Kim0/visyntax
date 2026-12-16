@@ -22,6 +22,7 @@ export async function observe(source: string) {
   try {
     const run: RecordedRun = {
       runId: 1,
+      languageId: "python",
       fileName: "example.py",
       stale: false,
       ...(await record({

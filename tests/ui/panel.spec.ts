@@ -326,7 +326,7 @@ test("loads only the stylesheet and script and enforces the nonce in Chromium", 
   expect(await page.pageErrors()).toHaveLength(0);
 });
 
-const running = { runId: 2, phase: "recording", stale: false, fileName: "example.py" };
+const running = { runId: 2, phase: "recording", stale: false, fileName: "example.py", languageId: "python" };
 
 test("recording controls send only a revision on explicit start and a run ID on stop", async ({
   page,

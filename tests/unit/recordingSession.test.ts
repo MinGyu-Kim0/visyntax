@@ -434,6 +434,7 @@ it("passes only the approved language and executable into the recorder", async (
   const approved = { languageId: "typescript", executable: target.executable };
   expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(approved));
   expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(approved));
+  expect(last().record?.languageId).toBe("typescript");
   expect(last().record?.stale).toBe(false);
 });
 

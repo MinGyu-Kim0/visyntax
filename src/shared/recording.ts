@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { envelope, positiveId } from "./messages";
+import { envelope, languageId, positiveId } from "./messages";
 import { traceEnd, traceEvent, TraceOrder } from "./trace";
 
 export const maxEvents = 10000;
@@ -22,6 +22,7 @@ const result = v.strictObject({
 });
 const run = {
   runId: positiveId,
+  languageId,
   fileName: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
   stale: v.boolean(),
 };

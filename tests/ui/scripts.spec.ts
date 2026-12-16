@@ -129,7 +129,7 @@ test("can stop Python after switching to TypeScript and returns to the structure
   await send(page, current);
   await send(page, {
     ...idle,
-    active: { runId: 7, phase: "recording", stale: false, fileName: "example.py" },
+    active: { runId: 7, phase: "recording", stale: false, fileName: "example.py", languageId: "python" },
   });
   await page.getByRole("tab", { name: "실행 기록" }).click();
   await send(page, scriptLocation("TypeScript", 2));
@@ -145,4 +145,22 @@ test("can stop Python after switching to TypeScript and returns to the structure
   await send(page, { ...current, requestId: 3 });
   await send(page, { ...idle, requestId: 3 });
   await expect(page.getByRole("tab", { name: "구조", selected: true })).toBeVisible();
+});
+
+test("never reconnects an old run when a new name appears before the stale notification", async ({ page }) => {
+  const recorded = { ...idle, record: { ...done, events: observed } };
+  await send(page, current);
+  await send(page, outline);
+  await send(page, recorded);
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  const slider = page.getByRole("slider", { name: "재생 단계" });
+  await slider.fill("5");
+  await send(page, { ...current, requestId: 2, location: { ...current.location, fileName: "other.py" } });
+  await expect(page.getByText("오래된 기록", { exact: true })).toBeVisible();
+  await send(page, { ...current, requestId: 3 });
+  await send(page, { ...recorded, requestId: 2 });
+  const before = await requests(page);
+  await slider.fill("8");
+  expect(await requests(page)).toEqual(before);
+  await expect(page.getByRole("region", { name: "호출과 복귀" })).toHaveCount(0);
 });

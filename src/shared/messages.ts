@@ -4,6 +4,7 @@ import { isLanguageId, type LanguageId } from "./languages";
 export const schemaVersion = 1;
 export const positiveId = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 export const offset = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+export const languageId = v.custom<LanguageId>(isLanguageId);
 export const envelope = {
   schemaVersion: v.literal(schemaVersion),
   requestId: positiveId,
@@ -55,7 +56,7 @@ export function readStepPreview(input: unknown): StepPreview | undefined {
 
 const location = v.strictObject({
   nodeId,
-  languageId: v.custom<LanguageId>(isLanguageId),
+  languageId,
   fileName: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
   line: offset,
   character: offset,
