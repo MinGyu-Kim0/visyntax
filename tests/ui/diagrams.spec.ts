@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { current, loadPanel, outline, requests, send } from "./webview";
+import { current, done, idle, loadPanel, observed, outline, requests, send } from "./webview";
 
 test.beforeEach(loadPanel);
 
@@ -108,4 +108,59 @@ test("restores a keyboard link only on returning to the same selection", async (
   await expect(link).not.toHaveAttribute("aria-current");
   await returnToPanel();
   await expect(link).not.toBeFocused();
+});
+
+test("follows observed calls in both directions with the stack, slider and editor", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 870 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await send(page, current);
+  await send(page, { ...outline, structure });
+  const record = { ...done, events: observed };
+  await send(page, { ...idle, record });
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  const diagram = page.getByRole("region", { name: "호출과 복귀" });
+  const arrows = diagram.getByRole("toolbar").getByRole("button");
+  const slider = page.getByRole("slider");
+  const stack = page.getByRole("list", { name: "호출 스택" });
+  await expect(arrows).toHaveCount(6);
+  await expect(diagram.locator("[aria-current]")).toHaveCount(0);
+  await expect(arrows.nth(1)).toHaveAccessibleName("5단계 · total #2 5행에서 double #3 진입");
+  await expect(arrows.nth(1)).toHaveAttribute("data-kind", "call");
+  await expect(arrows.nth(2)).toHaveAccessibleName("6단계 · double #3 종료 · total #2 5행 복귀");
+  await expect(arrows.nth(2)).toHaveAttribute("data-kind", "return");
+  await expect(arrows.nth(3)).toHaveAccessibleName("8단계 · total #2 6행에서 double #4 진입");
+  await expect(arrows.nth(4)).toHaveAccessibleName("9단계 · double #4 종료 · total #2 6행 복귀");
+  await arrows.nth(3).click();
+  await expect(slider).toHaveValue("8");
+  await expect(slider).toBeFocused();
+  await expect(arrows.nth(3)).toHaveAttribute("aria-current", "step");
+  await expect(stack.getByRole("listitem").first()).toContainText(/#4.*double/);
+  await page.screenshot({ path: info.outputPath("sequence.png") });
+  await arrows.nth(3).press("ArrowDown");
+  await expect(arrows.nth(4)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(slider).toHaveValue("9");
+  await expect(stack.getByRole("listitem").first()).toContainText(/#2.*total/);
+  await expect(page.locator(".step-summary")).toContainText("현재 6행");
+  expect((await requests(page)).at(-1)).toMatchObject({ type: "showStep", seq: 9, runId: 2 });
+  await slider.fill("6");
+  await expect(arrows.nth(2)).toHaveAttribute("aria-current", "step");
+  await expect(page.locator(".step-summary")).toContainText("현재 5행");
+  await send(page, { ...idle, requestId: 2, record: { ...record, stale: true } });
+  await expect(diagram).toHaveCount(0);
+  expect((await requests(page)).filter((r: { type: string }) => r.type === "startRecording")).toEqual([]);
+});
+
+test("never adds a return arrow after the last recorded entry", async ({ page }) => {
+  await send(page, current);
+  await send(page, {
+    ...idle,
+    record: { ...done, events: observed.slice(0, 5), outcome: { status: "timeout" } },
+  });
+  await page.getByRole("tab", { name: "실행 기록" }).click();
+  const diagram = page.getByRole("region", { name: "호출과 복귀" });
+  await expect(diagram.getByRole("button")).toHaveCount(2);
+  await expect(diagram.getByRole("button", { name: /복귀/ })).toHaveCount(0);
 });

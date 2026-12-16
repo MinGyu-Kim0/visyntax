@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CallStack } from "./CallStack";
+import { SequenceView } from "./SequenceView";
 import { speeds } from "./player";
 import { callName, describeEvent } from "./traceLabels";
 import { useControlFocus } from "./useControlFocus";
@@ -120,6 +121,7 @@ export function PlaybackView({ playback }: { playback: Playback }) {
           </>
         )}
       </div>
+      <SequenceView playback={playback} />
       <CallStack top={step.frame} pause={playback.player.pause} />
     </section>
   );
