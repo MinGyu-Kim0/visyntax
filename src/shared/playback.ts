@@ -62,3 +62,31 @@ export function* callSteps(timeline: Timeline): Generator<FlowStep> {
     yield { kind: event.kind, seq: event.seq, call: timeline.calls[event.callId - 1]! };
   }
 }
+
+export type SequenceArrow = FlowStep & { parent: ObservedCall };
+
+export function indexSequence(timeline: Timeline) {
+  const arrows: SequenceArrow[] = [];
+  for (const step of callSteps(timeline)) {
+    const id = step.call.parentCallId;
+    if (id !== null) arrows.push({ ...step, parent: timeline.calls[id - 1]! });
+  }
+
+  // 긴 기록도 한 번만 훑고, 임의의 단계로 이동할 때 직전 화살표를 바로 찾는다.
+  let last = -1;
+  const positions = timeline.steps.map((_, seq) => {
+    if (arrows[last + 1]?.seq === seq) last++;
+    return last;
+  });
+
+  function at(seq: number) {
+    const index = positions[seq] ?? -1;
+    const arrow = arrows[index];
+    let current: "transfer" | "inside" | undefined;
+    if (arrow?.seq === seq) current = "transfer";
+    else if (arrow?.kind === "call" && arrow.call === timeline.steps[seq]?.frame?.call)
+      current = "inside";
+    return { index, current };
+  }
+  return { arrows, at };
+}
