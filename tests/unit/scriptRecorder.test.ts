@@ -634,6 +634,33 @@ it("leaves the choice of how to exit to a user-defined exception handler", async
   expect(result.outcome.status).toBe("interrupted");
 });
 
+it.each(["javascript", "typescript"] as const)(
+  "preserves a prepended one-time exception handler in %s",
+  async (language) => {
+    const result = await scriptRecorder(script, language)(request([
+      "process.prependOnceListener('uncaughtException', function recover(e) { console.log(e.message); });",
+      "setImmediate(function scheduled() { console.log('예약'); });",
+      "throw new Error('복구');",
+    ].join("\n")));
+    expect(result.stdout).toBe("복구\n예약\n");
+    expect(result.stderr).toBe("");
+    expect(result.outcome.status).toBe("interrupted");
+    expect(result.events.filter((e) => e.kind === "call").map((e) => e.name))
+      .toEqual(["<module>", "recover", "scheduled"]);
+  },
+);
+
+it("reports the next uncaught error after a one-time exception handler runs", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "process.prependOnceListener('uncaughtException', e => console.log(e.message));",
+    "setImmediate(() => { throw new TypeError('두 번째'); });",
+    "throw new Error('처음');",
+  ].join("\n")));
+  expect(result.stdout).toBe("처음\n");
+  expect(result.stderr).toBe("TypeError: 두 번째\n");
+  expect(result.outcome).toEqual({ status: "exception", name: "TypeError", line: 1 });
+});
+
 it.each([
   ["javascript", "function fail() { throw new Error('처음'); }\nfail();"],
   ["typescript", "throw new Error('처음');"],
