@@ -128,11 +128,11 @@ async function checkPanel(page: Page, file: string, screenshot: string, restrict
   if (restricted) {
     for (const language of ["JavaScript", "TypeScript"]) {
       await changeLanguage(page, language);
-      await expect(view.getByText(language + " · 구조만 지원")).toBeVisible();
-      await expect(view.getByText(/제한 모드/)).toBeVisible();
+      await expect(view.getByText(language + " · Node.js")).toBeVisible();
+      await expect(view.getByText(/제한 모드에서는 현재 줄만/)).toBeVisible();
       await expect(view.getByText("first = 1 + 2")).toBeVisible();
       await expect(view.getByRole("region", { name: "코드 구조" })).toHaveCount(0);
-      await expect(view.getByRole("button", { name: "실행 및 기록" })).toHaveCount(0);
+      await expect(view.getByRole("button", { name: "실행 및 기록" })).toBeDisabled();
     }
   }
   await changeLanguage(page, "Plain Text");
@@ -190,14 +190,14 @@ async function checkScript(
   const source = scriptFixture(language);
   const click = (button: Locator) => clickPanelLink(panel, editor, button);
   const button = (name: string | RegExp) => view.getByRole("button", { name, exact: true });
-  await expect(view.getByText(languageName + " · 구조만 지원")).toBeVisible();
+  await expect(view.getByText(languageName + " · Node.js")).toBeVisible();
   const definition = button("함수 double · 1행");
   const first = button("호출 double(n) · 6행");
   const second = button("호출 double(n + 1) · 7행");
   await expect(definition).toHaveCount(1);
   await expect(button("함수 total · 5행")).toBeVisible();
-  await expect(button("실행 및 기록")).toHaveCount(0);
-  await expect(view.getByRole("tab", { name: "실행 기록" })).toHaveCount(0);
+  await expect(button("실행 및 기록")).toBeEnabled();
+  await expect(view.getByRole("tab", { name: "실행 기록" })).toBeVisible();
   const map = view.getByRole("region", { name: "호출과 정의" });
   const length = source.indexOf("\r\n");
   await checkLinks(page, panel, map, [
@@ -231,7 +231,7 @@ async function checkScript(
   await page.keyboard.insertText("4);");
   const added = button("호출 double(4) · 13행");
   await expect(added).toBeVisible();
-  await expect(button("실행 및 기록")).toHaveCount(0);
+  await expect(button("실행 및 기록")).toBeDisabled();
   expect(await readFile(file, "utf8")).toBe(source);
   await saveEdit(page, fileTab, file, source + "double(4);");
   await expect(added).toBeVisible();
@@ -271,6 +271,13 @@ async function checkScript(
 async function checkStructure(page: Page, file: string, screenshot: string) {
   const { view, panel, fileTab } = await openPanel(page);
   const status = page.locator('[id="status.editor.selection"]');
+  const structureTab = view.getByRole("tab", { name: "구조" });
+  const focusPanelGroup = async () => {
+    // Webview 내부의 초점만 옮기면 VS Code는 아직 이전 편집기 그룹을 가리킬 수 있다.
+    await page.keyboard.press("ControlOrMeta+2");
+    await expect(status).toHaveCount(0);
+    await expect.poll(() => structureTab.evaluate(() => document.hasFocus())).toBe(true);
+  };
   const definition = view.getByRole("button", { name: "함수 double · 1행" });
   const total = view.getByRole("button", { name: "함수 total · 4행" });
   const first = view.getByRole("button", { name: "호출 double(n) · 5행" });
@@ -300,7 +307,8 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
   await expect(status).toContainText("Ln 1, Col 15 (14 selected)");
   await expect(definition).toHaveAttribute("aria-current", "location");
 
-  await view.getByRole("tab", { name: "구조" }).focus();
+  await focusPanelGroup();
+  await structureTab.focus();
   await page.keyboard.press("Tab");
   await expect(view.getByRole("button", { name: "편집기에서 1행 선택" })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -311,13 +319,13 @@ async function checkStructure(page: Page, file: string, screenshot: string) {
     await page.keyboard.press("ArrowDown");
     await expect(node).toBeFocused();
   }
+  await expect(status, "Enter를 누르기 전에 패널 그룹이 활성화돼야 합니다").toHaveCount(0);
   await page.keyboard.press("Enter");
   await expect(status).toContainText("Ln 6, Col 27 (13 selected)");
   await expect(second).toHaveAttribute("aria-current", "location");
   await expect(page.locator(".monaco-editor.focused")).toBeVisible();
   // 옆 편집기 그룹으로 돌아간 뒤 Tab을 누르면 선택한 호출의 정의 후보로 이어진다.
-  await page.keyboard.press("ControlOrMeta+2");
-  await expect.poll(() => second.evaluate(() => document.hasFocus())).toBe(true);
+  await focusPanelGroup();
   await page.keyboard.press("Tab");
   await expect(jump).toBeFocused();
   await page.keyboard.press("Enter");
@@ -552,6 +560,155 @@ async function markedLines(page: Page) {
   );
 }
 
+function scriptRecording(language: "javascript" | "typescript") {
+  return scriptExample(language) + 'require("node:fs").appendFileSync(__filename + ".ran", "1");\n';
+}
+
+async function checkScriptPlayback(page: Page, file: string, screenshot: string) {
+  const { view, fileTab } = await openPanel(page, basename(file));
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const dialog = page.locator(".monaco-dialog-box");
+  const marker = file + ".ran";
+  const typescript = file.endsWith(".ts");
+  const language = typescript ? "TypeScript" : "JavaScript";
+  const lines = scriptExample(typescript ? "typescript" : "javascript").split("\n");
+  await expect(run).toBeEnabled();
+  await run.press("Enter");
+  for (const text of [language, file, "Node.js  " + process.execPath, "작업 폴더  " + dirname(file)])
+    await expect(dialog).toContainText(text);
+  await page.keyboard.press("Escape");
+  await expect(view.getByText(/실행을 취소/)).toBeVisible();
+  await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
+  await approveRun(page, run);
+  await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  expect(await readFile(marker, "utf8")).toBe("1");
+  expect(await view.getByRole("region", { name: "표준 출력" }).locator("pre").textContent()).toBe("14\n");
+  const player = view.getByRole("region", { name: "기록 재생" });
+  const slider = player.getByRole("slider");
+  const arrows = player.getByRole("region", { name: "호출과 복귀" });
+  const current = player.getByRole("list", { name: "호출 스택" }).getByRole("listitem").first();
+  const preview = player.locator("pre");
+  const jump = player.getByRole("button", { name: "현재 단계로 이동" });
+  await expect(slider).toHaveValue("0");
+  for (const [id, line] of [[3, 6], [4, 7]] as const) {
+    const entry = arrows.getByRole("button", {
+      name: new RegExp(line + "행에서 double #" + id + " 진입"),
+    });
+    const exit = arrows.getByRole("button", {
+      name: new RegExp("double #" + id + " 종료.*" + line + "행 복귀"),
+    });
+    await entry.press("Enter");
+    await expect(entry).toHaveAttribute("aria-current", "step");
+    await expect(current).toContainText(new RegExp("#" + id + ".*double"));
+    await expect(preview).toHaveText(lines[0]!);
+    await expect.poll(() => markedLines(page)).toEqual(["1"]);
+    await slider.press("ArrowRight");
+    await expect(preview).toHaveText("return n * 2;");
+    await expect.poll(() => markedLines(page)).toEqual(["2"]);
+    await slider.press("ArrowRight");
+    await expect(exit).toHaveAttribute("aria-current", "step");
+    await expect(current).toContainText(/#2.*total/);
+    await expect(slider).toBeFocused();
+    await expect(preview).toHaveText(lines[line - 1]!.trim());
+    await expect.poll(() => markedLines(page)).toEqual([String(line)]);
+  }
+  await player.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: screenshot });
+  await jump.click();
+  const editor = page.locator(".monaco-editor.focused");
+  await expect(editor).toBeVisible();
+  const width = lines[6]!.length;
+  await expect(page.locator('[id="status.editor.selection"]')).toContainText(
+    `Ln 7, Col ${width + 1} (${width} selected)`,
+  );
+  await slider.press("Home");
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  await player.getByRole("button", { name: "재생", exact: true }).click();
+  await expect(preview).toBeVisible();
+  await player.getByRole("button", { name: "일시정지" }).click();
+  await fileTab.click();
+  await expect(editor).toBeVisible();
+  if (typescript) {
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.insertText("// 수정");
+    await expect(run).toBeDisabled();
+    await saveEdit(page, fileTab, file, scriptRecording("typescript") + "// 수정");
+  } else {
+    await changeLanguage(page, "TypeScript");
+    await expect(view.getByText("TypeScript · Node.js")).toBeVisible();
+    await view.getByRole("tab", { name: "실행 기록" }).click();
+  }
+  await expect(view.getByText("오래된 기록", { exact: true })).toBeVisible();
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  await expect(arrows).toHaveCount(0);
+  await expect(jump).toHaveCount(0);
+  expect(await readFile(marker, "utf8")).toBe("1");
+}
+
+async function checkScriptRecovery(page: Page, file: string, profile: string) {
+  const { view, fileTab } = await openPanel(page, basename(file));
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const confirm = page.locator(".monaco-dialog-box").getByText("이번만 실행", { exact: true });
+  const partial = view.getByRole("heading", { name: "부분 기록" });
+  const marker = file + ".ran";
+  const path = join(profile, "User", "settings.json");
+  const settings = JSON.parse(await readFile(path, "utf8"));
+  async function setNode(executable: string) {
+    settings["visyntax.nodePath"] = executable;
+    await writeFile(path, JSON.stringify(settings));
+  }
+
+  await expect(view.getByText(/visyntax\.nodePath/)).toBeVisible();
+  await expect(run).toBeDisabled();
+  await expect(view.getByRole("button", { name: "함수 double · 1행" })).toBeVisible();
+  await setNode(process.execPath);
+  await expect(run).toBeEnabled();
+  await run.click();
+  await expect(confirm).toBeVisible();
+  await setNode(join(profile, "missing-node"));
+  await expect(view.locator(".run-info")).toContainText("바뀌었습니다");
+  await confirm.click();
+  await expect(run).toBeDisabled();
+  await expect(view.getByText(/저장본이 바뀌었습니다/)).toBeVisible();
+  await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
+  await setNode(process.execPath);
+  await expect(run).toBeEnabled();
+  await approveRun(page, run);
+  await expect(view.getByRole("heading", { name: "실행 전 중단" })).toBeVisible();
+  await expect(view.getByText(/타입을 지우는/)).toBeVisible();
+  await expect(view.getByText("관측한 단계가 없습니다.")).toBeVisible();
+  await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
+
+  async function changeAndRun(next: string) {
+    await fileTab.click();
+    await expect(page.locator(".monaco-editor.focused")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(next);
+    await expect(run).toBeDisabled();
+    await saveEdit(page, fileTab, file, next);
+    await expect(run).toBeEnabled();
+    await approveRun(page, run);
+  }
+
+  await changeAndRun("function fail(): never {\n  throw new Error('실패');\n}\nfail();\n");
+  await expect(partial).toBeVisible();
+  await expect(view.getByText("Error · 2행", { exact: true })).toBeVisible();
+  await expect(view.getByRole("region", { name: "표준 오류" }).locator("pre")).toHaveText("Error: 실패");
+  const trace = view.getByRole("region", { name: "호출과 복귀" });
+  await expect(trace.getByRole("button", { name: /fail #2 진입/ })).toBeVisible();
+
+  await changeAndRun('require("node:fs").appendFileSync(__filename + ".ran", "0");\nwhile (true) {}\n');
+  await expect.poll(() => readFile(marker, "utf8").catch(() => "")).toBe("0");
+  await view.getByRole("button", { name: "실행 중단" }).click();
+  await expect(partial).toBeVisible();
+  await expect(view.getByText(/사용자가 중단/)).toBeVisible();
+  await expect(view.getByRole("slider", { name: "재생 단계" })).toBeVisible();
+  await changeAndRun(scriptRecording("typescript"));
+  await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  await expect(view.getByRole("region", { name: "표준 출력" }).locator("pre")).toHaveText("14");
+  expect(await readFile(marker, "utf8")).toBe("01");
+}
+
 async function checkLanguageChange(page: Page, file: string, screenshot: string) {
   const { view, fileTab } = await openPanel(page);
   const run = view.getByRole("button", { name: "실행 및 기록" });
@@ -571,16 +728,16 @@ async function checkLanguageChange(page: Page, file: string, screenshot: string)
   await fileTab.click();
   await expect(editor).toBeVisible();
   await changeLanguage(page, "JavaScript");
-  await expect(view.getByText("JavaScript · 구조만 지원")).toBeVisible();
+  await expect(view.getByText("JavaScript · Node.js")).toBeVisible();
   await expect.poll(() => markedLines(page)).toEqual([]);
-  await expect(run).toHaveCount(0);
+  await expect(run).toBeDisabled();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText(scriptExample("javascript"));
   await expect(definition).toBeVisible();
   await expect(definition).not.toContainText("현재");
-  await expect(view.getByRole("tab", { name: "실행 기록" })).toHaveCount(0);
+  await expect(view.getByRole("tab", { name: "실행 기록" })).toBeVisible();
   await changeLanguage(page, "TypeScript");
-  await expect(view.getByText("TypeScript · 구조만 지원")).toBeVisible();
+  await expect(view.getByText("TypeScript · Node.js")).toBeVisible();
   await expect(definition).toBeVisible();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText([
@@ -602,7 +759,7 @@ async function checkLanguageChange(page: Page, file: string, screenshot: string)
   await compare.click();
   await expect(compare).toHaveAttribute("aria-pressed", "true");
   await page.screenshot({ path: screenshot });
-  await expect(run).toHaveCount(0);
+  await expect(run).toBeDisabled();
   await fileTab.click();
   await expect(editor).toBeVisible();
   await runCommand(page, "File: Revert File");
@@ -948,7 +1105,26 @@ async function checkInterpreter(page: Page, profile: string) {
 
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
+const scriptSuffixes = new Map([
+  ["javascript", "js"],
+  ["jsPlayback", "js"],
+  ["typescript", "ts"],
+  ["tsPlayback", "ts"],
+  ["tsRecovery", "ts"],
+]);
 const scenarios = {
+  tsRecovery: {
+    title: "recovers from Node.js changes, unsupported types, exceptions and a stopped loop",
+    source: scriptRecording("typescript") + "enum Color { Red }\n",
+  },
+  jsPlayback: {
+    title: "confirms JavaScript once and replays both returns until the language changes",
+    source: scriptRecording("javascript"),
+  },
+  tsPlayback: {
+    title: "confirms TypeScript once and replays both returns until an edit",
+    source: scriptRecording("typescript"),
+  },
   modes: {
     title: "separates Python playback across language changes and records again after approval",
     source: recordingExample,
@@ -1018,6 +1194,9 @@ for (const [mode, scenario] of [
   ["development", "structure"],
   ["development", "javascript"],
   ["development", "typescript"],
+  ["development", "jsPlayback"],
+  ["development", "tsPlayback"],
+  ["development", "tsRecovery"],
   ["development", "modes"],
   ["development", "interpreter"],
   ["development", "unicode"],
@@ -1033,6 +1212,9 @@ for (const [mode, scenario] of [
   ["VSIX", "structure"],
   ["VSIX", "javascript"],
   ["VSIX", "typescript"],
+  ["VSIX", "jsPlayback"],
+  ["VSIX", "tsPlayback"],
+  ["VSIX", "tsRecovery"],
   ["VSIX", "modes"],
   ["VSIX", "recording"],
   ["VSIX", "recovery"],
@@ -1047,7 +1229,8 @@ for (const [mode, scenario] of [
     const executablePath = await download({ version });
     // Unix 도메인 소켓 이름에 들어가는 프로필 경로는 짧게 둔다.
     const profile = await mkdtemp(join(tmpdir(), "visyntax-"));
-    const suffix = scenario === "javascript" ? "js" : scenario === "typescript" ? "ts" : "py";
+    const scriptPlayback = scenario === "jsPlayback" || scenario === "tsPlayback";
+    const suffix = scriptSuffixes.get(scenario) ?? "py";
     const file = join(profile, "example." + suffix);
     const dirs = [`--user-data-dir=${profile}`, `--extensions-dir=${join(profile, "extensions")}`];
     try {
@@ -1056,6 +1239,7 @@ for (const [mode, scenario] of [
         join(profile, "User", "settings.json"),
         JSON.stringify({
           "visyntax.pythonPath": scenario === "interpreter" ? python : "",
+          "visyntax.nodePath": scenario === "tsRecovery" ? "node" : scriptPlayback ? process.execPath : "",
           "workbench.startupEditor": "none",
           "window.dialogStyle": "custom",
           "editor.autoClosingBrackets": "never",
@@ -1115,6 +1299,9 @@ for (const [mode, scenario] of [
         else if (scenario === "recovery") await checkRecovery(page, file);
         else if (scenario === "recording")
           await checkRecording(page, file, testInfo.outputPath("recording.png"));
+        else if (scriptPlayback)
+          await checkScriptPlayback(page, file, testInfo.outputPath(scenario + ".png"));
+        else if (scenario === "tsRecovery") await checkScriptRecovery(page, file, profile);
         else if (scenario === "javascript" || scenario === "typescript")
           await checkScript(page, file, scenario, testInfo.outputPath(scenario + ".png"));
         else if (scenario === "structure")

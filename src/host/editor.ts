@@ -10,10 +10,6 @@ export function localLanguage(document: TextDocument) {
   return undefined;
 }
 
-export function isLocalPython(document: TextDocument) {
-  return localLanguage(document) === "python";
-}
-
 interface PlaybackEditor {
   current(): TextEditor | undefined;
   mark(editor: TextEditor, range: Range | undefined): void;
@@ -31,7 +27,7 @@ export function createPlaybackEditor({ current, mark, select, send }: PlaybackEd
 
   function target(line: number) {
     const editor = current();
-    if (!editor || !isLocalPython(editor.document)) return;
+    if (!editor || !localLanguage(editor.document)) return;
     if (line < 0 || line >= editor.document.lineCount) return;
     const { text, range } = editor.document.lineAt(line);
     return { editor, text, range };

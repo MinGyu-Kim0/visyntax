@@ -103,16 +103,35 @@ it("tracks calls after the module returns with no fabricated parent", () => {
   expect(reader.accept(end)).toBe(true);
 });
 
-it("reports pending finalizers only after the observed frames have returned", () => {
+it.each(["pendingFinalizers", "deferredCallbacks"])("reports %s only after observed frames return", (status) => {
   const reader = new TraceReader(9, 3);
-  const pending = { ...header, end: { status: "pendingFinalizers" } };
+  const pending = { ...header, end: { status } };
   expect(reader.accept(pending)).toBe(false);
   expect(reader.accept(packet(root))).toBe(true);
   expect(reader.accept(pending)).toBe(false);
   expect(reader.accept(packet({ ...last, seq: 2 }))).toBe(true);
+  if (status === "deferredCallbacks") {
+    expect(reader.accept(pending)).toBe(false);
+    expect(reader.accept(packet({ ...call, seq: 3, parentCallId: null }))).toBe(true);
+    expect(reader.accept(pending)).toBe(false);
+    expect(reader.accept(packet({ ...pop, seq: 4 }))).toBe(true);
+  }
   expect(reader.accept(pending)).toBe(true);
   expect(reader.end).toEqual(pending.end);
 });
+
+it.each(["unsupportedRuntime", "unsupportedTypeScript", "unsupportedAsync"])(
+  "rejects %s after observing any code",
+  (status) => {
+    const rejected = { ...header, end: { status } };
+    expect(new TraceReader(9, 3).accept(rejected)).toBe(true);
+    const reader = new TraceReader(9, 3);
+    expect(reader.accept(packet(root))).toBe(true);
+    expect(reader.accept(rejected)).toBe(false);
+    expect(reader.accept(packet({ ...last, seq: 2 }))).toBe(true);
+    expect(reader.accept(rejected)).toBe(false);
+  },
+);
 
 it("distinguishes a compile failure from a false empty success", () => {
   expect(new TraceReader(9, 3).accept(end)).toBe(false);

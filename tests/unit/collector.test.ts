@@ -17,6 +17,27 @@ const packet = (fields: object) =>
 const start = packet({ event: root });
 const finish = packet({ event: exit }) + packet({ end: complete });
 
+it("requires a single Node module completion signal and waits for all later returns", () => {
+  const returned = start + packet({ event: exit });
+  const signal = packet({ moduleReturned: true });
+  const late = packet({ event: { ...root, frame: "function", name: "cleanup", seq: 3, callId: 2 } });
+  const done = packet({ event: { ...exit, seq: 4, callId: 2 } });
+  function status(data: string, code = 0) {
+    const collector = new RecordCollector(7, 1);
+    collector.read("trace", Buffer.from(data));
+    return collector.finish(code).outcome.status;
+  }
+  expect(status(returned + signal)).toBe("complete");
+  expect(status(returned + signal + late)).toBe("interrupted");
+  expect(status(returned + signal + late + done)).toBe("deferredCallbacks");
+  expect(status(returned + signal + late + done, 1)).toBe("failed");
+  expect(status(returned)).toBe("interrupted");
+  expect(status(start + signal)).toBe("invalidTrace");
+  expect(status(returned + signal + signal)).toBe("invalidTrace");
+  expect(status(returned + late + done + signal)).toBe("invalidTrace");
+  expect(status(returned + signal + packet({ end: complete }))).toBe("invalidTrace");
+});
+
 it("accepts split and coalesced trace lines and decodes independent UTF-8 output", () => {
   const collector = new RecordCollector(7, 1);
   const out = Buffer.from("한😀\n" + start);

@@ -1,6 +1,6 @@
 import { parse } from "@babel/parser";
 import traverse, { type NodePath } from "@babel/traverse";
-import type { Class, ClassMethod, ClassPrivateMethod, File, Node } from "@babel/types";
+import type { Class, ClassMethod, ClassPrivateMethod, File, Node, ObjectMethod } from "@babel/types";
 import type { AnalysisResult, Point, SyntaxNode } from "../host/analysis";
 import type { ScriptLanguage } from "../shared/languages";
 import { previewLimit, previewText } from "../shared/messages";
@@ -18,11 +18,11 @@ function unwrapExpression(node: Node): Node {
   return node;
 }
 
-function methodName(node: ClassMethod | ClassPrivateMethod, source: string) {
+export function methodName(node: ClassMethod | ClassPrivateMethod | ObjectMethod, source: string) {
   const key = source.slice(node.key.start!, node.key.end!);
   const name = node.computed ? "[" + key + "]" : key;
   const access = node.kind === "get" || node.kind === "set" ? node.kind + " " : "";
-  return (node.static ? "static " : "") + access + name;
+  return ("static" in node && node.static ? "static " : "") + access + name;
 }
 
 function superMethod(callee: Node) {
@@ -39,7 +39,7 @@ function superMethod(callee: Node) {
 }
 
 // Babel은 U+2028과 U+2029도 줄바꿈으로 센다. 편집기와 같은 기준으로 UTF-16 위치를 찾는다.
-function editorPositions(source: string) {
+export function editorPositions(source: string) {
   const starts = [0];
   for (const match of source.matchAll(/\r\n?|\n/g)) starts.push(match.index + match[0].length);
   return (offset: number) => {
@@ -67,14 +67,18 @@ function callLabel(source: string, start: number, end: number) {
   return stop < end ? text.replace(/[\uD800-\uDBFF]$/, "") + "…" : text;
 }
 
+export function parseScript(source: string, language: ScriptLanguage) {
+  return parse(source, {
+    sourceType: "unambiguous",
+    plugins: language === "typescript" ? ["typescript"] : [],
+    attachComment: false,
+  });
+}
+
 export function analyzeScript(source: string, language: ScriptLanguage): AnalysisResult {
   const position = editorPositions(source);
   try {
-    const tree = parse(source, {
-      sourceType: "unambiguous",
-      plugins: language === "typescript" ? ["typescript"] : [],
-      attachComment: false,
-    });
+    const tree = parseScript(source, language);
     return { status: "ready", nodes: collectNodes(tree, source, position) };
   } catch (error) {
     if (error instanceof RangeError) return { status: "tooLarge" };

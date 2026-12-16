@@ -7,9 +7,13 @@ import {
   blockedBy,
   type ApprovalOptions,
   type ApprovedRun,
+  type RunDetails,
   type RunTarget,
 } from "./approval";
-import type { Recorder } from "./pythonRecorder";
+import type { RecordRequest } from "./recordProcess";
+
+type ShownTarget = Pick<RunTarget, "document" | "languageId" | "executable"> &
+  Pick<ApprovedRun, "fileName" | "version">;
 
 interface Options extends ApprovalOptions {
   playback: {
@@ -17,7 +21,7 @@ interface Options extends ApprovalOptions {
     select(line: number): void;
     clear(): void;
   };
-  record: Recorder;
+  record(request: RecordRequest & RunDetails): Promise<RunResult>;
   watch(fileName: string, changed: () => void): () => void;
   send(message: RecordingMessage): void;
 }
@@ -32,7 +36,7 @@ export function createRecordingSession(options: Options) {
   let previous: RecordingMessage | undefined;
   let controller: AbortController | undefined;
   let disposed = false;
-  let shown: { document: RunTarget["document"]; fileName: string; version: number } | undefined;
+  let shown: ShownTarget | undefined;
   const monitor = watchSource(options, () => {
     invalidate();
     refresh();
@@ -84,11 +88,19 @@ export function createRecordingSession(options: Options) {
     const document = target?.document;
     const changed =
       shown?.document !== document ||
+      shown?.languageId !== target?.languageId ||
+      shown?.executable !== target?.executable ||
       shown?.version !== document?.version ||
       shown?.fileName !== document?.fileName;
     const blocked = blockedBy(target) ?? null;
     if (changed) {
-      shown = document && { document, version: document.version, fileName: document.fileName };
+      shown = target && {
+        document: target.document,
+        version: target.document.version,
+        fileName: target.document.fileName,
+        languageId: target.languageId,
+        executable: target.executable,
+      };
       notice = null;
     }
     if (changed || document?.isDirty || !target?.trusted) invalidate();
@@ -121,7 +133,9 @@ export function createRecordingSession(options: Options) {
     refresh();
     const target = options.current();
     if (!target || previous.blocked || revision !== expected) return;
-    const run = { runId, fileName: basename(target.document.fileName), stale: false };
+    const run = {
+      runId, languageId: target.languageId, fileName: basename(target.document.fileName), stale: false,
+    };
     const abort = new AbortController();
     controller = abort;
     notice = null;
@@ -131,12 +145,13 @@ export function createRecordingSession(options: Options) {
     let pending: Promise<RunResult> | undefined;
     try {
       const decision = await approveRun(options, abort.signal, (snapshot) => {
-        const { fileName, executable, cwd, source } = snapshot;
+        const { fileName, executable, cwd, source, languageId } = snapshot;
         monitor.release();
         record = null;
         active = { ...run, phase: "recording" };
         pending = options.record({
           fileName,
+          languageId,
           executable,
           cwd,
           source,

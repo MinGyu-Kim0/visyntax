@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { readRecording, type RecordingMessage, type RunResult } from "../../src/shared/recording";
 import { createRecordingSession } from "../../src/host/recordingSession";
-import type { Recorder } from "../../src/host/pythonRecorder";
+import type { Recorder } from "../../src/host/recordProcess";
 import type { RunTarget } from "../../src/host/approval";
 
 const result: RunResult = {
@@ -26,7 +26,9 @@ const result: RunResult = {
 function setup() {
   const fileName = resolve("private", "example.py");
   const document = { fileName, version: 1, getText: () => "print(14)", isDirty: false };
-  const target = { document, trusted: true, ready: true, executable: resolve("bin", "python3") };
+  const target: RunTarget = {
+    document, languageId: "python", trusted: true, ready: true, executable: resolve("bin", "python3"),
+  };
   const current = vi.fn<() => RunTarget | undefined>(() => target);
   const confirm = vi.fn(async () => true);
   const record = vi.fn<Recorder>().mockResolvedValue(result);
@@ -39,7 +41,8 @@ function setup() {
   const unsubscribe = vi.fn();
   const watch = vi.fn((_fileName: string, _changed: () => void) => unsubscribe);
   const playback = { show: vi.fn(), clear: vi.fn(), select: vi.fn() };
-  const session = createRecordingSession({ current, confirm, record, saved, send, watch, playback });
+  const runtimeId = async () => "runtime-id";
+  const session = createRecordingSession({ current, confirm, record, saved, runtimeId, send, watch, playback });
   const last = () => messages.at(-1)!;
   session.refresh(true);
   const start = (runId = 2) => session.start(runId, last().requestId);
@@ -421,3 +424,60 @@ it.each(["edit", "seek", "close", "reload"])(
     expect(playback.select).not.toHaveBeenCalled();
   },
 );
+
+it("passes only the approved language and executable into the recorder", async () => {
+  const { target, session, start, record, confirm, last } = setup();
+  target.languageId = "typescript";
+  target.executable = resolve("bin", "node");
+  session.refresh();
+  await start();
+  const approved = { languageId: "typescript", executable: target.executable };
+  expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(approved));
+  expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(approved));
+  expect(last().record?.languageId).toBe("typescript");
+  expect(last().record?.stale).toBe(false);
+});
+
+it.each(["language", "executable"])("rejects a temporary %s change while confirming the same document", async (change) => {
+  const { target, session, start, confirm, record, last } = setup();
+  target.languageId = "javascript";
+  target.executable = resolve("bin", "node");
+  session.refresh();
+  const before = { ...target };
+  confirm.mockImplementationOnce(async () => {
+    if (change === "language") target.languageId = "typescript";
+    if (change === "executable") target.executable = resolve("other", "node");
+    session.refresh();
+    Object.assign(target, before);
+    session.refresh();
+    return true;
+  });
+  await start();
+  expect(record).not.toHaveBeenCalled();
+  expect(last().notice).toBe("changed");
+  await start(3);
+  expect(last().record?.runId).toBe(3);
+});
+
+it("does not resume old highlights or accept old commands after a language round trip", async () => {
+  const { target, session, record, start, last, playback, confirm } = setup();
+  target.languageId = "javascript";
+  target.executable = resolve("bin", "node");
+  session.refresh();
+  record.mockResolvedValue(nested);
+  await start();
+  await session.step(show(3));
+  expect(playback.show).toHaveBeenCalledOnce();
+  const revision = last().requestId;
+  target.languageId = "typescript";
+  session.refresh();
+  expect(last().record?.stale).toBe(true);
+  expect(playback.clear).toHaveBeenCalledOnce();
+  target.languageId = "javascript";
+  session.refresh();
+  await session.step(show(3));
+  await session.start(4, revision);
+  expect(playback.show).toHaveBeenCalledOnce();
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(last().record?.stale).toBe(true);
+});

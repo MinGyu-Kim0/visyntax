@@ -20,7 +20,7 @@ const root = {
   frame: "module",
 };
 const exit = { kind: "return", line: 0, seq: 2, callId: 1 };
-const run = { runId: 2, fileName: "example.py", stale: false };
+const run = { runId: 2, languageId: "python", fileName: "example.py", stale: false };
 const record = {
   ...run,
   events: [root, exit],
@@ -74,6 +74,8 @@ it.each([
   { ...idle, active: { ...run, phase: "done" } },
   { ...idle, active: { ...run, phase: "recording", runId: 0 } },
   { ...idle, record: { ...record, path: "f.py" } },
+  { ...idle, record: { ...record, languageId: "other" } },
+  { ...idle, record: { ...record, languageId: undefined } },
   { ...idle, record: { ...record, source: "print(14)" } },
   { ...idle, record: { ...record, outcome: { status: "exception" } } },
   { ...idle, record: { ...record, events: [] } },
