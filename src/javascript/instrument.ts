@@ -5,6 +5,7 @@ import traverse from "@babel/traverse";
 import * as t from "@babel/types";
 import { previewText } from "../shared/messages";
 import { editorPositions, methodName } from "./analyze";
+import type { createEvents } from "./events";
 
 export class UnsupportedAsync extends Error {}
 
@@ -44,9 +45,13 @@ export function instrument(source: string, key: string) {
   const derivedClasses = new Set<number>();
   const position = editorPositions(source);
   const line = (node: t.Node) => t.numericLiteral(position(node.start!).line);
-  function mark(action: "enter" | "step" | "leave" | "exception", ...args: t.Expression[]) {
+  function hook(action: keyof ReturnType<typeof createEvents>, ...args: t.Expression[]) {
     const method = t.memberExpression(t.identifier(key), t.identifier(action));
-    return t.expressionStatement(t.callExpression(method, args));
+    return t.callExpression(method, args);
+  }
+
+  function mark(...args: Parameters<typeof hook>) {
+    return t.expressionStatement(hook(...args));
   }
 
   function rethrow() {
@@ -106,6 +111,12 @@ export function instrument(source: string, key: string) {
         if (node.handler)
           node.block = t.blockStatement([t.tryStatement(node.block, node.handler)]);
         node.handler = rethrow();
+        // finally가 정상적으로 끝났을 때만 직전 예외의 전파가 이어진다.
+        const resume = t.identifier(key + "_resume");
+        node.finalizer.body.unshift(t.variableDeclaration("const", [
+          t.variableDeclarator(resume, hook("suspendException")),
+        ]));
+        node.finalizer.body.push(t.expressionStatement(t.callExpression(resume, [])));
       },
     },
     Function: {

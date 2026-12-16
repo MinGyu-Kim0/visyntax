@@ -486,6 +486,36 @@ it("reports only the escaping error when finally throws a different error", asyn
   expect(result.events.filter((e) => e.kind === "exception").map((e) => e.line)).toEqual([1, 3]);
 });
 
+it.each([
+  ["javascript", "new Error('다시')", "Error"],
+  ["typescript", "42", "throw"],
+] as const)("treats a caught %s value thrown again as a new failure", async (language, value, name) => {
+  const result = await scriptRecorder(script, language)(request([
+    `const error = ${value};`,
+    "try {",
+    "  try { throw error; } finally {}",
+    "} catch {}",
+    "throw error;",
+  ].join("\n")));
+  expect(result.outcome).toEqual({ status: "exception", name, line: 4 });
+  expect(result.events.filter((e) => e.kind === "exception").map((e) => e.line)).toEqual([2, 4]);
+});
+
+it("restores only the pending exception when a finally handles another failure", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "function original() { throw new RangeError('처음'); }",
+    "try { original(); } finally {",
+    "  try {",
+    "    try { throw '안쪽'; } finally { console.log('정리'); }",
+    "  } catch {}",
+    "}",
+  ].join("\n")));
+  expect(result.stdout).toBe("정리\n");
+  expect(result.outcome).toEqual({ status: "exception", name: "RangeError", line: 0 });
+  expect(result.events.filter((e) => e.kind === "exception").map((e) => [e.callId, e.line]))
+    .toEqual([[2, 0], [1, 1], [1, 3]]);
+});
+
 it("tracks statements in static initialization without inventing a constructor", async () => {
   const result = await scriptRecorder(script, "javascript")(request([
     "class Example {",

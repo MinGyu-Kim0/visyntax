@@ -2,7 +2,7 @@ import { getCallSites, types, type CallSiteObject } from "node:util";
 import { previewText } from "../shared/messages";
 import type { TraceEvent } from "../shared/trace";
 
-type Failure = { error: unknown; line: number | null };
+type Failure = { error: unknown; line: number | null; observedBy?: number };
 
 // 사용자가 던진 객체의 getter나 toString을 기록 때문에 호출하지 않는다.
 function describeError(error: unknown) {
@@ -26,7 +26,7 @@ export function createEvents(
   let nextId = 0;
   // 같은 예외가 연속해서 스택을 빠져나갈 때는 가장 안쪽의 행을 보존한다.
   let origin: Failure | undefined;
-  const stack: { callId: number; line: number | null; failure?: Failure }[] = [];
+  const stack: { callId: number; line: number | null }[] = [];
 
   function enter(name: string, line: number | null) {
     origin = undefined;
@@ -66,18 +66,21 @@ export function createEvents(
     const { name, message } = describeError(error);
     const frame = stack.at(-1);
     const line = frame?.line ?? null;
-    // finally에서 다른 함수를 부르고 돌아와도 같은 예외를 중복해서 남기지 않는다.
-    if (frame?.failure && Object.is(frame.failure.error, error)) {
-      origin = frame.failure;
-    } else {
-      if (!origin || !Object.is(origin.error, error)) origin = { error, line };
-      if (frame) {
-        frame.failure = origin;
-        emit({ kind: "exception", seq: ++seq, callId: frame.callId, line, name });
-      }
+    if (!origin || !Object.is(origin.error, error)) origin = { error, line };
+    if (frame && origin.observedBy !== frame.callId) {
+      origin.observedBy = frame.callId;
+      emit({ kind: "exception", seq: ++seq, callId: frame.callId, line, name });
     }
     return { name, message, line: origin.line };
   }
 
-  return { enter, step, leave, exception };
+  function suspendException() {
+    const pending = origin;
+    origin = undefined;
+    return () => {
+      origin = pending;
+    };
+  }
+
+  return { enter, step, leave, exception, suspendException };
 }
