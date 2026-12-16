@@ -677,3 +677,42 @@ test("moves the active layer from application to wrapper to original and back", 
   await expect(source.locator("[data-active-layer]")).toContainText(/@B.*inner/);
   await source.screenshot({ path: info.outputPath("layers.png") });
 });
+
+test("connects application, entry and exit steps in reading order even at 320px", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await showExample(page, decoratorExample);
+  const view = page.getByRole("region", { name: "데코레이터", exact: true });
+  const apply = view.getByRole("list", { name: "정의할 때" }).getByRole("button");
+  await expect(apply).toHaveText([/B 적용/, /A 적용/]);
+  const b = (await apply.first().boundingBox())!;
+  const a = (await apply.last().boundingBox())!;
+  expect(b.x + b.width).toBeLessThan(a.x);
+  const flow = view.getByRole("list", { name: "호출할 때" });
+  const buttons = flow.getByRole("button");
+  await expect(buttons).toHaveCount(6);
+  const points = await buttons.evaluateAll((buttons) => buttons.map((button) => {
+    const { x, y } = button.getBoundingClientRect();
+    return { x, y };
+  }));
+  const [outer, inner, original, exit, back, end] = points;
+  expect(outer!.x).toBeLessThan(inner!.x);
+  expect(inner!.x).toBeLessThan(original!.x);
+  expect(original!.x).toBe(exit!.x);
+  expect(outer!.x).toBe(end!.x);
+  expect(inner!.x).toBe(back!.x);
+  expect(exit!.y).toBeGreaterThan(original!.y);
+  await expect(flow.locator("[data-next]")).toHaveCount(5);
+  await expect(flow.locator('[data-next="down"]')).toContainText("원본 double 진입");
+  await buttons.first().focus();
+  for (let i = 1; i < 6; i++) {
+    await page.keyboard.press("ArrowDown");
+    await expect(buttons.nth(i)).toBeFocused();
+  }
+  await view.screenshot({ path: info.outputPath("path.png") });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".step-summary")).toContainText("outer 종료");
+});

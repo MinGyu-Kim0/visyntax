@@ -21,6 +21,7 @@ export function ClassView({
   const flow = (
     <FlowList
       title="메서드 호출 순서"
+      columns={2}
       steps={steps}
       {...controls}
       describe={({ call, kind, seq }) =>
