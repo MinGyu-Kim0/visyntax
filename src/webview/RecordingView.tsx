@@ -13,7 +13,7 @@ const blocks = {
 };
 const notices = {
   cancelled: "실행을 취소했습니다. 실행하려면 대상을 다시 확인하세요.",
-  changed: "파일 또는 저장본이 바뀌었습니다. UTF-8로 저장한 뒤 다시 확인하세요.",
+  changed: "실행 환경, 언어 또는 저장본이 바뀌었습니다. 실행 파일과 UTF-8 저장본을 다시 확인하세요.",
   failed: "실행을 시작할 수 없습니다. 파일과 Python 설정을 확인하고 다시 시도하세요.",
 };
 const phases = {

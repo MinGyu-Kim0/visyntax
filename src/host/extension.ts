@@ -9,7 +9,7 @@ import { createPlaybackEditor, isLocalPython, lineTarget, localLanguage } from "
 import { pythonAnalyzer } from "./python";
 import { pythonRecorder } from "./pythonRecorder";
 import { createRecordingSession } from "./recordingSession";
-import { savedSourceId } from "./savedSource";
+import { executableId, savedSourceId } from "./savedSource";
 import { scriptAnalyzer } from "./scriptAnalyzer";
 import { createSession } from "./session";
 import { createStructureSession, type SourceEditor } from "./structureSession";
@@ -177,6 +177,7 @@ function connectEditor(
     },
     confirm: confirmRun,
     saved: savedSourceId,
+    runtimeId: executableId,
     watch: watchSaved,
     record(request) {
       const pending = record(request);

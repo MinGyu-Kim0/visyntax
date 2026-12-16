@@ -41,7 +41,8 @@ function setup() {
   const unsubscribe = vi.fn();
   const watch = vi.fn((_fileName: string, _changed: () => void) => unsubscribe);
   const playback = { show: vi.fn(), clear: vi.fn(), select: vi.fn() };
-  const session = createRecordingSession({ current, confirm, record, saved, send, watch, playback });
+  const runtimeId = async () => "runtime-id";
+  const session = createRecordingSession({ current, confirm, record, saved, runtimeId, send, watch, playback });
   const last = () => messages.at(-1)!;
   session.refresh(true);
   const start = (runId = 2) => session.start(runId, last().requestId);

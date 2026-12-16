@@ -1,12 +1,23 @@
 import { createHash } from "node:crypto";
 import { constants, type BigIntStats } from "node:fs";
-import { open, stat, type FileHandle } from "node:fs/promises";
+import { access, open, stat, type FileHandle } from "node:fs/promises";
 import { maxSourceBytes } from "./analysis";
 
 const bom = Buffer.from([0xef, 0xbb, 0xbf]);
 
 function identity(info: BigIntStats) {
   return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join("/");
+}
+
+export async function executableId(fileName: string) {
+  try {
+    const info = await stat(fileName, { bigint: true });
+    if (!info.isFile()) return;
+    await access(fileName, constants.X_OK);
+    return identity(info);
+  } catch {
+    return undefined;
+  }
 }
 
 export async function savedSourceId(fileName: string, source: string): Promise<string | undefined> {

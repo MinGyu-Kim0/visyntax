@@ -379,7 +379,7 @@ test("recording controls explain blocked execution, cancellation and retry witho
   await send(page, { ...idle, requestId: ++requestId, notice: "cancelled" });
   await expect(page.getByText(/실행을 취소/)).toBeVisible();
   await send(page, { ...idle, requestId: ++requestId, notice: "changed" });
-  await expect(page.getByText(/저장본/)).toBeVisible();
+  await expect(page.getByText(/실행 환경.*저장본/)).toBeVisible();
   await send(page, { ...idle, requestId: ++requestId, notice: "failed" });
   await expect(page.getByText(/다시 시도/)).toBeVisible();
   await expect(run).toBeEnabled();

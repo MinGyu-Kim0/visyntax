@@ -2,7 +2,7 @@ import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { savedSourceId } from "../../src/host/savedSource";
+import { executableId, savedSourceId } from "../../src/host/savedSource";
 
 let root: string;
 let file: string;
@@ -13,6 +13,18 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
+});
+
+it("compares regular executable identities without running them", async () => {
+  expect(await executableId(file)).toBeUndefined();
+  expect(await executableId(root)).toBeUndefined();
+  await writeFile(file, "fixture", { mode: 0o755 });
+  const id = await executableId(file);
+  expect(id).toBeDefined();
+  expect(await executableId(file)).toBe(id);
+  await writeFile(file + ".new", "fixture", { mode: 0o755 });
+  await rename(file + ".new", file);
+  expect(await executableId(file)).not.toBe(id);
 });
 
 it("compares exact UTF-8 bytes including line endings and accepts an optional BOM", async () => {

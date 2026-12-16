@@ -12,11 +12,12 @@ function setup(languageId: LanguageId = "python") {
   const target = { document, languageId, trusted: true, ready: true, executable };
   const current = vi.fn<() => RunTarget | undefined>(() => target);
   const saved = vi.fn(async () => "content-and-file-id" as string | undefined);
+  const runtimeId = vi.fn(async (_executable: string) => "runtime-id" as string | undefined);
   const confirm = vi.fn(async () => true);
   const start = vi.fn();
   const abort = new AbortController();
-  const run = () => approveRun({ current, saved, confirm }, abort.signal, start);
-  return { target, document, current, saved, confirm, start, abort, run };
+  const run = () => approveRun({ current, saved, runtimeId, confirm }, abort.signal, start);
+  return { target, document, current, saved, runtimeId, confirm, start, abort, run };
 }
 
 it("checks the saved program both sides of a single explicit approval", async () => {
@@ -45,7 +46,7 @@ it("checks the saved program both sides of a single explicit approval", async ()
 it.each(["missing", "untrusted", "dirty", "notReady", "noInterpreter", "aborted"])(
   "rejects %s before reading source, disk or asking the user",
   async (condition) => {
-    const { current, target, document, abort, saved, confirm, start, run } = setup();
+    const { current, target, document, abort, saved, runtimeId, confirm, start, run } = setup();
     if (condition === "missing") current.mockReturnValue(undefined);
     if (condition === "untrusted") target.trusted = false;
     if (condition === "dirty") document.isDirty = true;
@@ -53,7 +54,7 @@ it.each(["missing", "untrusted", "dirty", "notReady", "noInterpreter", "aborted"
     if (condition === "noInterpreter") target.executable = "";
     if (condition === "aborted") abort.abort();
     expect(await run()).toBe(condition === "aborted" ? "cancelled" : condition);
-    for (const step of [document.getText, saved, confirm, start])
+    for (const step of [document.getText, saved, runtimeId, confirm, start])
       expect(step).not.toHaveBeenCalled();
   },
 );
@@ -66,6 +67,22 @@ it("never asks on a disk mismatch or starts on a dismissed warning", async () =>
   confirm.mockResolvedValueOnce(false);
   expect(await run()).toBe("cancelled");
   expect(start).not.toHaveBeenCalled();
+});
+
+it("does not reuse approval for a replacement executable at the same path", async () => {
+  const { runtimeId, confirm, start, target, run } = setup("typescript");
+  runtimeId.mockResolvedValueOnce(undefined);
+  expect(await run()).toBe("changed");
+  expect(confirm).not.toHaveBeenCalled();
+  confirm.mockImplementationOnce(async () => {
+    runtimeId.mockResolvedValue("replacement");
+    return true;
+  });
+  expect(await run()).toBe("changed");
+  expect(runtimeId).toHaveBeenCalledWith(target.executable);
+  expect(start).not.toHaveBeenCalled();
+  expect(await run()).toBe("started");
+  expect(start).toHaveBeenCalledOnce();
 });
 
 it.each([

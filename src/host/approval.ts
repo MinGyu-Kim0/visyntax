@@ -34,6 +34,7 @@ export interface ApprovedRun extends RunDetails {
 export interface ApprovalOptions {
   current(): RunTarget | undefined;
   saved(fileName: string, source: string): Promise<string | undefined>;
+  runtimeId(executable: string): Promise<string | undefined>;
   confirm(details: RunDetails): PromiseLike<boolean>;
 }
 
@@ -47,7 +48,7 @@ export function blockedBy(target: RunTarget | undefined) {
 }
 
 export async function approveRun(
-  { current, saved, confirm }: ApprovalOptions,
+  { current, saved, runtimeId, confirm }: ApprovalOptions,
   signal: AbortSignal,
   start: (snapshot: ApprovedRun) => void,
 ) {
@@ -72,14 +73,15 @@ export async function approveRun(
     );
   }
 
-  const sourceId = await saved(fileName, source);
+  const identities = () => Promise.all([saved(fileName, source), runtimeId(executable)]);
+  const [sourceId, runtime] = await identities();
   if (signal.aborted) return "cancelled";
-  if (!sourceId || !unchanged()) return "changed";
+  if (!sourceId || !runtime || !unchanged()) return "changed";
   if (!(await confirm(details)) || signal.aborted) return "cancelled";
   if (!unchanged()) return "changed";
-  const latest = await saved(fileName, source);
+  const [latest, nextRuntime] = await identities();
   if (signal.aborted) return "cancelled";
-  if (latest !== sourceId || !unchanged()) return "changed";
+  if (latest !== sourceId || nextRuntime !== runtime || !unchanged()) return "changed";
 
   // 마지막 문서 검사와 프로세스 시작 사이에는 다른 비동기 작업을 두지 않는다.
   start({ ...details, document, version, source, sourceId });
