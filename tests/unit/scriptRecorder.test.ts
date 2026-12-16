@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { buildAnalyzer } from "../../scripts/buildAnalyzer.mjs";
-import { processRecorder } from "../../src/host/recordProcess";
+import { scriptRecorder } from "../../src/host/scriptRecorder";
 import { createTimeline, indexSequence } from "../../src/shared/playback";
 import { scriptExample } from "../examples";
 
@@ -36,7 +36,7 @@ it("executes the approved source once in a separate Node process with independen
     'console.error(\'{"schemaVersion":1,"requestId":8,"end":{"status":"complete"}}\');',
   ].join("\n"));
   await writeFile(run.fileName, 'throw new Error("unexpected disk read");');
-  const result = await processRecorder([script])(run);
+  const result = await scriptRecorder(script, "javascript")(run);
   expect(result.outcome.status).toBe("complete");
   expect(await readFile(join(cwd, "count"), "utf8")).toBe("1");
   expect(result.stdout).toContain([run.fileName, run.fileName, cwd].join(" "));
@@ -51,14 +51,14 @@ it("executes the approved source once in a separate Node process with independen
   expect(getEventListeners(run.signal, "abort")).toHaveLength(0);
 });
 
-it("observes actual JavaScript entries and exits in call order with both return lines", async () => {
-  const result = await processRecorder([script])(request(scriptExample("javascript")));
+it.each(["javascript", "typescript"] as const)("preserves both return lines of the %s example", async (language) => {
+  const result = await scriptRecorder(script, language)(request(scriptExample(language)));
   expect(result.stdout).toBe("14\n");
   expect(result.stderr).toBe("");
   expect(result.outcome.status).toBe("complete");
   const timeline = createTimeline(result.events);
-  expect(timeline.calls.map((call) => [call.callId, call.name, call.line])).toEqual([
-    [1, "<module>", null], [2, "total", 4], [3, "double", 0], [4, "double", 0],
+  expect(timeline.calls.map((call) => [call.callId, call.name, call.line, call.parentLine])).toEqual([
+    [1, "<module>", null, null], [2, "total", 4, 10], [3, "double", 0, 5], [4, "double", 0, 6],
   ]);
   expect(indexSequence(timeline).arrows.map(({ seq, kind, call, parent }) =>
     [kind, parent.callId, call.callId, timeline.steps[seq]!.line],
@@ -77,7 +77,7 @@ it("tracks recursive concise arrows and only the branch taken without changing s
     "const factorial = n => n === 1 ? 1 : n * factorial(n - 1);",
     "console.log(strict() && factorial(4));",
   ].join("\n");
-  const result = await processRecorder([script])(request(source));
+  const result = await scriptRecorder(script, "javascript")(request(source));
   expect(result.stdout).toBe("24\n");
   const { calls, exits } = createTimeline(result.events);
   expect(calls.map((call) => [call.name, call.parentCallId])).toEqual([
@@ -96,7 +96,7 @@ it("returns to each observed call site, even across lines or twice on a line", a
     "  );",
     "console.log(twice(answer), twice(3));",
   ].join("\r\n");
-  const result = await processRecorder([script])(request(source));
+  const result = await scriptRecorder(script, "javascript")(request(source));
   expect(result.stdout).toBe("16 6\n");
   const timeline = createTimeline(result.events);
   expect(timeline.calls.slice(1).map(({ callId, line, parentLine }) => [callId, line, parentLine]))
@@ -109,7 +109,7 @@ it("returns to each observed call site, even across lines or twice on a line", a
 
 it("keeps the caller location unknown when a dependency invokes a callback", async () => {
   await writeFile(join(cwd, "invoke.cjs"), "module.exports = fn => fn(5);");
-  const result = await processRecorder([script])(request([
+  const result = await scriptRecorder(script, "javascript")(request([
     'const invoke = require("./invoke.cjs");',
     "function double(n) { return n * 2; }",
     "console.log(invoke(double));",
@@ -119,4 +119,24 @@ it("keeps the caller location unknown when a dependency invokes a callback", asy
   expect(timeline.calls).toHaveLength(2);
   expect(timeline.calls[1]).toMatchObject({ name: "double", line: 1, parentLine: null });
   expect(timeline.steps[timeline.exits.get(2)!.seq]!.line).toBeNull();
+});
+
+it("skips type-only lines and preserves original typed call sites", async () => {
+  const run = request([
+    "interface Box {",
+    "  value: number;",
+    "}",
+    "type Value = Box['value'];",
+    "const read = <T extends Box>(box: T): Value => box.value;",
+    "const num: number =",
+    "  read<Box>({ value: 7 } as Box);",
+    "console.log(num!);",
+  ].join("\r\n"));
+  run.fileName = join(cwd, "형식.ts");
+  const result = await scriptRecorder(script, "typescript")(run);
+  expect(result.stdout).toBe("7\n");
+  expect(result.stderr).toBe("");
+  expect(result.outcome.status).toBe("complete");
+  expect(createTimeline(result.events).calls[1]).toMatchObject({ name: "read", line: 4, parentLine: 6 });
+  expect(result.events.filter((e) => e.line !== null && e.line < 4)).toEqual([]);
 });

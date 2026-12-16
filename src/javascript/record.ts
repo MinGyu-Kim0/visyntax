@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeSync } from "node:fs";
-import { createRequire, registerHooks } from "node:module";
+import { createRequire, registerHooks, stripTypeScriptTypes } from "node:module";
 import { pathToFileURL } from "node:url";
 import { schemaVersion } from "../shared/messages";
 import type { TraceEnd, TraceEvent } from "../shared/trace";
@@ -22,7 +22,10 @@ export function recordScript() {
     writeSync(3, JSON.stringify({ schemaVersion, requestId, ...packet }) + "\n");
   }
   const key = "__visyntax_" + randomBytes(16).toString("hex");
-  const { code, originalLine } = instrument(source, key);
+  const javascript = process.argv[2] === "typescript"
+    ? stripTypeScriptTypes(source, { mode: "strip" })
+    : source;
+  const { code, originalLine } = instrument(javascript, key);
   const events = createEvents((event) => send({ event }), originalLine);
   Object.defineProperty(globalThis, key, { value: events });
   events.enter("<module>", null);
