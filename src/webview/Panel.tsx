@@ -9,7 +9,7 @@ import { DecoratorView } from "./DecoratorView";
 import type { LineLocation } from "../shared/messages";
 import type { Structure } from "../shared/structure";
 import type { RecordingMessage } from "../shared/recording";
-import { RecordingButton, RecordingNotice, RecordingView } from "./RecordingView";
+import { RecordingButton, RecordingNotice, RecordingView, resultTitle } from "./RecordingView";
 import { StructureView, type SelectNode } from "./StructureView";
 import { usePlayback, type RequestStep } from "./usePlayback";
 
@@ -29,7 +29,7 @@ function recordStatus(recording: RecordingMessage | null) {
   if (recording?.active) return "기록 중";
   if (!record) return "기록 없음";
   if (record.stale) return "오래된 기록";
-  return record.outcome.status === "complete" ? "기록 완료" : "여기까지 관측";
+  return resultTitle(record.outcome.status, "여기까지 관측");
 }
 
 export function Panel({

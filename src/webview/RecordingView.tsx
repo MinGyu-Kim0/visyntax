@@ -151,9 +151,9 @@ interface ResultProps extends Omit<RecordingProps, "state"> {
   run: RecordedRun;
 }
 
-function resultTitle(status: RecordedRun["outcome"]["status"]) {
+export function resultTitle(status: RecordedRun["outcome"]["status"], partial = "부분 기록") {
   if (status === "complete") return "기록 완료";
-  return rejectedBeforeRun(status) ? "실행 전 중단" : "부분 기록";
+  return rejectedBeforeRun(status) ? "실행 전 중단" : partial;
 }
 
 const RecordingResult = memo(function RecordingResult({ run, playback, children }: ResultProps) {

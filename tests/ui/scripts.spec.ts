@@ -328,3 +328,24 @@ test("links TypeScript overrides to observed methods and drops the parent when s
       : [/Child.hello 진입/, /Child.hello 종료/]);
   }
 });
+
+test("labels a rejected TypeScript class consistently in both tabs", async ({ page }) => {
+  const { run, nodes } = await observe(
+    "class Point { constructor(public x: number) {} }\nnew Point(7);",
+    "typescript",
+  );
+  expect(run.outcome.status).toBe("unsupportedTypeScript");
+  await send(page, scriptLocation("TypeScript"));
+  await send(page, {
+    ...outline,
+    structure: { status: "ready", nodes, activeId: null, definitionIds: [] },
+  });
+  await send(page, { ...idle, record: run });
+  const diagram = page.getByRole("region", { name: "클래스 관계" });
+  await expect(diagram).toContainText("실행 전 중단");
+  await expect(diagram).not.toContainText("여기까지 관측");
+  await expect(diagram.getByRole("list", { name: "메서드 호출 순서" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "실행 기록" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "실행 전 중단" })).toBeVisible();
+  await expect(page.getByText(/생성자 매개변수 속성/)).toBeVisible();
+});
