@@ -1,5 +1,20 @@
-import { getCallSites, type CallSiteObject } from "node:util";
+import { getCallSites, types, type CallSiteObject } from "node:util";
+import { previewText } from "../shared/messages";
 import type { TraceEvent } from "../shared/trace";
+
+// 사용자가 던진 객체의 getter나 toString을 기록 때문에 호출하지 않는다.
+function describeError(error: unknown) {
+  if (!types.isNativeError(error)) return { name: "throw", message: "" };
+  const prototype = Object.getPrototypeOf(error);
+  const type = prototype && !types.isProxy(prototype)
+    ? Object.getOwnPropertyDescriptor(prototype, "name")?.value : undefined;
+  const name = Object.getOwnPropertyDescriptor(error, "name")?.value ?? type;
+  const message = Object.getOwnPropertyDescriptor(error, "message")?.value;
+  return {
+    name: typeof name === "string" && name ? previewText(name) : "Error",
+    message: typeof message === "string" ? message : "",
+  };
+}
 
 export function createEvents(
   emit: (event: TraceEvent) => void,
@@ -7,9 +22,12 @@ export function createEvents(
 ) {
   let seq = 0;
   let nextId = 0;
+  // 같은 예외가 연속해서 스택을 빠져나갈 때는 가장 안쪽의 행을 보존한다.
+  let origin: { error: unknown; line: number | null } | undefined;
   const stack: { callId: number; line: number | null }[] = [];
 
   function enter(name: string, line: number | null) {
+    origin = undefined;
     const parent = stack.at(-1);
     if (parent) {
       // 현재 훅, 관측한 함수, 그 함수를 실제로 부른 위치 순이다.
@@ -28,6 +46,7 @@ export function createEvents(
   }
 
   function step(line: number | null) {
+    origin = undefined;
     const frame = stack.at(-1)!;
     frame.line = line;
     emit({ kind: "line", seq: ++seq, line, callId: frame.callId });
@@ -38,5 +57,14 @@ export function createEvents(
     emit({ kind: "return", seq: ++seq, callId, line });
   }
 
-  return { enter, step, leave };
+  function exception(error: unknown) {
+    const { name, message } = describeError(error);
+    const frame = stack.at(-1);
+    const line = frame?.line ?? null;
+    if (frame) emit({ kind: "exception", seq: ++seq, callId: frame.callId, line, name });
+    if (!origin || !Object.is(origin.error, error)) origin = { error, line };
+    return { name, message, line: origin.line };
+  }
+
+  return { enter, step, leave, exception };
 }

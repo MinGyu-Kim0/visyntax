@@ -273,3 +273,47 @@ it("reports missing Node.js features before entering the file", async () => {
     outcome: { status: "unsupportedRuntime" }, events: [], stdout: "", stderr: "",
   });
 });
+
+it.each(["javascript", "typescript"] as const)("keeps the innermost original %s error line as frames unwind", async (language) => {
+  const run = request([
+    language === "typescript" ? "type Value = number;" : "",
+    (language === "typescript" ? "export " : "") + "function inner() {",
+    "  console.error('먼저');",
+    "  throw new RangeError('범위 오류');",
+    "}",
+    "function outer() { return inner(); }",
+    "console.log('시작');",
+    "outer();",
+    "console.log('끝');",
+  ].join("\n"));
+  const result = await scriptRecorder(script, language)(run);
+  expect(result.outcome).toEqual({ status: "exception", name: "RangeError", line: 3 });
+  expect(result.stdout).toBe("시작\n");
+  expect(result.stderr).toBe("먼저\nRangeError: 범위 오류\n");
+  expect(result.events.filter((e) => e.kind === "exception").map((e) => [e.callId, e.line]))
+    .toEqual([[3, 3], [2, 5], [1, 7]]);
+  expect(result.events.at(-1)).toMatchObject({ kind: "exception", name: "RangeError", callId: 1 });
+});
+
+it("distinguishes a caught exception from a later failure without inspecting thrown objects", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "function fail() { null.value; }",
+    "try { fail(); } catch (error) { console.log(error.name); }",
+    "throw { get name() { console.log('읽음'); } };",
+  ].join("\n")));
+  expect(result.stdout).toBe("TypeError\n");
+  expect(result.outcome).toEqual({ status: "exception", name: "throw", line: 2 });
+  expect(result.events.filter((e) => e.kind === "exception").map((e) => [e.name, e.line]))
+    .toEqual([["TypeError", 0], ["throw", 2]]);
+});
+
+it("still completes when the caller catches a thrown value", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "function stop() { throw 42; }",
+    "try { stop(); } catch (n) { console.log(n); }",
+  ].join("\n")));
+  expect(result.outcome.status).toBe("complete");
+  expect(result.stdout).toBe("42\n");
+  expect(result.events.filter((e) => e.kind === "exception"))
+    .toEqual([expect.objectContaining({ name: "throw", callId: 2, line: 0 })]);
+});

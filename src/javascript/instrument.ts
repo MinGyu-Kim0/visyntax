@@ -21,7 +21,7 @@ export function instrument(source: string, key: string) {
   const tree = parse(source, { sourceType: "unambiguous", attachComment: false });
   const position = editorPositions(source);
   const line = (node: t.Node) => t.numericLiteral(position(node.start!).line);
-  function mark(action: "enter" | "step" | "leave", ...args: t.Expression[]) {
+  function mark(action: "enter" | "step" | "leave" | "exception", ...args: t.Expression[]) {
     const method = t.memberExpression(t.identifier(key), t.identifier(action));
     return t.expressionStatement(t.callExpression(method, args));
   }
@@ -75,10 +75,15 @@ export function instrument(source: string, key: string) {
         const body = t.isBlockStatement(node.body)
           ? node.body
           : t.blockStatement([mark("step", line(node.body)), t.returnStatement(node.body)]);
+        const error = t.identifier(key + "_error");
+        const caught = t.catchClause(error, t.blockStatement([
+          mark("exception", error),
+          t.throwStatement(error),
+        ]));
         // 지시문은 원래 자리에 유지하고 return과 예외로 끝나는 경로를 모두 관측한다.
         body.body = [
           mark("enter", t.stringLiteral(previewText(name)), line(variable ?? node)),
-          t.tryStatement(t.blockStatement(body.body), null, t.blockStatement([mark("leave")])),
+          t.tryStatement(t.blockStatement(body.body), caught, t.blockStatement([mark("leave")])),
         ];
         node.body = body;
       },

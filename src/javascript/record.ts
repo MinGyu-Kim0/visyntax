@@ -49,6 +49,14 @@ export function recordScript() {
     send({ end: { status: "complete" } });
   }
   Object.defineProperty(globalThis, key, { value: { ...events, finish } });
+  process.on("uncaughtException", (error) => {
+    // 사용자가 등록한 처리기가 있다면 종료 여부는 그 처리기가 정한다.
+    if (process.listenerCount("uncaughtException") > 1) return;
+    const { name, message, line } = events.exception(error);
+    send({ end: { status: "exception", name, line } });
+    process.exitCode = 1;
+    process.stderr.write(name + (message ? ": " + message : "") + "\n");
+  });
   events.enter("<module>", null);
   // ES 모듈은 runMain이 반환된 뒤 평가될 수 있어 본문 끝에서 종료를 관측한다.
   execute(fileName, code + "\n" + key + ".finish();", isModule);
