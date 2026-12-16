@@ -1,8 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { readFileSync, writeSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 import { schemaVersion } from "../shared/messages";
 import type { TraceEnd, TraceEvent } from "../shared/trace";
+import { createEvents } from "./events";
+import { instrument } from "./instrument";
 
 interface Input {
   fileName: string;
@@ -18,12 +21,13 @@ export function recordScript() {
   function send(packet: { event: TraceEvent } | { end: TraceEnd }) {
     writeSync(3, JSON.stringify({ schemaVersion, requestId, ...packet }) + "\n");
   }
-  send({ event: {
-    seq: 1, kind: "call", frame: "module", name: "<module>", line: null,
-    callId: 1, parentCallId: null,
-  } });
-  execute(fileName, source);
-  send({ event: { seq: 2, kind: "return", callId: 1, line: null } });
+  const key = "__visyntax_" + randomBytes(16).toString("hex");
+  const code = instrument(source, key);
+  const events = createEvents((event) => send({ event }));
+  Object.defineProperty(globalThis, key, { value: events });
+  events.enter("<module>", null);
+  execute(fileName, code);
+  events.leave();
   send({ end: { status: "complete" } });
 }
 

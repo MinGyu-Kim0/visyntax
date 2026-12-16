@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { buildAnalyzer } from "../../scripts/buildAnalyzer.mjs";
 import { processRecorder } from "../../src/host/recordProcess";
+import { createTimeline, indexSequence } from "../../src/shared/playback";
+import { scriptExample } from "../examples";
 
 let cwd: string;
 let script: string;
@@ -47,4 +49,40 @@ it("executes the approved source once in a separate Node process with independen
   });
   expect(result.events.at(-1)).toMatchObject({ kind: "return", callId: 1 });
   expect(getEventListeners(run.signal, "abort")).toHaveLength(0);
+});
+
+it("observes actual JavaScript entries and exits in call order with both return lines", async () => {
+  const result = await processRecorder([script])(request(scriptExample("javascript")));
+  expect(result.stdout).toBe("14\n");
+  expect(result.stderr).toBe("");
+  expect(result.outcome.status).toBe("complete");
+  const timeline = createTimeline(result.events);
+  expect(timeline.calls.map((call) => [call.callId, call.name, call.line])).toEqual([
+    [1, "<module>", null], [2, "total", 4], [3, "double", 0], [4, "double", 0],
+  ]);
+  expect(indexSequence(timeline).arrows.map(({ seq, kind, call, parent }) =>
+    [kind, parent.callId, call.callId, timeline.steps[seq]!.line],
+  )).toEqual([
+    ["call", 1, 2, 4], ["call", 2, 3, 0], ["return", 2, 3, 5],
+    ["call", 2, 4, 0], ["return", 2, 4, 6], ["return", 1, 2, 10],
+  ]);
+  expect(result.events.filter((e) => e.kind === "line" && e.line === 1)).toHaveLength(2);
+});
+
+it("tracks recursive concise arrows and only the branch taken without changing strict semantics", async () => {
+  const source = [
+    '"use strict";',
+    "function unused() { throw 0; }",
+    "function strict() { return this === undefined; }",
+    "const factorial = n => n === 1 ? 1 : n * factorial(n - 1);",
+    "console.log(strict() && factorial(4));",
+  ].join("\n");
+  const result = await processRecorder([script])(request(source));
+  expect(result.stdout).toBe("24\n");
+  const { calls, exits } = createTimeline(result.events);
+  expect(calls.map((call) => [call.name, call.parentCallId])).toEqual([
+    ["<module>", null], ["strict", 1], ["factorial", 1], ["factorial", 3],
+    ["factorial", 4], ["factorial", 5],
+  ]);
+  expect([...exits.keys()]).toEqual([2, 6, 5, 4, 3, 1]);
 });

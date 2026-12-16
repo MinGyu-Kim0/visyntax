@@ -39,7 +39,7 @@ function superMethod(callee: Node) {
 }
 
 // Babel은 U+2028과 U+2029도 줄바꿈으로 센다. 편집기와 같은 기준으로 UTF-16 위치를 찾는다.
-function editorPositions(source: string) {
+export function editorPositions(source: string) {
   const starts = [0];
   for (const match of source.matchAll(/\r\n?|\n/g)) starts.push(match.index + match[0].length);
   return (offset: number) => {
