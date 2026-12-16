@@ -104,22 +104,33 @@
 }
 
 .class-box {
+  --ink: var(--violet);
   margin-block: 8px;
   padding: 4px;
-  border: 1px solid var(--edge);
-  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--ink) 70%, var(--paper));
+  border-radius: 10px;
+  text-align: center;
+  background: color-mix(in srgb, var(--ink) 6%, var(--paper));
 }
-.class-box > .source-link {
-  background: var(--tint);
+.inheritance + .class-box {
+  --ink: var(--sky);
+}
+.class-box .source-link {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.class-box > .source-link code,
+.method[data-compare] strong {
+  color: var(--ink);
 }
 .method {
-  margin: 4px 0 0 10px;
-  padding-inline-start: 6px;
-  border-inline-start: 2px solid var(--line);
+  border-top: 1px solid var(--line);
 }
 .method[data-compare] {
-  border-color: var(--accent);
-  background: var(--tint);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
 }
 .compare {
   border: 1px dashed var(--edge);
@@ -279,4 +290,90 @@
 .decorated > strong {
   display: block;
   margin-bottom: 6px;
+}
+
+.inheritance > .source-link {
+  margin: 14px 0 8px;
+  border-color: var(--line);
+  background: var(--tint);
+}
+.bridges {
+  display: flex;
+  margin: -8px 0;
+  padding: 0 6%;
+}
+.base-path,
+.super-path {
+  position: relative;
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-width: 0;
+  padding: 16px 3px 8px;
+  color: var(--sky);
+  font-size: 0.92em;
+}
+.super-path {
+  flex: 2;
+  color: var(--teal);
+}
+.base-path::before,
+.super-path::before,
+.base-path::after,
+.super-path::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 0;
+}
+.base-path::before,
+.super-path::before {
+  bottom: 0;
+  top: 10px;
+  border-left: 2px solid;
+}
+.super-path::before {
+  border-left-style: dashed;
+}
+.base-path::after,
+.super-path::after {
+  width: 16px;
+  height: 12px;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.base-path::after {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%, 50% 0, 50% 26%, 20% 84%, 80% 84%, 50% 26%);
+}
+.base-path span,
+.super-path .source-link {
+  position: relative;
+  background: var(--paper);
+  text-align: center;
+  padding: 3px;
+}
+.base-path strong {
+  display: block;
+}
+.super-path .source-link {
+  display: block;
+  color: var(--muted);
+  font-size: 0.96em;
+}
+.super-path code {
+  display: block;
+  color: var(--teal);
+}
+.super-path small {
+  margin-inline-start: 6px;
+  text-align: center;
+}
+@media (forced-colors: active) {
+  .base-path::after,
+  .super-path::after {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
 }

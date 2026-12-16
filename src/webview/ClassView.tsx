@@ -1,5 +1,6 @@
-import { useState } from "react";
-import type { ClassRelations, MethodInfo } from "../shared/classes";
+import { useMemo, useState } from "react";
+import type { StructureNode } from "../shared/structure";
+import type { ClassInfo, ClassRelations, MethodInfo } from "../shared/classes";
 import { SourceLink, type SourceLinks } from "./SourceLink";
 import { FlowList, type FlowControls } from "./FlowList";
 import { callName, describeReturn } from "./traceLabels";
@@ -17,6 +18,7 @@ export function ClassView({
   ...controls
 }: Props) {
   const [pair, compare] = useState<MethodInfo | null>(null);
+  const edges = useMemo(() => inheritanceEdges(classes), [classes]);
   if (!classes.length) return null;
   const flow = (
     <FlowList
@@ -44,40 +46,50 @@ export function ClassView({
         <span>{status}</span>
       </header>
       <p>상속과 예상 타입은 이름으로 찾은 후보입니다.</p>
-      {classes.map(({ node, base, methods }) => {
+      {edges.map((edge, i) => {
+        const { node, base, methods, calls } = edge;
         const inheritance = base
           ? base.label + " 상속"
           : base === null
             ? "상속 대상 확인 불가"
             : undefined;
         return (
-          <div className="class-box" key={node.nodeId}>
-            <SourceLink
-              node={node}
+          <div className="class-group" key={node.nodeId}>
+            <Inheritance
+              edge={edge}
+              adjacent={classes[i - 1]?.node === base}
               links={links}
-              title={node.label + " 선언"}
-              description={inheritance}
-            >
-              <code>
-                <bdi>{node.label}</bdi>
-              </code>
-              {inheritance && (
-                <span>
-                  {" "}
-                  · <bdi>{inheritance}</bdi>
-                </span>
-              )}
-            </SourceLink>
-            {methods.map((method) => (
-              <MethodRow
-                key={method.node.nodeId}
-                method={method}
-                owner={node.label}
+              pair={pair}
+            />
+            <div className="class-box">
+              <SourceLink
+                node={node}
                 links={links}
-                pair={pair}
-                compare={compare}
-              />
-            ))}
+                title={node.label + " 선언"}
+                description={inheritance}
+              >
+                <code>
+                  <bdi>{node.label}</bdi>
+                </code>
+                {inheritance && (
+                  <span>
+                    {" "}
+                    · <bdi>{inheritance}</bdi>
+                  </span>
+                )}
+              </SourceLink>
+              {methods.map((method) => (
+                <MethodRow
+                  key={method.node.nodeId}
+                  method={method}
+                  connected={calls}
+                  owner={node.label}
+                  links={links}
+                  pair={pair}
+                  compare={compare}
+                />
+              ))}
+            </div>
           </div>
         );
       })}
@@ -87,7 +99,89 @@ export function ClassView({
   );
 }
 
+function SuperLink({ call, links }: { call: StructureNode; links: SourceLinks }) {
+  return (
+    <SourceLink node={call} links={links} title={call.label} description="상위 구현 호출 구문">
+      <code>
+        <bdi>{call.label}</bdi>
+      </code>{" "}
+      상위 구현 호출 구문
+    </SourceLink>
+  );
+}
+
+interface ClassEdge extends ClassInfo {
+  calls: Set<StructureNode>;
+  direct: Set<StructureNode>;
+}
+
+function inheritanceEdges(classes: ClassInfo[]): ClassEdge[] {
+  const owners = new Map<StructureNode, StructureNode>();
+  for (const { node, methods } of classes) {
+    for (const method of methods) owners.set(method.node, node);
+  }
+  return classes.map(({ node, base, methods }) => {
+    const calls = new Set<StructureNode>();
+    const direct = new Set<StructureNode>();
+    for (const { node: method, overrides, superCalls } of methods) {
+      // 같은 이름의 직접 재정의만 두 선언 사이에 놓는다. 나머지는 원래 메서드에 남긴다.
+      if (!overrides || owners.get(overrides) !== base) continue;
+      direct.add(method);
+      for (const call of superCalls) {
+        if (call.superMethod === overrides.label) calls.add(call);
+      }
+    }
+    return { node, base, methods, calls, direct };
+  });
+}
+
+function Inheritance({
+  edge,
+  adjacent,
+  links,
+  pair,
+}: {
+  edge: ClassEdge;
+  adjacent: boolean;
+  links: SourceLinks;
+  pair: MethodInfo | null;
+}) {
+  const { node, base, direct, calls } = edge;
+  if (!base) return null;
+  const comparing = pair && direct.has(pair.node) && pair.overrides;
+  return (
+    <div className="inheritance" role="group" aria-label={node.label + "에서 " + base.label + " 상속"}>
+      {!adjacent && (
+        <SourceLink node={base} links={links} title={"상속 대상 " + base.label}>
+          상속 대상{" "}
+          <code>
+            <bdi>{base.label}</bdi>
+          </code>
+        </SourceLink>
+      )}
+      <div className="bridges">
+        {calls.size > 0 && (
+          <div className="super-path">
+            {[...calls].map((call) => (
+              <SuperLink key={call.nodeId} call={call} links={links} />
+            ))}
+          </div>
+        )}
+        <div className="base-path">
+          <span>
+            상속
+            {comparing && (
+              <strong>{comparing.line + 1}행과 {pair.node.line + 1}행 비교</strong>
+            )}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface MethodProps {
+  connected: ReadonlySet<StructureNode>;
   method: MethodInfo;
   owner: string;
   links: SourceLinks;
@@ -95,7 +189,7 @@ interface MethodProps {
   compare(pair: MethodInfo | null): void;
 }
 
-function MethodRow({ method, owner, links, pair, compare }: MethodProps) {
+function MethodRow({ method, owner, links, pair, compare, connected }: MethodProps) {
   const title = owner + "." + method.node.label;
   const child = pair?.node === method.node;
   const role = child ? "자식" : pair?.overrides === method.node ? "부모" : undefined;
@@ -123,20 +217,9 @@ function MethodRow({ method, owner, links, pair, compare }: MethodProps) {
         </button>
       )}
       {method.overrides === null && <small>재정의 확인 불가</small>}
-      {method.superCalls.map((call) => (
-        <SourceLink
-          key={call.nodeId}
-          node={call}
-          links={links}
-          title={call.label}
-          description="상위 구현 호출 구문"
-        >
-          <code>
-            <bdi>{call.label}</bdi>
-          </code>{" "}
-          · 상위 구현 호출 구문
-        </SourceLink>
-      ))}
+      {method.superCalls.map((call) =>
+        connected.has(call) ? null : <SuperLink key={call.nodeId} call={call} links={links} />,
+      )}
     </div>
   );
 }
