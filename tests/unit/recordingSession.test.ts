@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { readRecording, type RecordingMessage, type RunResult } from "../../src/shared/recording";
 import { createRecordingSession } from "../../src/host/recordingSession";
-import type { Recorder } from "../../src/host/pythonRecorder";
+import type { Recorder } from "../../src/host/recordProcess";
 import type { RunTarget } from "../../src/host/approval";
 
 const result: RunResult = {

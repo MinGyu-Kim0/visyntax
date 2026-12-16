@@ -9,7 +9,7 @@ import {
   type ApprovedRun,
   type RunTarget,
 } from "./approval";
-import type { Recorder } from "./pythonRecorder";
+import type { Recorder } from "./recordProcess";
 
 interface Options extends ApprovalOptions {
   playback: {
