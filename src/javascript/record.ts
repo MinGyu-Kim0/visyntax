@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeSync } from "node:fs";
-import { createRequire, registerHooks, stripTypeScriptTypes } from "node:module";
+import { registerHooks, runMain, stripTypeScriptTypes } from "node:module";
 import { pathToFileURL } from "node:url";
 import { schemaVersion } from "../shared/messages";
 import type { TraceEnd, TraceEvent } from "../shared/trace";
@@ -25,32 +25,34 @@ export function recordScript() {
   const javascript = process.argv[2] === "typescript"
     ? stripTypeScriptTypes(source, { mode: "strip" })
     : source;
-  const { code, originalLine } = instrument(javascript, key);
+  const { code, originalLine, isModule } = instrument(javascript, key);
   const events = createEvents((event) => send({ event }), originalLine);
-  Object.defineProperty(globalThis, key, { value: events });
+  function finish() {
+    events.leave();
+    send({ end: { status: "complete" } });
+  }
+  Object.defineProperty(globalThis, key, { value: { ...events, finish } });
   events.enter("<module>", null);
-  execute(fileName, code);
-  events.leave();
-  send({ end: { status: "complete" } });
+  // ES 모듈은 runMain이 반환된 뒤 평가될 수 있어 본문 끝에서 종료를 관측한다.
+  execute(fileName, code + "\n" + key + ".finish();", isModule);
 }
 
 // 진입 파일만 승인한 문자열로 공급하고 의존성은 원래 파일을 기준으로 찾는다.
-function execute(fileName: string, source: string) {
+function execute(fileName: string, source: string, isModule: boolean) {
   const url = pathToFileURL(fileName).href;
-  const hooks = registerHooks({
+  let moduleFormat = isModule || /\.m[jt]s$/.test(fileName);
+  registerHooks({
     resolve(specifier, context, next) {
-      if (specifier === "visyntax:entry") return { url, shortCircuit: true };
+      if (!context.parentURL && (specifier === "visyntax:entry" || specifier === url))
+        return { url, shortCircuit: true };
       return next(specifier, context);
     },
     load(target, context, next) {
-      if (target === url) return { source, format: "commonjs", shortCircuit: true };
-      return next(target, context);
+      if (target !== url) return next(target, context);
+      moduleFormat ||= context.format === "module" || context.format === "module-typescript";
+      return { source, format: moduleFormat ? "module" : "commonjs", shortCircuit: true };
     },
   });
   process.argv = [process.execPath, fileName];
-  try {
-    createRequire(fileName)("visyntax:entry");
-  } finally {
-    hooks.deregister();
-  }
+  runMain("visyntax:entry");
 }

@@ -193,3 +193,31 @@ it("keeps real callback and object method names and does not guess ambiguous def
   ]);
   expect(calls.every((call) => !call.definition)).toBe(true);
 });
+
+it("runs the approved program as the CommonJS main file", async () => {
+  const run = request("if (require.main === module) console.log('진입');");
+  await writeFile(run.fileName, 'console.log("디스크");');
+  const result = await scriptRecorder(script, "javascript")(run);
+  expect(result.stdout).toBe("진입\n");
+  expect(result.outcome.status).toBe("complete");
+});
+
+it.each(["javascript", "typescript"] as const)("runs %s imports and exports from the approved entry only", async (language) => {
+  const run = request([
+    'import { basename } from "node:path";',
+    'import { fileURLToPath } from "node:url";',
+    "export function name() { return basename(fileURLToPath(import.meta.url)); }",
+    "console.log(name());",
+  ].join("\n"));
+  const file = language === "typescript" ? "한 번.mts" : "한 번.js";
+  run.fileName = join(cwd, file);
+  await writeFile(run.fileName, 'throw new Error("changed after approval");');
+  const result = await scriptRecorder(script, language)(run);
+  expect(result.stdout).toBe(file + "\n");
+  expect(result.stderr).toBe("");
+  expect(result.outcome.status).toBe("complete");
+  const timeline = createTimeline(result.events);
+  expect(timeline.calls).toHaveLength(2);
+  expect(timeline.calls[1]).toMatchObject({ name: "name", line: 2, parentLine: 3 });
+  expect(result.events.filter((e) => e.kind === "line").map((e) => e.line)).toEqual([3, 2]);
+});

@@ -7,6 +7,14 @@ import * as t from "@babel/types";
 import { previewText } from "../shared/messages";
 import { editorPositions, methodName } from "./analyze";
 
+function executable(node: t.Statement) {
+  if (t.isImportDeclaration(node) || t.isEmptyStatement(node) || t.isExportAllDeclaration(node))
+    return false;
+  if (t.isExportNamedDeclaration(node) || t.isExportDefaultDeclaration(node))
+    return !!node.declaration && !t.isFunctionDeclaration(node.declaration);
+  return !t.isFunctionDeclaration(node);
+}
+
 export function instrument(source: string, key: string) {
   const tree = parse(source, { sourceType: "unambiguous", attachComment: false });
   const position = editorPositions(source);
@@ -18,9 +26,7 @@ export function instrument(source: string, key: string) {
 
   function statements(body: t.Statement[]) {
     return body.flatMap<t.Statement>((node) =>
-      t.isFunctionDeclaration(node) || t.isEmptyStatement(node)
-        ? [node]
-        : [mark("step", line(node)), node],
+      executable(node) ? [mark("step", line(node)), node] : [node],
     );
   }
 
@@ -67,5 +73,5 @@ export function instrument(source: string, key: string) {
     if (!("originalLine" in entry) || entry.generatedLine !== row) return null;
     return lines[entry.originalLine] ?? null;
   }
-  return { code, originalLine };
+  return { code, originalLine, isModule: tree.program.sourceType === "module" };
 }
