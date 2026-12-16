@@ -637,6 +637,70 @@ async function checkScriptPlayback(page: Page, file: string, screenshot: string)
   expect(await readFile(marker, "utf8")).toBe("1");
 }
 
+async function checkScriptRecovery(page: Page, file: string, profile: string) {
+  const { view, fileTab } = await openPanel(page, basename(file));
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const confirm = page.locator(".monaco-dialog-box").getByText("이번만 실행", { exact: true });
+  const partial = view.getByRole("heading", { name: "부분 기록" });
+  const marker = file + ".ran";
+  const path = join(profile, "User", "settings.json");
+  const settings = JSON.parse(await readFile(path, "utf8"));
+  async function setNode(executable: string) {
+    settings["visyntax.nodePath"] = executable;
+    await writeFile(path, JSON.stringify(settings));
+  }
+
+  await expect(view.getByText(/visyntax\.nodePath/)).toBeVisible();
+  await expect(run).toBeDisabled();
+  await expect(view.getByRole("button", { name: "함수 double · 1행" })).toBeVisible();
+  await setNode(process.execPath);
+  await expect(run).toBeEnabled();
+  await run.click();
+  await expect(confirm).toBeVisible();
+  await setNode(join(profile, "missing-node"));
+  await expect(view.locator(".run-info")).toContainText("바뀌었습니다");
+  await confirm.click();
+  await expect(run).toBeDisabled();
+  await expect(view.getByText(/저장본이 바뀌었습니다/)).toBeVisible();
+  await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
+  await setNode(process.execPath);
+  await expect(run).toBeEnabled();
+  await approveRun(page, run);
+  await expect(partial).toBeVisible();
+  await expect(view.getByText(/타입을 지우는/)).toBeVisible();
+  await expect(view.getByText("관측한 단계가 없습니다.")).toBeVisible();
+  await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
+
+  async function changeAndRun(next: string) {
+    await fileTab.click();
+    await expect(page.locator(".monaco-editor.focused")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(next);
+    await expect(run).toBeDisabled();
+    await saveEdit(page, fileTab, file, next);
+    await expect(run).toBeEnabled();
+    await approveRun(page, run);
+  }
+
+  await changeAndRun("function fail(): never {\n  throw new Error('실패');\n}\nfail();\n");
+  await expect(partial).toBeVisible();
+  await expect(view.getByText("Error · 2행", { exact: true })).toBeVisible();
+  await expect(view.getByRole("region", { name: "표준 오류" }).locator("pre")).toHaveText("Error: 실패");
+  const trace = view.getByRole("region", { name: "호출과 복귀" });
+  await expect(trace.getByRole("button", { name: /fail #2 진입/ })).toBeVisible();
+
+  await changeAndRun('require("node:fs").appendFileSync(__filename + ".ran", "0");\nwhile (true) {}\n');
+  await expect.poll(() => readFile(marker, "utf8").catch(() => "")).toBe("0");
+  await view.getByRole("button", { name: "실행 중단" }).click();
+  await expect(partial).toBeVisible();
+  await expect(view.getByText(/사용자가 중단/)).toBeVisible();
+  await expect(view.getByRole("slider", { name: "재생 단계" })).toBeVisible();
+  await changeAndRun(scriptRecording("typescript"));
+  await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  await expect(view.getByRole("region", { name: "표준 출력" }).locator("pre")).toHaveText("14");
+  expect(await readFile(marker, "utf8")).toBe("01");
+}
+
 async function checkLanguageChange(page: Page, file: string, screenshot: string) {
   const { view, fileTab } = await openPanel(page);
   const run = view.getByRole("button", { name: "실행 및 기록" });
@@ -1033,7 +1097,18 @@ async function checkInterpreter(page: Page, profile: string) {
 
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
+const scriptSuffixes = new Map([
+  ["javascript", "js"],
+  ["jsPlayback", "js"],
+  ["typescript", "ts"],
+  ["tsPlayback", "ts"],
+  ["tsRecovery", "ts"],
+]);
 const scenarios = {
+  tsRecovery: {
+    title: "recovers from Node.js changes, unsupported types, exceptions and a stopped loop",
+    source: scriptRecording("typescript") + "enum Color { Red }\n",
+  },
   jsPlayback: {
     title: "confirms JavaScript once and replays both returns until the language changes",
     source: scriptRecording("javascript"),
@@ -1113,6 +1188,7 @@ for (const [mode, scenario] of [
   ["development", "typescript"],
   ["development", "jsPlayback"],
   ["development", "tsPlayback"],
+  ["development", "tsRecovery"],
   ["development", "modes"],
   ["development", "interpreter"],
   ["development", "unicode"],
@@ -1130,6 +1206,7 @@ for (const [mode, scenario] of [
   ["VSIX", "typescript"],
   ["VSIX", "jsPlayback"],
   ["VSIX", "tsPlayback"],
+  ["VSIX", "tsRecovery"],
   ["VSIX", "modes"],
   ["VSIX", "recording"],
   ["VSIX", "recovery"],
@@ -1145,8 +1222,7 @@ for (const [mode, scenario] of [
     // Unix 도메인 소켓 이름에 들어가는 프로필 경로는 짧게 둔다.
     const profile = await mkdtemp(join(tmpdir(), "visyntax-"));
     const scriptPlayback = scenario === "jsPlayback" || scenario === "tsPlayback";
-    const suffix = scenario === "javascript" || scenario === "jsPlayback" ? "js"
-      : scenario === "typescript" || scenario === "tsPlayback" ? "ts" : "py";
+    const suffix = scriptSuffixes.get(scenario) ?? "py";
     const file = join(profile, "example." + suffix);
     const dirs = [`--user-data-dir=${profile}`, `--extensions-dir=${join(profile, "extensions")}`];
     try {
@@ -1155,7 +1231,7 @@ for (const [mode, scenario] of [
         join(profile, "User", "settings.json"),
         JSON.stringify({
           "visyntax.pythonPath": scenario === "interpreter" ? python : "",
-          "visyntax.nodePath": scriptPlayback ? process.execPath : "",
+          "visyntax.nodePath": scenario === "tsRecovery" ? "node" : scriptPlayback ? process.execPath : "",
           "workbench.startupEditor": "none",
           "window.dialogStyle": "custom",
           "editor.autoClosingBrackets": "never",
@@ -1217,6 +1293,7 @@ for (const [mode, scenario] of [
           await checkRecording(page, file, testInfo.outputPath("recording.png"));
         else if (scriptPlayback)
           await checkScriptPlayback(page, file, testInfo.outputPath(scenario + ".png"));
+        else if (scenario === "tsRecovery") await checkScriptRecovery(page, file, profile);
         else if (scenario === "javascript" || scenario === "typescript")
           await checkScript(page, file, scenario, testInfo.outputPath(scenario + ".png"));
         else if (scenario === "structure")
