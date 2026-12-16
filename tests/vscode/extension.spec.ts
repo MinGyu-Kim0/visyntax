@@ -552,6 +552,91 @@ async function markedLines(page: Page) {
   );
 }
 
+function scriptRecording(language: "javascript" | "typescript") {
+  return scriptExample(language) + 'require("node:fs").appendFileSync(__filename + ".ran", "1");\n';
+}
+
+async function checkScriptPlayback(page: Page, file: string, screenshot: string) {
+  const { view, fileTab } = await openPanel(page, basename(file));
+  const run = view.getByRole("button", { name: "실행 및 기록" });
+  const dialog = page.locator(".monaco-dialog-box");
+  const marker = file + ".ran";
+  const typescript = file.endsWith(".ts");
+  const language = typescript ? "TypeScript" : "JavaScript";
+  const lines = scriptExample(typescript ? "typescript" : "javascript").split("\n");
+  await expect(run).toBeEnabled();
+  await run.press("Enter");
+  for (const text of [language, file, "Node.js  " + process.execPath, "작업 폴더  " + dirname(file)])
+    await expect(dialog).toContainText(text);
+  await page.keyboard.press("Escape");
+  await expect(view.getByText(/실행을 취소/)).toBeVisible();
+  await expect(readFile(marker)).rejects.toHaveProperty("code", "ENOENT");
+  await approveRun(page, run);
+  await expect(view.getByRole("heading", { name: "기록 완료" })).toBeVisible();
+  expect(await readFile(marker, "utf8")).toBe("1");
+  expect(await view.getByRole("region", { name: "표준 출력" }).locator("pre").textContent()).toBe("14\n");
+  const player = view.getByRole("region", { name: "기록 재생" });
+  const slider = player.getByRole("slider");
+  const arrows = player.getByRole("region", { name: "호출과 복귀" });
+  const current = player.getByRole("list", { name: "호출 스택" }).getByRole("listitem").first();
+  const preview = player.locator("pre");
+  const jump = player.getByRole("button", { name: "현재 단계로 이동" });
+  await expect(slider).toHaveValue("0");
+  for (const [id, line] of [[3, 6], [4, 7]] as const) {
+    const entry = arrows.getByRole("button", {
+      name: new RegExp(line + "행에서 double #" + id + " 진입"),
+    });
+    const exit = arrows.getByRole("button", {
+      name: new RegExp("double #" + id + " 종료.*" + line + "행 복귀"),
+    });
+    await entry.press("Enter");
+    await expect(entry).toHaveAttribute("aria-current", "step");
+    await expect(current).toContainText(new RegExp("#" + id + ".*double"));
+    await expect(preview).toHaveText(lines[0]!);
+    await expect.poll(() => markedLines(page)).toEqual(["1"]);
+    await slider.press("ArrowRight");
+    await expect(preview).toHaveText("return n * 2;");
+    await expect.poll(() => markedLines(page)).toEqual(["2"]);
+    await slider.press("ArrowRight");
+    await expect(exit).toHaveAttribute("aria-current", "step");
+    await expect(current).toContainText(/#2.*total/);
+    await expect(slider).toBeFocused();
+    await expect(preview).toHaveText(lines[line - 1]!.trim());
+    await expect.poll(() => markedLines(page)).toEqual([String(line)]);
+  }
+  await player.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: screenshot });
+  await jump.click();
+  const editor = page.locator(".monaco-editor.focused");
+  await expect(editor).toBeVisible();
+  const width = lines[6]!.length;
+  await expect(page.locator('[id="status.editor.selection"]')).toContainText(
+    `Ln 7, Col ${width + 1} (${width} selected)`,
+  );
+  await slider.press("Home");
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  await player.getByRole("button", { name: "재생", exact: true }).click();
+  await expect(preview).toBeVisible();
+  await player.getByRole("button", { name: "일시정지" }).click();
+  await fileTab.click();
+  await expect(editor).toBeVisible();
+  if (typescript) {
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.insertText("// 수정");
+    await expect(run).toBeDisabled();
+    await saveEdit(page, fileTab, file, scriptRecording("typescript") + "// 수정");
+  } else {
+    await changeLanguage(page, "TypeScript");
+    await expect(view.getByText("TypeScript · Node.js")).toBeVisible();
+    await view.getByRole("tab", { name: "실행 기록" }).click();
+  }
+  await expect(view.getByText("오래된 기록", { exact: true })).toBeVisible();
+  await expect.poll(() => markedLines(page)).toEqual([]);
+  await expect(arrows).toHaveCount(0);
+  await expect(jump).toHaveCount(0);
+  expect(await readFile(marker, "utf8")).toBe("1");
+}
+
 async function checkLanguageChange(page: Page, file: string, screenshot: string) {
   const { view, fileTab } = await openPanel(page);
   const run = view.getByRole("button", { name: "실행 및 기록" });
@@ -949,6 +1034,14 @@ async function checkInterpreter(page: Page, profile: string) {
 const version = process.env.VSCODE_TEST_VERSION ?? "1.150.0";
 const lineExample = "first = 1\nsecond = first + 1\n";
 const scenarios = {
+  jsPlayback: {
+    title: "confirms JavaScript once and replays both returns until the language changes",
+    source: scriptRecording("javascript"),
+  },
+  tsPlayback: {
+    title: "confirms TypeScript once and replays both returns until an edit",
+    source: scriptRecording("typescript"),
+  },
   modes: {
     title: "separates Python playback across language changes and records again after approval",
     source: recordingExample,
@@ -1018,6 +1111,8 @@ for (const [mode, scenario] of [
   ["development", "structure"],
   ["development", "javascript"],
   ["development", "typescript"],
+  ["development", "jsPlayback"],
+  ["development", "tsPlayback"],
   ["development", "modes"],
   ["development", "interpreter"],
   ["development", "unicode"],
@@ -1033,6 +1128,8 @@ for (const [mode, scenario] of [
   ["VSIX", "structure"],
   ["VSIX", "javascript"],
   ["VSIX", "typescript"],
+  ["VSIX", "jsPlayback"],
+  ["VSIX", "tsPlayback"],
   ["VSIX", "modes"],
   ["VSIX", "recording"],
   ["VSIX", "recovery"],
@@ -1047,7 +1144,9 @@ for (const [mode, scenario] of [
     const executablePath = await download({ version });
     // Unix 도메인 소켓 이름에 들어가는 프로필 경로는 짧게 둔다.
     const profile = await mkdtemp(join(tmpdir(), "visyntax-"));
-    const suffix = scenario === "javascript" ? "js" : scenario === "typescript" ? "ts" : "py";
+    const scriptPlayback = scenario === "jsPlayback" || scenario === "tsPlayback";
+    const suffix = scenario === "javascript" || scenario === "jsPlayback" ? "js"
+      : scenario === "typescript" || scenario === "tsPlayback" ? "ts" : "py";
     const file = join(profile, "example." + suffix);
     const dirs = [`--user-data-dir=${profile}`, `--extensions-dir=${join(profile, "extensions")}`];
     try {
@@ -1056,6 +1155,7 @@ for (const [mode, scenario] of [
         join(profile, "User", "settings.json"),
         JSON.stringify({
           "visyntax.pythonPath": scenario === "interpreter" ? python : "",
+          "visyntax.nodePath": scriptPlayback ? process.execPath : "",
           "workbench.startupEditor": "none",
           "window.dialogStyle": "custom",
           "editor.autoClosingBrackets": "never",
@@ -1115,6 +1215,8 @@ for (const [mode, scenario] of [
         else if (scenario === "recovery") await checkRecovery(page, file);
         else if (scenario === "recording")
           await checkRecording(page, file, testInfo.outputPath("recording.png"));
+        else if (scriptPlayback)
+          await checkScriptPlayback(page, file, testInfo.outputPath(scenario + ".png"));
         else if (scenario === "javascript" || scenario === "typescript")
           await checkScript(page, file, scenario, testInfo.outputPath(scenario + ".png"));
         else if (scenario === "structure")
