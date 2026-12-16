@@ -60,10 +60,17 @@ export function recordScript() {
     send({ moduleReturned: true });
   }
   Object.defineProperty(globalThis, key, { value: { ...events, finish } });
+  // 사용자 모니터의 본문이 실행되면 현재 줄과 호출 스택이 달라진다.
+  let unhandled: ReturnType<typeof events.exception> | undefined;
+  process.on("uncaughtExceptionMonitor", (error) => {
+    const handled = process.hasUncaughtExceptionCaptureCallback() ||
+      process.listenerCount("uncaughtException") > 1;
+    unhandled = handled ? undefined : events.exception(error);
+  });
   process.on("uncaughtException", (error) => {
     // 사용자가 등록한 처리기가 있다면 종료 여부는 그 처리기가 정한다.
     if (process.listenerCount("uncaughtException") > 1) return;
-    const { name, message, line } = events.exception(error);
+    const { name, message, line } = unhandled ?? events.exception(error);
     send({ end: { status: "exception", name, line } });
     process.stderr.write(name + (message ? ": " + message : "") + "\n");
     // 종료 코드만 바꾸면 일반 Node.js 실행과 달리 예약한 작업까지 실행된다.

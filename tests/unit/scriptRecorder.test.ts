@@ -576,6 +576,23 @@ it("leaves the choice of how to exit to a user-defined exception handler", async
   expect(result.outcome.status).toBe("interrupted");
 });
 
+it.each([
+  ["javascript", "function fail() { throw new Error('처음'); }\nfail();"],
+  ["typescript", "throw new Error('처음');"],
+] as const)("preserves the %s error location before a user exception monitor runs", async (language, failure) => {
+  const result = await scriptRecorder(script, language)(request([
+    "process.on('uncaughtExceptionMonitor', function observe() { console.log('관측'); });",
+    failure,
+  ].join("\n")));
+  expect(result.stdout).toBe("관측\n");
+  expect(result.stderr).toBe("Error: 처음\n");
+  expect(result.outcome).toEqual({ status: "exception", name: "Error", line: 1 });
+  const monitor = result.events.find((e) => e.kind === "call" && e.name === "observe")!;
+  const escaped = result.events.filter((e) => e.kind === "exception" && e.callId === 1);
+  expect(escaped).toHaveLength(1);
+  expect(escaped[0]!.seq).toBeLessThan(monitor.seq);
+});
+
 it("does not present an implicit super call as an observed call on the class declaration", async () => {
   const result = await scriptRecorder(script, "javascript")(request([
     "class Parent {",
