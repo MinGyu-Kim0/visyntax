@@ -451,3 +451,37 @@ it("preserves function declarations sharing a var or parameter and capturing blo
   expect(createTimeline(result.events).calls.slice(1).map((c) => [c.name, c.line]))
     .toEqual([["shared", 0], ["get", 5], ["shadow", 7], ["param", 9]]);
 });
+
+it("keeps the original error across a finally that calls another function", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "function fail() {",
+    "  throw new Error('처음');",
+    "}",
+    "function clean() { console.log('정리'); }",
+    "function outer() {",
+    "  try { fail(); }",
+    "  finally { clean(); }",
+    "}",
+    "outer();",
+  ].join("\n")));
+  expect(result.stdout).toBe("정리\n");
+  expect(result.outcome).toEqual({ status: "exception", name: "Error", line: 1 });
+  const calls = createTimeline(result.events).calls;
+  expect(calls.map((c) => c.name)).toEqual(["<module>", "outer", "fail", "clean"]);
+  expect(result.events.filter((e) => e.kind === "exception").map((e) => [e.callId, e.line]))
+    .toEqual([[3, 1], [2, 5], [1, 8]]);
+  const propagation = result.events.find((e) => e.kind === "exception" && e.callId === 2)!;
+  expect(propagation.seq).toBeLessThan(calls[3]!.seq);
+});
+
+it("reports only the escaping error when finally throws a different error", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "try {",
+    "  throw new Error('이전');",
+    "} finally {",
+    "  throw new TypeError('마지막');",
+    "}",
+  ].join("\n")));
+  expect(result.outcome).toEqual({ status: "exception", name: "TypeError", line: 3 });
+  expect(result.events.filter((e) => e.kind === "exception").map((e) => e.line)).toEqual([1, 3]);
+});

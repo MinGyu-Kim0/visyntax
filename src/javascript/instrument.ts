@@ -42,6 +42,14 @@ export function instrument(source: string, key: string) {
     return t.expressionStatement(t.callExpression(method, args));
   }
 
+  function rethrow() {
+    const error = t.identifier(key + "_error");
+    return t.catchClause(error, t.blockStatement([
+      mark("exception", error),
+      t.throwStatement(error),
+    ]));
+  }
+
   function statements(body: t.Statement[]) {
     return body.flatMap<t.Statement>((node) =>
       executable(node) ? [mark("step", line(node)), node] : [node],
@@ -80,6 +88,15 @@ export function instrument(source: string, key: string) {
     SwitchCase: {
       exit({ node }) { node.consequent = statements(node.consequent); },
     },
+    TryStatement: {
+      exit({ node }) {
+        if (!node.finalizer) return;
+        // 원래 catch 바깥으로 전파된 예외를 finally의 첫 문장보다 먼저 관측한다.
+        if (node.handler)
+          node.block = t.blockStatement([t.tryStatement(node.block, node.handler)]);
+        node.handler = rethrow();
+      },
+    },
     Function: {
       exit({ node, parent }) {
         if (node.async || node.generator) throw new UnsupportedAsync();
@@ -91,15 +108,10 @@ export function instrument(source: string, key: string) {
         const body = t.isBlockStatement(node.body)
           ? node.body
           : t.blockStatement([mark("step", line(node.body)), t.returnStatement(node.body)]);
-        const error = t.identifier(key + "_error");
-        const caught = t.catchClause(error, t.blockStatement([
-          mark("exception", error),
-          t.throwStatement(error),
-        ]));
         // 지시문은 원래 자리에 유지하고 return과 예외로 끝나는 경로를 모두 관측한다.
         body.body = [
           mark("enter", t.stringLiteral(previewText(name)), line(variable ?? node)),
-          t.tryStatement(functionBody(body.body), caught, t.blockStatement([mark("leave")])),
+          t.tryStatement(functionBody(body.body), rethrow(), t.blockStatement([mark("leave")])),
         ];
         node.body = body;
       },
