@@ -1,5 +1,6 @@
 import { dirname, isAbsolute, join } from "node:path";
 import * as vscode from "vscode";
+import { languages } from "../shared/languages";
 import type { LocationMessage, StepPreview } from "../shared/messages";
 import type { StructureMessage } from "../shared/structure";
 import type { RecordingMessage, RunResult } from "../shared/recording";
@@ -95,7 +96,7 @@ function pythonExecutable() {
 async function confirmRun(details: RunDetails) {
   const detail = confirmationText(details);
   const answer = await vscode.window.showWarningMessage(
-    "이 Python 파일을 한 번 실행하고 기록할까요?",
+    "이 " + languages[details.languageId].name + " 파일을 한 번 실행하고 기록할까요?",
     { modal: true, detail },
     "이번만 실행",
   );
@@ -168,6 +169,7 @@ function connectEditor(
       const analyzed = structure.execution();
       return {
         document: editor.document,
+        languageId: "python",
         trusted: vscode.workspace.isTrusted,
         ready: Boolean(analyzed),
         executable: analyzed?.interpreter,

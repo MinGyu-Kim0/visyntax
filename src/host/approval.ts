@@ -1,6 +1,8 @@
 import { dirname, isAbsolute } from "node:path";
+import type { LanguageId } from "../shared/languages";
 
 export interface RunTarget {
+  languageId: LanguageId;
   document: {
     readonly fileName: string;
     readonly version: number;
@@ -12,10 +14,14 @@ export interface RunTarget {
   executable: string | undefined;
 }
 
-export interface RunDetails {
+export interface ProcessDetails {
   fileName: string;
   executable: string;
   cwd: string;
+}
+
+export interface RunDetails extends ProcessDetails {
+  languageId: LanguageId;
 }
 
 export interface ApprovedRun extends RunDetails {
@@ -49,15 +55,16 @@ export async function approveRun(
   const target = current();
   const reason = blockedBy(target);
   if (reason || !target?.executable) return reason ?? "noInterpreter";
-  const { document, executable } = target;
+  const { document, executable, languageId } = target;
   const { fileName, version } = document;
   const source = document.getText();
-  const details = { fileName, executable, cwd: dirname(fileName) };
+  const details = { fileName, executable, languageId, cwd: dirname(fileName) };
 
   function unchanged() {
     const next = current();
     return (
       next?.document === document &&
+      next.languageId === languageId &&
       !blockedBy(next) &&
       next.executable === executable &&
       document.version === version &&
@@ -79,10 +86,10 @@ export async function approveRun(
   return "started";
 }
 
-export function confirmationText({ fileName, executable, cwd }: RunDetails) {
+export function confirmationText({ fileName, executable, cwd, languageId }: RunDetails) {
   return [
     "대상 파일  " + displayPath(fileName),
-    "CPython  " + displayPath(executable),
+    (languageId === "python" ? "CPython  " : "Node.js  ") + displayPath(executable),
     "작업 폴더  " + displayPath(cwd),
     "",
     "프로그램과 가져온 모듈은 사용자 권한으로 파일을 읽거나 변경하고 네트워크에 접근할 수 있습니다. 신뢰하는 코드만 실행하세요.",

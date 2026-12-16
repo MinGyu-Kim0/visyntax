@@ -26,7 +26,9 @@ const result: RunResult = {
 function setup() {
   const fileName = resolve("private", "example.py");
   const document = { fileName, version: 1, getText: () => "print(14)", isDirty: false };
-  const target = { document, trusted: true, ready: true, executable: resolve("bin", "python3") };
+  const target: RunTarget = {
+    document, languageId: "python", trusted: true, ready: true, executable: resolve("bin", "python3"),
+  };
   const current = vi.fn<() => RunTarget | undefined>(() => target);
   const confirm = vi.fn(async () => true);
   const record = vi.fn<Recorder>().mockResolvedValue(result);
@@ -421,3 +423,15 @@ it.each(["edit", "seek", "close", "reload"])(
     expect(playback.select).not.toHaveBeenCalled();
   },
 );
+
+it("passes only the approved language and executable into the recorder", async () => {
+  const { target, session, start, record, confirm, last } = setup();
+  target.languageId = "typescript";
+  target.executable = resolve("bin", "node");
+  session.refresh();
+  await start();
+  const approved = { languageId: "typescript", executable: target.executable };
+  expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(approved));
+  expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(approved));
+  expect(last().record?.stale).toBe(false);
+});

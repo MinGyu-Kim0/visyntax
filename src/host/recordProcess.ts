@@ -2,10 +2,10 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { Readable } from "node:stream";
 import { schemaVersion } from "../shared/messages";
 import type { RunResult, StopReason } from "../shared/recording";
-import type { RunDetails } from "./approval";
+import type { ProcessDetails } from "./approval";
 import { RecordCollector } from "./collector";
 
-export interface RecordRequest extends RunDetails {
+export interface RecordRequest extends ProcessDetails {
   source: string;
   requestId: number;
   signal: AbortSignal;

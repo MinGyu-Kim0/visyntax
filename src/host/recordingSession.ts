@@ -7,9 +7,10 @@ import {
   blockedBy,
   type ApprovalOptions,
   type ApprovedRun,
+  type RunDetails,
   type RunTarget,
 } from "./approval";
-import type { Recorder } from "./recordProcess";
+import type { RecordRequest } from "./recordProcess";
 
 interface Options extends ApprovalOptions {
   playback: {
@@ -17,7 +18,7 @@ interface Options extends ApprovalOptions {
     select(line: number): void;
     clear(): void;
   };
-  record: Recorder;
+  record(request: RecordRequest & RunDetails): Promise<RunResult>;
   watch(fileName: string, changed: () => void): () => void;
   send(message: RecordingMessage): void;
 }
@@ -131,12 +132,13 @@ export function createRecordingSession(options: Options) {
     let pending: Promise<RunResult> | undefined;
     try {
       const decision = await approveRun(options, abort.signal, (snapshot) => {
-        const { fileName, executable, cwd, source } = snapshot;
+        const { fileName, executable, cwd, source, languageId } = snapshot;
         monitor.release();
         record = null;
         active = { ...run, phase: "recording" };
         pending = options.record({
           fileName,
+          languageId,
           executable,
           cwd,
           source,
