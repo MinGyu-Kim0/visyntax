@@ -11,7 +11,7 @@ import { scriptRecorder } from "../../src/host/scriptRecorder";
 import { analyzeScript } from "../../src/javascript/analyze";
 import { indexDefinitions } from "../../src/shared/definitions";
 import { createTimeline, indexSequence } from "../../src/shared/playback";
-import { maxEvents } from "../../src/shared/recording";
+import { maxEvents, maxOutputBytes } from "../../src/shared/recording";
 import type { TraceEvent } from "../../src/shared/trace";
 import { scriptExample } from "../examples";
 
@@ -379,4 +379,51 @@ it("stops at the event limit before running a following statement", async () => 
   expect(result.events.at(-1)).toMatchObject({ kind: "line", line: 1, seq: maxEvents });
   expect(existsSync(join(cwd, "after-limit"))).toBe(false);
   expect(getEventListeners(run.signal, "abort")).toHaveLength(0);
+});
+
+it("keeps partial observations when the combined output budget runs out", async () => {
+  const result = await scriptRecorder(script, "javascript")(request([
+    "console.error('notice');",
+    "process.stdout.write('x'.repeat(" + maxOutputBytes + "));",
+  ].join("\n")));
+  expect(result.outcome.status).toBe("outputLimit");
+  expect(Buffer.byteLength(result.stdout + result.stderr)).toBe(maxOutputBytes);
+  expect(result.events[0]).toMatchObject({ frame: "module" });
+});
+
+it("interrupts a busy Node.js process and allows a fresh TypeScript run", async () => {
+  const run = request([
+    'require("node:fs").writeFileSync("started", "1");',
+    "while (true) {}",
+  ].join("\n"));
+  const abort = new AbortController();
+  const record = scriptRecorder(script, "typescript");
+  const pending = record({ ...run, signal: abort.signal });
+  try {
+    await vi.waitFor(() => expect(existsSync(join(cwd, "started"))).toBe(true), { timeout: 3000 });
+  } finally {
+    abort.abort();
+  }
+  const result = await pending;
+  expect(result.outcome.status).toBe("stopped");
+  expect(result.events.length).toBeGreaterThan(1);
+  expect(getEventListeners(abort.signal, "abort")).toHaveLength(0);
+  const retry = await record(request(scriptExample("typescript")));
+  expect(retry.outcome.status).toBe("complete");
+  expect(retry.stdout).toBe("14\n");
+});
+
+it("keeps the valid prefix on timeout and starts no process for an aborted request", async () => {
+  const record = scriptRecorder(script, "javascript", 1500);
+  const run = request("console.log(23);\nwhile (true) {}");
+  const result = await record(run);
+  expect(result.outcome.status).toBe("timeout");
+  expect(result.stdout).toBe("23\n");
+  expect(result.events.at(-1)).toMatchObject({ kind: "line", line: 1 });
+  expect(getEventListeners(run.signal, "abort")).toHaveLength(0);
+  const aborted = await record({ ...run, signal: AbortSignal.abort() });
+  expect(aborted).toEqual({ outcome: { status: "stopped" }, events: [], stdout: "", stderr: "" });
+  const missing = await record({ ...run, executable: join(cwd, "missing") });
+  expect(missing.outcome.status).toBe("noInterpreter");
+  expect(missing.events).toEqual([]);
 });
